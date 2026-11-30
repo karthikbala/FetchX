@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.19.1",
+      "date": "2026-11-30",
+      "title": "Pages that retry a held-back file settle",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "With block_resources (the default in a browser), a file the page asks for again after FetchX held it back three times now loads. A page that redrew an image as fast as it was refused never settled before: on a port's portal every attempt failed with browser_cleanup_failed after 20 to 45 s, and the request ended unreachable. It costs only that file's traffic. A browser attempt whose worker ran out of memory now says browser_out_of_memory in attempts[].code."
+        }
+      ]
+    },
+    {
       "version": "1.19.0",
       "date": "2026-11-27",
       "title": "Captchas load under allow_hosts",

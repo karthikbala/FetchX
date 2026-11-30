@@ -3825,7 +3825,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "For example excluded_by_provider_rule, over_max_credits, cooling or handoff_unavailable (the handoff's session was taken by a browser meanwhile)."
+            "description": "For example excluded_by_provider_rule, over_max_credits, cooling, handoff_unavailable (the handoff's session was taken by a browser meanwhile) or too_little_time (after a first attempt, too little time was left for another browser to outwait a site's check)."
           }
         }
       },
@@ -4093,7 +4093,7 @@
           },
           "block_resources": {
             "type": "boolean",
-            "description": "In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page\u2019s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot."
+            "description": "In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page\u2019s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. A file the page asks for again after it was held back three times loads, since a page that retries it needs it. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot."
           },
           "expect": {
             "type": "object",
