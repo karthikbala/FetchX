@@ -4892,7 +4892,7 @@
    "get": {
     "operationId": "getFetchNetworkCallBody",
     "summary": "One recorded call's response body",
-    "description": "The response body as stored (decompressed, cut at max_body_bytes), with its content type. For bodies too large to return inline.",
+    "description": "The response body as stored (decompressed, cut at max_body_bytes), with its content type. For bodies too large to return inline. A call the site answered with no body (a 204 or 304, a HEAD, or 0 bytes) answers 200 with an empty body.",
     "parameters": [
      {
       "name": "id",
@@ -4938,7 +4938,7 @@
       }
      },
      "404": {
-      "description": "Not found. Codes: capture_not_found, not_found (no such call, or it has no stored body).",
+      "description": "Not found. Codes: capture_not_found, not_found (no such call, or it has no body to read; details.reason says why: the body_omitted reason, redirect (any 3xx but a 304, whose body is never read), or the call's error when no response came, such as not_finished).",
       "content": {
        "application/json": {
         "schema": {
@@ -10863,7 +10863,8 @@
       "type": "integer"
      },
      "has_body": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Whether a body with bytes in it is stored. False for a call the site answered with no body (a 204 or 304, a HEAD, or 0 bytes): its body reads as empty. See body_omitted for a body left out, and error for a call that got no response."
      },
      "body_truncated": {
       "type": "boolean"
@@ -10917,7 +10918,7 @@
      },
      "complete": {
       "type": "boolean",
-      "description": "Whether the call finished: false when it failed or was still open when the page was read."
+      "description": "Whether the call finished: false when it failed or was still open when the page was read (its status is then null and error says why: not_finished when it was still open)."
      }
     }
    },
@@ -11146,7 +11147,7 @@
            "string",
            "null"
           ],
-          "description": "Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. Null when not stored, or over 1 MB (see body_url)."
+          "description": "Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. An empty string when the site answered with no body (a 204 or 304, a HEAD, or 0 bytes). Null when not stored (see body_omitted), for a 3xx other than a 304 (its body is never read), or over 1 MB (see body_url)."
          },
          "body_encoding": {
           "type": [
@@ -11211,7 +11212,7 @@
      },
      "complete": {
       "type": "boolean",
-      "description": "Whether the call finished: false when it failed or was still open when the page was read."
+      "description": "Whether the call finished: false when it failed or was still open when the page was read (its status is then null and error says why: not_finished when it was still open)."
      },
      "request_id": {
       "type": "string",

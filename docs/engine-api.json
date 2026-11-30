@@ -2427,7 +2427,7 @@
             }
           },
           "404": {
-            "description": "Not found. Codes: capture_not_found, not_found (no such call, or it has no body to read; details.reason says why: the body_omitted reason, redirect, or the call's error when no response came, such as not_finished).",
+            "description": "Not found. Codes: capture_not_found, not_found (no such call, or it has no body to read; details.reason says why: the body_omitted reason, redirect (any 3xx but a 304, whose body is never read), or the call's error when no response came, such as not_finished).",
             "content": {
               "application/json": {
                 "schema": {
@@ -6111,7 +6111,7 @@
                       "string",
                       "null"
                     ],
-                    "description": "Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. An empty string when the site answered with no body (a 204 or 304, a HEAD, or 0 bytes). Null when not stored (see body_omitted), for a redirect, or over 1 MB (see body_url)."
+                    "description": "Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. An empty string when the site answered with no body (a 204 or 304, a HEAD, or 0 bytes). Null when not stored (see body_omitted), for a 3xx other than a 304 (its body is never read), or over 1 MB (see body_url)."
                   },
                   "body_encoding": {
                     "type": [
