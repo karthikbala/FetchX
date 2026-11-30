@@ -354,7 +354,7 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         id: 'traffic',
         title: 'What a browser downloads',
         blocks: [
-          { kind: 'text', text: 'Most of a heavy page’s cost is residential traffic, and a good part of that is images, video and fonts. `block_resources` (on unless you ask for a screenshot) skips the page’s own images, media and fonts, which took a large search page from 14.4 MB to 11.4 MB. Scripts, styles and data still load, so the text and markdown are the same. Frames such as a captcha keep everything they need. Set it to `false` if you need the page exactly as a person sees it.' },
+          { kind: 'text', text: 'Most of a heavy page’s cost is residential traffic, and a good part of that is images, video and fonts. `block_resources` (on unless you ask for a screenshot) skips the page’s own images, media and fonts, which took a large search page from 14.4 MB to 11.4 MB. Scripts, styles and data still load, so the text and markdown are the same. Frames such as a captcha keep everything they need, and a file the page keeps asking for after it was held back three times loads, so a page that retries it still settles. Set it to `false` if you need the page exactly as a person sees it.' },
         ],
       },
       {

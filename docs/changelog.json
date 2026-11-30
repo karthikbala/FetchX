@@ -7,6 +7,25 @@
   },
   "releases": [
     {
+      "version": "1.19.1",
+      "date": "2026-11-30",
+      "title": "Pages that retry a held-back file settle; captured calls with no body",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "With block_resources (the default in a browser), a file the page asks for again after FetchX held it back three times now loads. A page that redrew an image as fast as it was refused never settled before: on a port's portal every attempt failed with browser_cleanup_failed after 20 to 45 s, and the request ended unreachable. It costs only that file's traffic. A browser attempt whose worker ran out of memory now says browser_out_of_memory in attempts[].code."
+        },
+        {
+          "type": "fixed",
+          "text": "Captured calls (capture, GET /v1/fetch/{id}/network) that the site answered with no body, such as a 204, a 304, a HEAD or a 200 with 0 bytes, are now listed with their status, complete true and has_body false, and their body reads as an empty string: GET /v1/fetch/{id}/network/{index}/body answers 200 with an empty body. Before, a 204 that the browser cut short could show as an unfinished call with no status, so \"the site answered with nothing\" looked the same as \"the call never completed\"."
+        },
+        {
+          "type": "changed",
+          "text": "In a capture, a call that was still open when the page was read has complete false, a null status and error not_finished. A redirect (any 3xx but a 304) has a null body, since browsers never read it, and GET /v1/fetch/{id}/network/{index}/body answers 404 not_found with details.reason redirect, the body_omitted reason, or the call's error. has_body is now documented."
+        }
+      ]
+    },
+    {
       "version": "1.19.0",
       "date": "2026-11-27",
       "title": "Captchas load under allow_hosts",

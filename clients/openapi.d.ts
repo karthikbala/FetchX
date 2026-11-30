@@ -368,7 +368,7 @@ export interface paths {
         };
         /**
          * One recorded call's response body
-         * @description The response body as stored (decompressed, cut at max_body_bytes), with its content type. For bodies too large to return inline.
+         * @description The response body as stored (decompressed, cut at max_body_bytes), with its content type. For bodies too large to return inline. A call the site answered with no body (a 204 or 304, a HEAD, or 0 bytes) answers 200 with an empty body.
          */
         get: operations["getFetchNetworkCallBody"];
         put?: never;
@@ -751,7 +751,7 @@ export interface components {
              *     ]
              */
             formats?: ("body" | "markdown" | "text" | "links" | "metadata" | "skeleton" | "screenshot")[];
-            /** @description In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page’s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot. */
+            /** @description In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page’s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. A file the page asks for again after it was held back three times loads, since a page that retries it needs it. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot. */
             block_resources?: boolean;
             /** @description What the page must show to be the content you want. Every condition given must hold, or the step is not a success: auto mode tries a browser, then one fresh IP, and a request that never gets it fails with content_missing and is not charged. A browser waits up to 10 s for the selector after the page settles. A real 404 or 410 is the site’s answer and is not checked. */
             expect?: {
@@ -1647,6 +1647,7 @@ export interface components {
             /** @description When the call started, in ms from the start of the page's load (warm-up calls are negative). */
             started_ms: number;
             duration_ms: number;
+            /** @description Whether a body with bytes in it is stored. False for a call the site answered with no body (a 204 or 304, a HEAD, or 0 bytes): its body reads as empty. See body_omitted for a body left out, and error for a call that got no response. */
             has_body: boolean;
             body_truncated: boolean;
             /**
@@ -1661,7 +1662,7 @@ export interface components {
             matched?: string[];
             /** @description The caller's action that set the call off (see ActionResponse.action_index_started), or null. */
             action_index?: number | null;
-            /** @description Whether the call finished: false when it failed or was still open when the page was read. */
+            /** @description Whether the call finished: false when it failed or was still open when the page was read (its status is then null and error says why: not_finished when it was still open). */
             complete?: boolean;
         };
         NetworkList: {
@@ -1714,7 +1715,7 @@ export interface components {
                 /** @description Name and value pairs in the order sent, so repeated headers survive. Cookie, Set-Cookie, Authorization, Proxy-Authorization and any header whose name contains token, secret, api-key, session, password or credential show `<masked len=N sha=XXXXXX>` instead of the value (a cookie keeps its name), unless the request was made with capture.unmask. */
                 headers: string[][];
                 content_type: string | null;
-                /** @description Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. Null when not stored, or over 1 MB (see body_url). */
+                /** @description Decompressed. Text bodies as UTF-8; binary ones (capture.bodies all) as base64. An empty string when the site answered with no body (a 204 or 304, a HEAD, or 0 bytes). Null when not stored (see body_omitted), for a 3xx other than a 304 (its body is never read), or over 1 MB (see body_url). */
                 body: string | null;
                 /** @enum {string|null} */
                 body_encoding: "utf-8" | "base64" | null;
@@ -1734,7 +1735,7 @@ export interface components {
             redirected_from: number | null;
             /** @description The caller's action that set the call off (see ActionResponse.action_index_started), or null. */
             action_index?: number | null;
-            /** @description Whether the call finished: false when it failed or was still open when the page was read. */
+            /** @description Whether the call finished: false when it failed or was still open when the page was read (its status is then null and error says why: not_finished when it was still open). */
             complete?: boolean;
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
@@ -3778,7 +3779,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not found. Codes: capture_not_found, not_found (no such call, or it has no stored body). */
+            /** @description Not found. Codes: capture_not_found, not_found (no such call, or it has no body to read; details.reason says why: the body_omitted reason, redirect (any 3xx but a 304, whose body is never read), or the call's error when no response came, such as not_finished). */
             404: {
                 headers: {
                     [name: string]: unknown;
