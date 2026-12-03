@@ -47,7 +47,7 @@ Supply `controlPlane.stripe` in the gateway's private configuration. Omitting it
 | `brokerAuthSecret` | The Worker's scoped broker credential |
 | `relayPublicKeys` | One or two `{keyId: base64-SPKI-DER}` public keys for verification and rotation |
 | `commercialReviewed` | Required `true` to open live sales |
-| `allowedWorkspaces` | Approved workspace IDs (`cw_...`). Required for sandbox and by default for live. A migrated workspace's ID is `cw_` and the UUID of its owner's oldest project, so an old `allowedProjects` entry `cp_X` becomes `cw_X` |
+| `allowedWorkspaces` | Approved workspace IDs (`cw_...`). Required for sandbox and by default for live. A migrated workspace's ID is `cw_` and the UUID of its owner's oldest project: an old `allowedProjects` entry becomes the `cw_` ID of its owner's oldest project, which is `cw_X` for `cp_X` only when `cp_X` is that oldest project |
 | `allowAllWorkspaces` | Explicit live-only opt-in |
 
 The old `allowedProjects` and `allowAllProjects` fields are refused: a configuration that still has them turns Stripe off until it is rewritten.
