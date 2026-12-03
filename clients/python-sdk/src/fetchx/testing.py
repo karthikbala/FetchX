@@ -137,6 +137,7 @@ class FakeFetchX:
 
     base_url = "https://fetchx.test"
     project_id = "cp_00000000-0000-4000-8000-0000000000fa"   # what GET /v1/me names
+    workspace_id = "cw_00000000-0000-4000-8000-0000000000fa"  # the workspace whose credits it spends
     key_id = "00000000-0000-4000-8000-0000000000fb"
 
     def __init__(self, pages: Optional[Dict[str, PageLike]] = None, *, credits: int = 1, step: str = "http",
@@ -990,7 +991,7 @@ class FakeFetchX:
         return _json(200, estimate)
 
     def _balance(self) -> dict:
-        return {"credits": self.balance, "reserved": 0, "trial": 0,
+        return {"workspace_id": None if self.balance is None else self.workspace_id, "credits": self.balance, "reserved": 0, "trial": 0,
                 "purchased": self.balance or 0, "payment_hold": False,
                 "usd_per_credit": 0.0002 if self.balance is not None else None, "currency": "USD"}
 
@@ -1004,7 +1005,7 @@ class FakeFetchX:
                 entry[0] += 1
                 entry[1] += state["charged"]
         return {"balance": None if self.balance is None else {
-                    "credits": self.balance, "trial": 0, "purchased": self.balance, "reserved": 0,
+                    "workspace_id": self.workspace_id, "credits": self.balance, "trial": 0, "purchased": self.balance, "reserved": 0,
                     "payment_hold": False},
                 "period": {"from": _iso(self._clock.replace(day=1)), "to": _iso(self._clock)},
                 "key_id": key_id, "key_ids": [key_id] if key_id else None,
@@ -1015,14 +1016,15 @@ class FakeFetchX:
 
     def _me(self, auth: str) -> dict:
         key = auth[len("Bearer "):] if auth.startswith("Bearer ") else ""
-        return {"project_id": self.project_id, "key_id": self.key_id, "key_name": "fake",
+        return {"workspace_id": None if self.balance is None else self.workspace_id, "project_id": self.project_id,
+                "key_id": self.key_id, "key_name": "fake",
                 "key_prefix": key[:12] if key.startswith("fxk_") else None,
                 "scopes": ["fetch:write", "fetch:read", "usage:read"],
                 "limits": {"credits_per_day": None, "credits_per_month": None, "expires_at": None},
                 "concurrency": {"requests": {"limit": 10, "running": 0}, "browser_sessions": {"limit": 2, "running": 0}},
                 "features": ["actions", "allow_hosts", "batches", "capture", "capture_actions", "estimate", "extract",
                              "feedback", "fixtures", "key_limits", "limits", "logins", "next_page", "redirect_manual",
-                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions"]}
+                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces"]}
 
     def _post_feedback(self, body: Any) -> httpx.Response:
         if not isinstance(body, dict):

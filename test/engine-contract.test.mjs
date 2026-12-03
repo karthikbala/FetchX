@@ -82,7 +82,7 @@ test('engine client requests and fake engine answers and events match the contra
   await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/a', max_attempts: 9}});
   await call('POST', '/v1/fetch', {body: {url: 'http://127.0.0.1/'}});
   // Next pages: one that runs, the refusals, and one whose content is gone.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const list = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/list', tags: ['t']}});
   const page2 = await call('POST', `/v1/fetch/${list.body.id}/next`, {body: {scroll: 3, idempotency_key: 'list-2'}});
   assert.equal(page2.status, 200, JSON.stringify(page2.body));

@@ -22,7 +22,9 @@ let webhookSecret = 'whsec_SYNTHETIC_UI_FIXTURE_0';
 let signedIn = false, enabled = true, logoutFailure = false, charged = 0, nextOutcome = 'succeeded';
 const TRIAL = 1000;
 const token = () => 'fxk_SYNTHETIC_UI_FIXTURE_' + keys.length;
-const session = () => ({ user, csrf_token: 'synthetic-csrf-ui-fixture', projects });
+const workspace = { id: 'cw_33333333-3333-4333-8333-333333333333', created_at: '2026-11-19T10:00:00Z' };
+const session = () => ({ user, csrf_token: 'synthetic-csrf-ui-fixture', workspace, projects });
+const PRICES = { http: 1, http_residential: 5, browser: 10, browser_residential: 25, captcha: 10, residential_overage_per_mb: 5, residential_included_mb: { http_residential: 1, browser_residential: 5 } };
 const balance = () => ({ credits: TRIAL - charged, reserved: 0, available: TRIAL - charged, trial: TRIAL, purchased: 0, held: false });
 const testJpeg = await (async () => {
   const fixture = await context.newPage(); await fixture.setViewportSize({ width: 8, height: 8 });
@@ -67,6 +69,8 @@ await context.route('**/api/control/**', async route => {
   if (path === '/auth/code') return send({ challenge_id: 'synthetic-challenge', expires_in: 600, accepted: true });
   if (path === '/auth/verify') {
     if (body.code !== '12345678') return fail('verification_invalid', 'The verification code is invalid or expired.', 401);
+    // Signing in opens the workspace: its Default project is made the first time.
+    if (!projects.length) projects.push({ id: 'cp_22222222-2222-4222-8222-222222222220', name: 'Default project', status: 'active', created_at: '2026-11-19T10:00:00Z' });
     signedIn = true; return send(session());
   }
   if (path === '/session') return signedIn ? send(session()) : fail('unauthorized', 'Sign in to continue.', 401);
@@ -81,6 +85,9 @@ await context.route('**/api/control/**', async route => {
     projects.push(project); return send({ project });
   }
   if (path === '/projects') return send({ projects });
+  if (path === '/workspace/billing') return send({ workspace, balance: balance(), prices: PRICES,
+    usage: { period: { from: '2026-11-01T00:00:00Z', to: '2026-12-01T00:00:00Z' }, credits: charged,
+      by_project: projects.map((item, index) => ({ project_id: item.id, name: item.name, status: 'active', requests: index ? 0 : charged / 10, credits: index ? 0 : charged })) } });
   const match = /^\/projects\/([^/]+)(.*)$/.exec(path);
   const project = match && projects.find(item => item.id === match[1]);
   if (!project) return fail('project_not_found', 'Project not found.', 404);
@@ -108,7 +115,6 @@ await context.route('**/api/control/**', async route => {
       used: { credits: charged, succeeded: done.filter(r => r.status === 'succeeded').length, failed: done.filter(r => r.status === 'failed').length, captcha_solved: done.filter(r => r.status === 'succeeded').length },
       by_step: charged ? [{ step: 'browser_residential', requests: charged / 10, credits: charged }] : [], daily: [] });
   }
-  if (resource === '/billing') return send({ balance: balance(), prices: { http: 1, http_residential: 5, browser: 10, browser_residential: 25, captcha: 10, residential_overage_per_mb: 5, residential_included_mb: { http_residential: 1, browser_residential: 5 } } });
   if (resource === '/fetch' && method === 'POST') return send(fetchResult(body));
   if (resource === '/fetch' && method === 'GET') {
     const status = url.searchParams.get('status');
@@ -131,16 +137,17 @@ try {
   await page.locator('[data-signup-verify] input').fill('00000000'); await page.locator('[data-signup-verify] button').click();
   await expect(page.locator('[data-page-error]')).toContainText('invalid or expired');
   await page.locator('[data-signup-verify] input').fill('12345678'); await page.locator('[data-signup-verify] button').click();
-  await expect(page.locator('[data-signup-stage="2"]')).toBeVisible(); assert.equal(projects.length, 0, 'verifying an email creates no project');
-  await page.locator('[data-signup-project] input').fill('Fixture project'); await page.locator('[data-signup-project] button').click();
-  await expect(page.locator('[data-signup-stage="3"]')).toBeVisible();
+  // A new workspace goes straight to its first key, in the Default project: no project to create.
+  await expect(page.locator('[data-signup-stage="2"]')).toBeVisible(); assert.deepEqual(projects.map(item => item.name), ['Default project']);
+  await expect(page.locator('[data-signup-stage="2"] [data-project-name]')).toHaveText('Default project');
+  assert.equal(await page.locator('[data-signup-progress]').count(), 3);
   await page.locator('[data-signup-key] input[name="name"]').fill('My fixture key');
   await page.locator('[data-signup-key] input[value="usage:read"]').uncheck(); await page.locator('[data-signup-key] button').click();
   await expect(page.locator('[data-signup-secret]')).toContainText(token());
   assert.deepEqual(keys[0].scopes, ['fetch:write', 'fetch:read']);
   await page.locator('[data-signup-copy]').click(); assert.equal(await page.evaluate(() => navigator.clipboard.readText()), token());
   await audit('sign-up key reveal');
-  checks.push('Sign-up: email code, explicit project, scoped key shown once and copied');
+  checks.push('Sign-up: email code opens the workspace with its Default project, then a scoped key shown once and copied');
 
   await page.goto(base + '/app/playground');
   await expect(page.locator('[data-credit-total]').first()).toHaveText('1,000');
@@ -195,8 +202,12 @@ try {
   await expect(page.locator('[data-usage-failed]')).toHaveText('1');
   await expect(page.locator('[data-usage-steps]')).toContainText('Browser, residential IP');
   await expect(page.locator('[data-price-list]')).toContainText('Captcha solved');
+  await expect(page.locator('[data-project-usage] tbody tr')).toHaveCount(1);
+  await expect(page.locator('[data-project-usage] tbody tr').first()).toContainText('Default project');
+  await expect(page.locator('[data-project-usage] tfoot')).toContainText('10');
+  assert.equal(calls.some(call => /^\/projects\/[^/]+\/billing/.test(call.path)), false, 'billing is read for the workspace, not a project');
   await audit('credits and usage');
-  checks.push('Credits: one balance, usage by step and the price list');
+  checks.push('Credits: one workspace balance, usage by project and by step, and the price list');
 
   await page.goto(base + '/app/keys');
   await expect(page.locator('[data-key-secret]')).toHaveText('Concealed');

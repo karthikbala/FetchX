@@ -93,10 +93,12 @@ function allowedMethods(path:string):string[]|null {
  if(new RegExp(`^/projects/${PROJECT}/keys/${UUID}$`).test(path))return ['DELETE'];
  if(new RegExp(`^/projects/${PROJECT}/fetch$`).test(path))return ['GET','POST'];
  if(new RegExp(`^/projects/${PROJECT}/fetch/${UUID}$`).test(path))return ['GET','DELETE'];
- if(new RegExp(`^/projects/${PROJECT}/(?:usage|billing|webhook-secret)$`).test(path))return ['GET'];
+ if(new RegExp(`^/projects/${PROJECT}/(?:usage|webhook-secret)$`).test(path))return ['GET'];
  if(new RegExp(`^/projects/${PROJECT}/webhook-secret/rotate$`).test(path))return ['POST'];
- if(new RegExp(`^/projects/${PROJECT}/billing/stripe/checkout$`).test(path))return ['POST'];
- if(new RegExp(`^/projects/${PROJECT}/billing/stripe/checkout/${STRIPE_KEY}$`).test(path))return ['GET'];
+ // Credits and buying them are the workspace's, shared by all of its projects.
+ if(path==='/workspace/billing')return ['GET'];
+ if(path==='/workspace/billing/stripe/checkout')return ['POST'];
+ if(new RegExp(`^/workspace/billing/stripe/checkout/${STRIPE_KEY}$`).test(path))return ['GET'];
  // Admin portal API (operator role enforced by the gateway; no query strings).
  if(path==='/admin/session'||path==='/admin/audit')return ['GET'];
  if(path==='/admin/rules')return ['GET','POST'];

@@ -6,9 +6,9 @@ import Icon from '../components/Icon.astro';
 import Faq from '../components/marketing/Faq.astro';
 import '../styles/marketing.css';
 const faqs = [
-  ['How do I buy credits?', 'Choose a pack and sign in. Your project’s Credits & usage page shows your balance; continue to Stripe to confirm a one-time purchase, by card in USD or UPI in INR.'],
+  ['How do I buy credits?', 'Choose a pack and sign in. Your workspace’s Credits & usage page shows your balance; continue to Stripe to confirm a one-time purchase, by card in USD or UPI in INR.'],
   ['Do paid credits expire?', 'Paid credits have no scheduled expiration. Each top-up is a one-time payment, with no automatic renewal.'],
-  ['How does the trial work?', 'Each account gets 1,000 trial credits once, on its first project. Trial and purchased credits share one balance, and every route is available.'],
+  ['How does the trial work?', 'Each account gets 1,000 trial credits once, in its workspace. Trial and purchased credits share one balance that all your projects spend, and every route is available.'],
   ['Am I charged for failed requests?', 'No. A request is charged only when it succeeds, at the price of the step that got the data: 1 credit over HTTP, 5 over a residential IP, 10 in a browser, 25 in a browser over a residential IP, plus 10 when a captcha was solved. Set max_credits to cap any request.'],
   ['What do JSON extraction and browser sessions cost?', 'Reading a page into JSON with extract adds 10 credits per started 25,000 tokens of page text; most pages are one unit. A browser session you drive with Playwright costs 10 credits over a datacenter IP or 25 over a residential IP (5 MB included), charged once when it ends. Next pages and batch items are requests of their own, charged only when they succeed. Saved logins, estimates and reading results are free.'],
   ['What if I need browser rendering or a specific country?', 'Both are included. Auto mode uses a browser when the page needs one, and country sets the exit country.'],

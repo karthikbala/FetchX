@@ -23,7 +23,7 @@ function fixture({offer=plan,sessionMethods=[offer.currency==='inr'?'upi':'card'
  const secret=randomBytes(32).toString('base64url'),webhookSecret='whsec_SyntheticFixtureOnly';
  const config={controlPlane:{enabled:true,origins:[websiteOrigin],stripe:{enabled:true,mode:'test',accountId:'acct_fixture',
   inrSalesEnabled:true,transport:'broker',brokerUrl:workerOrigin+BROKER_PATH,brokerReturnOrigin:websiteOrigin,brokerAuthSecret:secret,
-  relayPublicKeys:{[keyId]:publicKey.export({type:'spki',format:'der'}).toString('base64')},catalog:[plan],allowedProjects:['cp_'+randomUUID()]}}};
+  relayPublicKeys:{[keyId]:publicKey.export({type:'spki',format:'der'}).toString('base64')},catalog:[plan],allowedWorkspaces:['cw_'+randomUUID()]}}};
  const env={STRIPE_MODE:'test',STRIPE_ACCOUNT_ID:'acct_fixture',STRIPE_API_KEY:'rk_test_SyntheticWorkerOnly',STRIPE_WEBHOOK_SECRET:webhookSecret,
   BROKER_AUTH_SECRET:secret,RELAY_KEY_ID:keyId,STRIPE_RELAY_ED25519_PKCS8:privateKey.export({type:'pkcs8',format:'der'}).toString('base64'),
   STRIPE_PRICE_IDS:JSON.stringify({[plan.id]:plan.priceId}),CHECKOUT_RETURN_ORIGIN:websiteOrigin,GATEWAY_RELAY_URL:relayUrl,
@@ -289,17 +289,17 @@ test('INR broker Checkout keeps rupees, UPI and the immutable request key throug
 });
 
 test('approved offer currencies cannot be substituted and country selection never falls back from India to USD',async()=>{
- const f=fixture({offer:inrPlan}),project=f.config.controlPlane.stripe.allowedProjects[0];
+ const f=fixture({offer:inrPlan}),workspace=f.config.controlPlane.stripe.allowedWorkspaces[0];
  f.config.controlPlane.stripe.catalog=[plan,inrPlan];
  const store={pool:{query:async()=>({rows:[],rowCount:0})}};
  const billing=new ControlStripe({store,config:f.config,paidCreditReady:async()=>true});
- const india=await billing.billing(project,{country:'IN'}),other=await billing.billing(project,{country:'US'}),unknown=await billing.billing(project);
+ const india=await billing.billing(workspace,{country:'IN'}),other=await billing.billing(workspace,{country:'US'}),unknown=await billing.billing(workspace);
  assert.equal(india.currency,'inr');assert.deepEqual(india.plans.map(p=>p.id),[inrPlan.id]);
  assert.equal(other.currency,'usd');assert.deepEqual(other.plans.map(p=>p.id),[plan.id]);assert.deepEqual(unknown,other);
- await assert.rejects(billing.checkout({project,key:randomUUID(),planId:plan.id,origin:websiteOrigin,country:'IN'}),{code:'stripe_plan_invalid'});
- await assert.rejects(billing.checkout({project,key:randomUUID(),planId:inrPlan.id,origin:websiteOrigin,country:'US'}),{code:'stripe_plan_invalid'});
+ await assert.rejects(billing.checkout({workspace,key:randomUUID(),planId:plan.id,origin:websiteOrigin,country:'IN'}),{code:'stripe_plan_invalid'});
+ await assert.rejects(billing.checkout({workspace,key:randomUUID(),planId:inrPlan.id,origin:websiteOrigin,country:'US'}),{code:'stripe_plan_invalid'});
  f.config.controlPlane.stripe.catalog=[plan];
- const missing=await billing.billing(project,{country:'IN'});assert.equal(missing.currency,'inr');assert.deepEqual(missing.plans,[]);
+ const missing=await billing.billing(workspace,{country:'IN'});assert.equal(missing.currency,'inr');assert.deepEqual(missing.plans,[]);
  assert.equal(missing.checkout_unavailable_reason,'stripe_currency_unavailable');
  assert.equal(billingCurrency('XX'),'usd');
  for(const fields of [{currency:'usd'},{amountMinor:200},{credits:50000},{id:plan.id}]){

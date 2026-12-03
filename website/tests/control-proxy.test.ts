@@ -28,7 +28,7 @@ describe('same-origin control bridge',()=>{
  });
  it('forwards only trusted Cloudflare country and replaces browser market spoofing',async()=>{
   for(const country of ['IN','US',undefined,'XX','in','IND']){
-   const result=await send(`/projects/${project}/billing`,{country,headers:{'X-FetchX-Client-Country':'IN','CF-IPCountry':'IN','Accept-Language':'en-IN'}});
+   const result=await send('/workspace/billing',{country,headers:{'X-FetchX-Client-Country':'IN','CF-IPCountry':'IN','Accept-Language':'en-IN'}});
    expect(result.status).toBe(200);
    const forwarded=new Headers(calls.at(-1)!.init.headers);
    expect(forwarded.get('X-FetchX-Client-Country')).toBe(country==='IN'||country==='US'?country:null);
@@ -216,10 +216,11 @@ describe('same-origin control bridge',()=>{
   for(const [path,method,body] of ok)expect((await send(path,{method,body})).status).toBe(200);
   expect(calls.map(({url,init})=>[url.replace('https://gateway.example/control',''),init.method])).toEqual(ok.map(([path,method])=>[path,method]));
  });
- it('allows only the project-scoped Stripe checkout methods',async()=>{
-  const stripe=`/projects/${project}/billing/stripe`,key='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+ it('allows only the workspace Stripe checkout methods',async()=>{
+  const stripe='/workspace/billing/stripe',key='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const checkout=JSON.stringify({plan_id:'developer',idempotency_key:key});
-  for(const path of ['/billing/stripe/checkout','/webhooks/stripe',`${stripe}/refund`,`${stripe}/checkout/${key.toUpperCase()}`,`${stripe}/checkout/${key}/extra`,`${stripe}/checkout/${key}%2Fextra`])expect((await send(path)).status).toBe(404);
+  // Credits are the workspace's: the old per-project billing routes are gone.
+  for(const path of ['/billing/stripe/checkout','/webhooks/stripe',`/projects/${project}/billing`,`/projects/${project}/billing/stripe/checkout`,`/workspace/${project}/billing`,`${stripe}/refund`,`${stripe}/checkout/${key.toUpperCase()}`,`${stripe}/checkout/${key}/extra`,`${stripe}/checkout/${key}%2Fextra`])expect((await send(path)).status).toBe(404);
   expect((await send(`${stripe}/checkout`)).status).toBe(405);
   expect((await send(`${stripe}/portal`,{method:'POST',body:checkout})).status).toBe(404);
   expect((await send(`${stripe}/checkout/${key}`,{method:'POST',body:checkout})).status).toBe(405);

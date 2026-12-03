@@ -621,7 +621,7 @@ export class BatchService {
     if (queued) this.front.onSettled();
   }
 
-  // Paused batches start again once the project's balance covers what their
+  // Paused batches start again once the workspace's balance covers what their
   // next item needed (or the payment hold is gone), or, when extraction was
   // unavailable, once the wait is over.
   async resumePaused() {

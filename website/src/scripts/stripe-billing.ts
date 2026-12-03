@@ -18,7 +18,7 @@ type Billing = {
   payment_hold?: boolean;
 };
 type Context = {
-  project: string;
+  workspace: string;
   stripe: Billing;
   pending: Pending | null;
   returnHint: string | null;
@@ -29,7 +29,7 @@ type Context = {
 };
 type Options = {
   request: (path: string, options?: { method?: string; body?: Record<string, unknown>; timeout?: number }) => Promise<Record<string, unknown>>;
-  refreshAccounting: (project: string) => Promise<unknown>;
+  refreshAccounting: (workspace: string) => Promise<unknown>;
   canInteract: () => boolean;
   preferredPlan: string | null;
 };
@@ -39,8 +39,8 @@ const validPlanId = (value: unknown): value is string => typeof value === 'strin
 const checkoutMessages = new Map([
   ['creating', 'A checkout attempt is saved. Check its status or resume the same checkout.'],
   ['awaiting_payment', 'This checkout is awaiting payment. You can resume the saved session.'],
-  ['awaiting_webhook', 'Payment confirmation is processing. FetchX will update this project when the payment is verified.'],
-  ['complete', 'Checkout has completed. FetchX is still verifying payment for this project.'],
+  ['awaiting_webhook', 'Payment confirmation is processing. FetchX will update your workspace balance when the payment is verified.'],
+  ['complete', 'Checkout has completed. FetchX is still verifying payment for this workspace.'],
   ['expired', 'The saved checkout has expired. You can start a new checkout when billing is available.'],
   ['paid', 'Payment confirmed. Your balance has been updated.'],
   ['test_paid_unapplied', 'Test payment confirmed. Your balance is unchanged.'],
@@ -97,8 +97,8 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   } else returnHint = null;
 
   const active = (context: Context) => current === context && options.canInteract();
-  const path = (context: Context) => `/projects/${encodeURIComponent(context.project)}/billing/stripe`;
-  const storageKey = (context: Context) => `fetchx-pending-checkout:${context.stripe.mode}:${context.project}`;
+  const path = '/workspace/billing/stripe';
+  const storageKey = (context: Context) => `fetchx-pending-checkout:${context.stripe.mode}:${context.workspace}`;
   function savedCheckout(context: Context): Pending | null {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey(context)) || 'null');
@@ -137,7 +137,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   }
   const readinessMessages = new Map([
     ['stripe_currency_unavailable', 'INR checkout is currently unavailable. Please check back before starting a purchase.'],
-    ['paid_credit_payment_hold', 'Billing is on hold. Contact FetchX to review this project’s payments.'],
+    ['paid_credit_payment_hold', 'Billing is on hold. Contact FetchX to review this workspace’s payments.'],
   ]);
   function render(context: Context) {
     const { pending, stripe, busy } = context;
@@ -155,13 +155,13 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       readinessMessages.get(stripe.checkout_unavailable_reason || '') ||
       (pending && checkoutMessages.get(pending.state || '')) ||
       (pending ? 'A checkout key is saved. Check its status to continue.' : canStart ? 'Choose a package to continue to Stripe Checkout.' :
-        'Buying credits is currently unavailable for this project.');
+        'Buying credits is currently unavailable for this workspace.');
   }
   function configure(context: Context) {
     const stripe = context.stripe;
     mode.textContent = stripe.mode === 'test' ? 'STRIPE SANDBOX' : 'LIVE BILLING';
     modeHelp.textContent = stripe.mode === 'test'
-      ? 'Sandbox payments use Stripe test payment details and leave the project balance unchanged.'
+      ? 'Sandbox payments use Stripe test payment details and leave the workspace balance unchanged.'
       : stripe.currency === 'inr'
         ? 'Prices and payment are in INR. Pay with UPI in Stripe Checkout. Purchased credits do not expire.'
         : 'Prices and payment are in USD. Pay by card in Stripe Checkout. Purchased credits do not expire.';
@@ -205,7 +205,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       card.append(button);
       if (plan.can_purchase !== true && !stripe.checkout_unavailable_reason) {
         const unavailable = document.createElement('p');
-        unavailable.textContent = 'Currently unavailable for this project.';
+        unavailable.textContent = 'Currently unavailable for this workspace.';
         card.append(unavailable);
       }
       plans.append(card);
@@ -220,7 +220,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     context.poll = setTimeout(() => { void lookup(context, true); }, 2000);
   }
   async function refresh(context: Context) {
-    const updated = readBilling(await options.refreshAccounting(context.project));
+    const updated = readBilling(await options.refreshAccounting(context.workspace));
     if (!active(context)) return;
     if (!updated || updated.mode !== context.stripe.mode) { reset(); return; }
     context.stripe = updated;
@@ -281,7 +281,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     if (!background) context.pollsRemaining = 6;
     await action(context, background ? context.notice : 'Checking saved checkout…', async () => {
       let result;
-      try { result = await options.request(`${path(context)}/checkout/${pending.key}`); }
+      try { result = await options.request(`${path}/checkout/${pending.key}`); }
       catch (error) {
         if (errorCode(error) !== 'stripe_checkout_not_found') throw error;
         if (active(context)) {
@@ -309,7 +309,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       context.notice = '';
       context.pollsRemaining = 6;
       let result;
-      try { result = await options.request(`${path(context)}/checkout`, { method: 'POST', body: { plan_id: planId, idempotency_key: key }, timeout: 40_000 }); }
+      try { result = await options.request(`${path}/checkout`, { method: 'POST', body: { plan_id: planId, idempotency_key: key }, timeout: 40_000 }); }
       catch (error) {
         if (!active(context)) return;
         if (['stripe_currency_unavailable', 'stripe_checkout_currency_mismatch', 'paid_credit_payment_hold'].includes(String(errorCode(error)))) {
@@ -348,11 +348,12 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     status.textContent = '';
     showError('');
   }
-  function setProject(project: string, value: unknown) {
+  // Shows buying for the workspace, picking up a checkout saved in this tab.
+  function setWorkspace(workspace: string, value: unknown) {
     reset();
     const stripe = readBilling(value);
     if (!stripe || !options.canInteract()) return;
-    const context: Context = { project, stripe, pending: null, returnHint, notice: '', busy: '', poll: undefined, pollsRemaining: 6 };
+    const context: Context = { workspace, stripe, pending: null, returnHint, notice: '', busy: '', poll: undefined, pollsRemaining: 6 };
     returnHint = null;
     const saved = savedCheckout(context), pending = serverPending(stripe);
     context.pending = saved && pending?.key !== saved.key ? saved : pending;
@@ -361,5 +362,5 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     configure(context);
     if (context.pending) void lookup(context);
   }
-  return { reset, setProject };
+  return { reset, setWorkspace };
 }

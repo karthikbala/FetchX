@@ -19,15 +19,16 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
  await admin.query('CREATE SCHEMA '+schema);database.searchParams.set('options','-csearch_path='+schema);
  const store=new Store(database.href);await store.init();
  t.after(async()=>{await store.close();await admin.query('DROP SCHEMA '+schema+' CASCADE');await admin.end();});
- const user=randomUUID();await store.pool.query('INSERT INTO control_users(id,email) VALUES($1,$2)',[user,'inr-'+user+'@example.test']);
- const projects=['cp_'+randomUUID(),'cp_'+randomUUID()];
- for(const project of projects)await store.tx(async c=>{
-  await c.query("INSERT INTO control_projects(id,user_id,name) VALUES($1,$2,'INR fixture')",[project,user]);
-  await c.query('INSERT INTO control_credit_accounts(project,granted_credits) VALUES($1,1000)',[project]);
+ // Two accounts, each with a workspace (1,000 trial credits) and one project.
+ const projects=['cp_'+randomUUID(),'cp_'+randomUUID()],workspaces=['cw_'+randomUUID(),'cw_'+randomUUID()];
+ for(const [n,project] of projects.entries())await store.tx(async c=>{
+  const user=randomUUID();await c.query('INSERT INTO control_users(id,email) VALUES($1,$2)',[user,'inr-'+user+'@example.test']);
+  await c.query('INSERT INTO control_workspaces(id,owner,trial_credits) VALUES($1,$2,1000)',[workspaces[n],user]);
+  await c.query("INSERT INTO control_projects(id,user_id,workspace,name) VALUES($1,$2,$3,'INR fixture')",[project,user,workspaces[n]]);
  });
  const {privateKey,publicKey}=generateKeyPairSync('ed25519'),secret=randomBytes(32).toString('base64url'),webhookSecret='whsec_SyntheticInrOnly';
  const catalog=Object.entries(PACK_OFFERS).map(([id,offer])=>({id,...offer,name:offer.credits.toLocaleString('en-US')+' credits',priceId:'price_'+id.replaceAll('-',''),version:'inr-v1'}));
- const stripeConfig={enabled:true,inrSalesEnabled:true,mode:'live',accountId:'acct_inrfixture',transport:'broker',commercialReviewed:true,allowedProjects:projects,
+ const stripeConfig={enabled:true,inrSalesEnabled:true,mode:'live',accountId:'acct_inrfixture',transport:'broker',commercialReviewed:true,allowedWorkspaces:workspaces,
   catalog,brokerUrl:brokerOrigin+BROKER_PATH,brokerReturnOrigin:origin,brokerAuthSecret:secret,relayPublicKeys:{fixture:publicKey.export({type:'spki',format:'der'}).toString('base64')}};
  const config={controlPlane:{enabled:true,origins:[origin],stripe:stripeConfig}};
  const env={STRIPE_MODE:'live',STRIPE_ACCOUNT_ID:stripeConfig.accountId,STRIPE_API_KEY:'rk_live_SyntheticInrFixtureOnly',STRIPE_WEBHOOK_SECRET:webhookSecret,
@@ -66,7 +67,7 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
  const ledger=new Ledger({store,config});
  stripe=new ControlStripe({store,config,purchases:new Purchases({store}),
  fetchStripe:async(url,options)=>{assert.equal(url,brokerOrigin+BROKER_PATH);return worker.fetch(new Request(url,options),env);}});
- const start=(offer,key=randomUUID(),country,project=projects[0])=>stripe.checkout({project,key,planId:offer,origin,country});
+ const start=(offer,key=randomUUID(),country,workspace=workspaces[0])=>stripe.checkout({workspace,key,planId:offer,origin,country});
  const deliver=async(type,object)=>{
   const event={id:id('evt'),object:'event',livemode:true,type,data:{object}},raw=JSON.stringify(event),time=now();
   const signature='t='+time+',v1='+createHmac('sha256',webhookSecret).update(time+'.'+raw).digest('hex');
@@ -95,7 +96,7 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   assert.equal((await usage()).available,11000,'the trial and the purchase share one balance');
  });
  await t.test('INR UPI validates canonical evidence and grants once after actual success',async()=>{
-  const india=await stripe.billing(projects[0],{country:'IN'});assert.equal(india.currency,'inr');assert.equal(india.plans.length,4);assert.ok(india.plans.every(p=>p.currency==='inr'));
+  const india=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(india.currency,'inr');assert.equal(india.plans.length,4);assert.ok(india.plans.every(p=>p.currency==='inr'));
   await assert.rejects(start('credits-10000',randomUUID(),'IN'),{code:'stripe_plan_invalid'});await assert.rejects(start('credits-10000-inr'),{code:'stripe_plan_invalid'});
   await start('credits-10000-inr',randomUUID(),'IN');const session=last();assert.equal(session.currency,'inr');assert.equal(session.amount_total,17500);
   Object.assign(session,{status:'complete',url:null});assert.equal((await deliver('checkout.session.completed',session)).result.applied,1);assert.equal((await usage()).purchased,10000);
@@ -116,12 +117,12 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
  });
  await t.test('INR sales can pause independently while USD sales and saved INR Checkout recovery remain available',async()=>{
   const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last();stripeConfig.inrSalesEnabled=false;
-  const india=await stripe.billing(projects[0],{country:'IN'}),usa=await stripe.billing(projects[1],{country:'US'});
+  const india=await stripe.billing(workspaces[0],{country:'IN'}),usa=await stripe.billing(workspaces[1],{country:'US'});
   assert.equal(india.currency,'inr');assert.ok(india.plans.every(p=>!p.can_purchase));assert.equal(india.can_resume_checkout,true);
   assert.equal((await start('credits-10000-inr',key,'IN')).checkout_url,session.url);assert.equal(usa.can_checkout,true);
   session.status='expired';session.url=null;await deliver('checkout.session.expired',session);
   await assert.rejects(start('credits-10000-inr',randomUUID(),'IN'),{code:'stripe_checkout_disabled'});
-  assert.equal((await stripe.billing(projects[0],{country:'IN'})).checkout_unavailable_reason,'stripe_currency_unavailable');
+  assert.equal((await stripe.billing(workspaces[0],{country:'IN'})).checkout_unavailable_reason,'stripe_currency_unavailable');
   stripeConfig.inrSalesEnabled=true;
  });
  await t.test('UPI QR failure keeps an open Checkout recoverable until real Session expiry',async()=>{
@@ -129,14 +130,14 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   objects.set('/payment_intents/'+intentId,{id:intentId,object:'payment_intent',livemode:true,customer:session.customer,metadata:{fetchx_checkout:session.client_reference_id},
    amount:17500,amount_received:0,currency:'inr',status:'requires_payment_method',latest_charge:null});
   assert.equal((await deliver('payment_intent.payment_failed',{id:intentId,object:'payment_intent'})).result.applied,1);
-  assert.equal((await stripe.status(projects[0],key)).state,'awaiting_payment');assert.equal((await start('credits-10000-inr',key,'IN')).checkout_url,session.url);
-  session.status='expired';session.url=null;await deliver('checkout.session.expired',session);assert.equal((await stripe.status(projects[0],key)).state,'expired');
+  assert.equal((await stripe.status(workspaces[0],key)).state,'awaiting_payment');assert.equal((await start('credits-10000-inr',key,'IN')).checkout_url,session.url);
+  session.status='expired';session.url=null;await deliver('checkout.session.expired',session);assert.equal((await stripe.status(workspaces[0],key)).state,'expired');
  });
  await t.test('confirmed asynchronous failed payment is terminal and grants no credits',async()=>{
   const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last(),intentId=id('pi');Object.assign(session,{status:'complete',payment_intent:intentId,url:null});
   objects.set('/payment_intents/'+intentId,{id:intentId,object:'payment_intent',livemode:true,customer:session.customer,metadata:{fetchx_checkout:session.client_reference_id},
    amount:17500,amount_received:0,currency:'inr',status:'requires_payment_method',latest_charge:null});
-  assert.equal((await deliver('checkout.session.async_payment_failed',session)).result.applied,1);assert.equal((await stripe.status(projects[0],key)).state,'failed');
-  assert.equal((await usage()).purchased,10000);assert.ok((await stripe.billing(projects[0],{country:'IN'})).can_checkout);
+  assert.equal((await deliver('checkout.session.async_payment_failed',session)).result.applied,1);assert.equal((await stripe.status(workspaces[0],key)).state,'failed');
+  assert.equal((await usage()).purchased,10000);assert.ok((await stripe.billing(workspaces[0],{country:'IN'})).can_checkout);
  });
 });

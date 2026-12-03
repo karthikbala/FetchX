@@ -130,7 +130,7 @@ test('estimates price each request from site history, the price table, max_credi
   assert.equal(answer.body.balance.covers_expected, false);
 
   // With credits to hold them, the site's pace (two at once) sets the time.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 5000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 5000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   answer = await estimate({items: ['https://shop.example.com/1', 'https://shop.example.com/2', 'https://shop.example.com/3',
     {url: 'https://new.example.org/', render: 'never'}]});
   assert.deepEqual(answer.body.seconds, {typical: 75, high: 120}, 'three 50 s pages two at a time on the slowest site');

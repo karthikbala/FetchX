@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {databaseUrl, openStore, PROJECT} from './helpers.mjs';
+import {databaseUrl, openStore, seedProject, PROJECT, WORKSPACE} from './helpers.mjs';
 import {Ledger, prices, priceOf, pricesView, worstCaseOf} from '../src/billing/ledger.mjs';
 import {Purchases, packCredits} from '../src/billing/purchases.mjs';
 
@@ -42,12 +42,12 @@ test('the balance is trial + purchases + adjustments - charges - reservations, a
   const purchases = new Purchases({store});
   assert.equal(ledger.metered('static'), false);
   assert.equal(await ledger.balance('static'), null);
-  const grant = {project: PROJECT, mode: 'live', accountId: 'acct_test', checkoutSessionId: 'cs_live_1', paymentIntentId: 'pi_1',
+  const grant = {workspace: WORKSPACE, mode: 'live', accountId: 'acct_test', checkoutSessionId: 'cs_live_1', paymentIntentId: 'pi_1',
     credits: 10_000, amountMinor: 200, currency: 'usd'};
   await store.tx(c => purchases.grantPaidCredits(c, grant));
   assert.equal(await store.tx(c => purchases.grantPaidCredits(c, grant)), false, 'a replayed event never grants twice');
-  await store.tx(c => ledger.adjust(c, {project: PROJECT, credits: -100, note: 'correction', actor: 'ops'}));
-  assert.deepEqual(await ledger.balance(PROJECT), {credits: 10_000, reserved: 0, available: 10_000, trial: 100, purchased: 10_000, held: false});
+  await store.tx(c => ledger.adjust(c, {workspace: WORKSPACE, project: PROJECT, credits: -100, note: 'correction', actor: 'ops'}));
+  assert.deepEqual(await ledger.balance(PROJECT), {workspace: WORKSPACE, credits: 10_000, reserved: 0, available: 10_000, trial: 100, purchased: 10_000, held: false});
   const request = randomUUID();
   await store.tx(async c => { await ledger.lock(c, PROJECT); await ledger.hold(c, {project: PROJECT, request, credits: 60}); });
   assert.equal((await ledger.balance(PROJECT)).available, 9_940);
@@ -64,10 +64,26 @@ test('the balance is trial + purchases + adjustments - charges - reservations, a
   // A refund revokes the purchase; a dispute holds spending.
   await store.tx(c => purchases.revokePaidCredits(c, grant));
   assert.equal((await ledger.balance(PROJECT)).credits, -60);
-  await store.tx(c => purchases.setPaymentHold(c, {project: PROJECT, mode: 'live', accountId: 'acct_test', holdId: 'dispute:dp_1', active: true}));
-  assert.equal(await purchases.paymentHeld(PROJECT), true);
+  await store.tx(c => purchases.setPaymentHold(c, {workspace: WORKSPACE, mode: 'live', accountId: 'acct_test', holdId: 'dispute:dp_1', active: true}));
+  assert.equal(await purchases.paymentHeld(WORKSPACE), true);
   assert.equal((await ledger.balance(PROJECT)).held, true);
-  await store.tx(c => purchases.setPaymentHold(c, {project: PROJECT, mode: 'live', accountId: 'acct_test', holdId: 'dispute:dp_1', active: false}));
+  await store.tx(c => purchases.setPaymentHold(c, {workspace: WORKSPACE, mode: 'live', accountId: 'acct_test', holdId: 'dispute:dp_1', active: false}));
   assert.equal((await ledger.balance(PROJECT)).held, false);
   await assert.rejects(store.tx(c => ledger.hold(c, {project: PROJECT, request: randomUUID(), credits: 0})), {code: 'invalid_request'});
+  // Another project of the workspace spends the same balance; usage stays per project.
+  const second = 'cp_00000000-0000-4000-8000-000000000002';
+  await seedProject(store.pool, {project: second, trial: 100, name: 'Second project'});
+  assert.deepEqual(await ledger.balance(second), await ledger.balance(PROJECT));
+  const shared = randomUUID();
+  await store.tx(async c => { await ledger.lock(c, second); await ledger.hold(c, {project: second, request: shared, credits: 40}); });
+  assert.equal((await ledger.balance(PROJECT)).reserved, 40, 'one balance for both projects');
+  await store.tx(c => ledger.charge(c, {project: second, request: shared, step: 'http', credits: 40}));
+  assert.equal((await ledger.balance(PROJECT)).credits, -100);
+  const window = {from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000)};
+  assert.equal((await ledger.usage(second, window)).credits, 40);
+  assert.equal((await ledger.usage(PROJECT, window)).credits, 60);
+  assert.deepEqual((await ledger.usageByProject(WORKSPACE, window)).map(row => [row.project_id, row.requests, row.credits]),
+    [[PROJECT, 1, 60], [second, 1, 40]]);
+  await store.pool.query('DELETE FROM control_memberships WHERE project = $1', [second]);
+  await store.pool.query('DELETE FROM control_projects WHERE id = $1', [second]);
 });

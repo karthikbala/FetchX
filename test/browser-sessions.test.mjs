@@ -7,9 +7,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import net from 'node:net';
-import {databaseUrl, openStore, platformFor, PROJECT, SERVICE_TOKEN, TOKEN} from './helpers.mjs';
+import {databaseUrl, openStore, platformFor, setCredits, PROJECT, SERVICE_TOKEN, TOKEN} from './helpers.mjs';
 
-const credits = async (store, value) => store.pool.query('UPDATE control_credit_accounts SET granted_credits = $2 WHERE project = $1', [PROJECT, value]);
+const credits = (store, value) => setCredits(store, value);
 const age = (store, id, {overdue = false} = {}) => store.pool.query(`UPDATE fetch_settlements SET created_at = now() - interval '2 minutes'
   ${overdue ? ", deadline = now() - interval '1 second'" : ''} WHERE request = $1`, [id]);
 

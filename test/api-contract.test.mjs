@@ -8,7 +8,7 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import spec from '../docs/openapi.json' with {type: 'json'};
 import {registerApi, API_SCOPES, ANY_SCOPE} from '../src/api/v1.mjs';
 import {FEATURES} from '../src/api/version.mjs';
-import {databaseUrl, html, openStore, platformFor, PROJECT, TOKEN} from './helpers.mjs';
+import {databaseUrl, html, openStore, platformFor, PROJECT, TOKEN, WORKSPACE} from './helpers.mjs';
 
 const ajv = new Ajv2020({allErrors: true, strict: false, validateFormats: false});
 const schemaId = 'urn:fetchx:contract';
@@ -152,7 +152,7 @@ test('real responses from the gateway match the contract', {skip: !databaseUrl},
   await expect('get', '/v1/status', 200);
   await platform.board.resolve(pause.id, {}, 'ops@example.com');
   // Next pages, with credits to spare.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const next = '/v1/fetch/{id}/next';
   const list = await expect('post', '/v1/fetch', 200, {body: {url: 'https://shop.example.com/list', render: 'always'}});
   assert.deepEqual(list.data.next_page, {how: 'click'});
@@ -185,7 +185,7 @@ test('real responses from the gateway match the contract', {skip: !databaseUrl},
   const me = await expect('get', '/v1/me', 200);
   const {concurrency, request_id: requestId, ...who} = me;
   assert.match(requestId, /^req_[0-9a-f]{24}$/);
-  assert.deepEqual(who, {project_id: PROJECT, key_id: null, key_name: null, key_prefix: null, scopes: ['fetch:write', 'fetch:read', 'usage:read'],
+  assert.deepEqual(who, {workspace_id: WORKSPACE, project_id: PROJECT, key_id: null, key_name: null, key_prefix: null, scopes: ['fetch:write', 'fetch:read', 'usage:read'],
     limits: {credits_per_day: null, credits_per_month: null, expires_at: null}, features: [...FEATURES]});
   // Earlier async jobs of this test may still be running.
   assert.equal(concurrency.requests.limit, 10);
@@ -276,7 +276,7 @@ test('real batch responses match the contract', {skip: !databaseUrl}, async t =>
   const one = '/v1/batches/{id}';
   const items = '/v1/batches/{id}/items';
   // Each running item holds its worst case (160 credits): room for both at once.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const body = {items: ['https://shop.example.com/1', {url: 'https://shop.example.com/wall', formats: ['text']}],
     defaults: {formats: ['markdown']}, webhook_url: 'https://hooks.example.com/b', idempotency_key: 'contract-batch', tags: ['t']};
   const batch = await expect('post', '/v1/batches', 202, {body});
@@ -303,7 +303,7 @@ test('real batch responses match the contract', {skip: !databaseUrl}, async t =>
   await expect('post', '/v1/batches/00000000-0000-4000-8000-000000000000/cancel', 404, undefined, '/v1/batches/{id}/cancel');
   const queued = await expect('post', '/v1/batches', 202, {body: {items: ['https://shop.example.com/3', 'https://shop.example.com/4']}});
   await expect('post', `/v1/batches/${queued.id}/cancel`, 200, undefined, '/v1/batches/{id}/cancel');
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 0 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 0 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   await expect('post', '/v1/batches', 402, {body: {items: ['https://shop.example.com/5']}});
 });
 

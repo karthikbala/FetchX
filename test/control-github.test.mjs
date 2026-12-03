@@ -83,7 +83,7 @@ test('GitHub provider failures are bounded, sanitized and never retried',async()
 async function fixture(t){
  env(t);assert.match(new URL(process.env.TEST_DATABASE_URL).pathname,/^\/gateway_test_[A-Za-z0-9_]+$/);
  const store=new Store(process.env.TEST_DATABASE_URL);await store.init();
- const cleanup=()=>store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_github_challenges,control_credit_accounts CASCADE');await cleanup();
+ const cleanup=()=>store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_github_challenges,control_workspaces CASCADE');await cleanup();
  const settings=config(),sent=[],calls=[],proofs=new Map();
  const github={verify:async(code,options)=>{calls.push({code,options});const value=proofs.get(code);if(value instanceof Error)throw value;return value??{subject:'101',email:'builder@example.com'};}};
  const identity=new ControlIdentity({store,config:settings,github,mail:{configured:true,sendCode:async value=>sent.push(value)}});
@@ -113,7 +113,7 @@ test('GitHub durable browser binding, state, expiry and concurrency consume befo
  assert.equal((await complete(challenge,'code','',{}, {code:'code',state:random()})).statusCode,401);assert.equal(calls.length,0);
  const race=await Promise.all([complete(challenge),complete(challenge)]);assert.equal(race.filter(r=>r.statusCode===200).length,1);assert.equal(race.filter(r=>r.statusCode===401).length,1);assert.equal(calls.length,1);
  assert.equal(createHash('sha256').update(calls[0].options.verifier).digest('base64url'),challenge.proof);
- const accepted=race.find(r=>r.statusCode===200);assert.equal(accepted.json().mode,'login');assert.deepEqual(accepted.json().auth_methods,{github:true});assert.deepEqual(accepted.json().projects,[]);assert.ok(!accepted.body.includes(clientSecret));assert.ok(!accepted.body.includes(calls[0].options.verifier));
+ const accepted=race.find(r=>r.statusCode===200);assert.equal(accepted.json().mode,'login');assert.deepEqual(accepted.json().auth_methods,{github:true});assert.deepEqual(accepted.json().projects.map(p=>p.name),['Default project']);assert.ok(!accepted.body.includes(clientSecret));assert.ok(!accepted.body.includes(calls[0].options.verifier));
  const cookies=accepted.headers['set-cookie'];assert.ok(cookies.some(value=>value.startsWith(CONTROL_GITHUB_COOKIE+'=;')&&value.includes('Max-Age=0')));
  const session=cookies.find(value=>value.startsWith(CONTROL_COOKIE+'=')).split(';')[0];assert.deepEqual((await send('GET','/session',undefined,session)).json().auth_methods,{github:true});
  assert.equal((await complete(challenge)).statusCode,401);assert.equal(calls.length,1);
@@ -122,7 +122,7 @@ test('GitHub durable browser binding, state, expiry and concurrency consume befo
  const cancelled=await start();const cancellation=await complete(cancelled,undefined,'',{}, {error:'access_denied',state:cancelled.state});assert.equal(cancellation.statusCode,400);assert.equal(cancellation.json().error.code,'github_cancelled');assert.equal((await complete(cancelled)).statusCode,401);
  const malformed=await start();assert.equal((await complete(malformed,'code','',{}, {code:'code',error:'access_denied',state:malformed.state})).statusCode,400);assert.equal((await complete(malformed,'code','',{}, {error:'private provider error',state:malformed.state})).statusCode,400);
  const changed=await start();f.settings.controlPlane.github.clientId='Ov23liOtherSynthetic';assert.equal((await complete(changed)).statusCode,401);f.settings.controlPlane.github.clientId=clientId;
- const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_users)::int users,(SELECT count(*) FROM control_sessions)::int sessions,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_credit_accounts)::int credit_accounts')).rows[0];assert.deepEqual(counts,{users:1,sessions:1,projects:0,keys:0,credit_accounts:0});
+ const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_users)::int users,(SELECT count(*) FROM control_sessions)::int sessions,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_workspaces)::int workspaces')).rows[0];assert.deepEqual(counts,{users:1,sessions:1,projects:1,keys:0,workspaces:1});
 });
 
 test('GitHub email collision requires explicit same-session connection and stable subject preserves existing account',{skip:!process.env.TEST_DATABASE_URL},async t=>{
@@ -147,7 +147,7 @@ test('GitHub email collision requires explicit same-session connection and stabl
  const newSession=await emailLogin('newsession@example.com'),revoked=await start('link',newSession.cookie,'',newSession.csrf);await identity.revokeSession(newSession.session.token);assert.equal((await complete(revoked,'code',newSession.cookie,{'x-csrf-token':newSession.csrf})).statusCode,409);
  const newer=await emailLogin('builder@example.com'),wrongSession=await start('link',original.cookie,'',original.csrf);assert.equal((await complete(wrongSession,'code',newer.cookie,{'x-csrf-token':newer.csrf})).statusCode,409);
  assert.equal((await identity.authenticateKey(key.token)).project,project.id);
- const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_github_identities)::int identities,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_credit_accounts)::int credit_accounts,(SELECT sum(granted_credits)::int FROM control_credit_accounts) credits')).rows[0];assert.deepEqual(counts,{identities:1,projects:1,keys:1,credit_accounts:1,credits:12});
+ const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_github_identities)::int identities,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_workspaces)::int workspaces,(SELECT sum(trial_credits)::int FROM control_workspaces) credits')).rows[0];assert.deepEqual(counts,{identities:1,projects:1,keys:1,workspaces:1,credits:12});
  await store.init();const restart=new ControlIdentity({store,config:f.settings});assert.deepEqual(await restart.authMethods(original.user.id),{github:true});
 });
 

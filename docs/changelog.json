@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.21.0",
+      "date": "2026-12-04",
+      "title": "Credits belong to your workspace, shared by all its projects",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "Credits now belong to the workspace, not to a project. Each account has one workspace, and every project in it spends the same balance: the trial, credits bought (in either currency), refunds, payment holds and operator corrections all count once, for the workspace. Projects still keep their own API keys, requests, webhook secret and usage, and per-key credit limits work as before. Existing balances were merged exactly: a workspace starts with the sum of its projects' balances."
+        },
+        {
+          "type": "changed",
+          "text": "GET /v1/balance, credits.balance on every fetch result and the balance in GET /v1/usage are the workspace's balance, so they are the same for every project of a workspace. used, by_step and daily in GET /v1/usage still count only the calling project (or key)."
+        },
+        {
+          "type": "added",
+          "text": "workspace_id in GET /v1/me, GET /v1/balance and the balance in GET /v1/usage: the workspace whose credits the project spends (null for an unmetered project). GET /v1/me features lists workspaces."
+        },
+        {
+          "type": "changed",
+          "text": "Connect approves an app for the workspace: its key goes in the app's own project, named after the app (created on the first approval and reused after), unless the user picks another project. The app's key spends the workspace's credits within the limits the user approves. The claim answer adds workspace_id."
+        }
+      ]
+    },
+    {
       "version": "1.20.0",
       "date": "2026-12-03",
       "title": "Sign-ins never run past the request's time; unanswered sign-ins; script errors say where",

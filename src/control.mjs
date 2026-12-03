@@ -21,6 +21,7 @@ const exact=(v,keys)=>plain(v)&&Object.keys(v).every(k=>keys.includes(k));
 const pick=(v,keys)=>Object.fromEntries(keys.filter(k=>v?.[k]!==undefined).map(k=>[k,v[k]]));
 const safeUser=v=>pick(v,['id','email','verified_at','created_at']);
 const safeProject=v=>pick(v,['id','name','status','created_at']);
+const safeWorkspace=v=>v?pick(v,['id','created_at']):null;
 const safeKey=v=>pick(v,['id','project','name','prefix','scopes','limits','created_at','last_used_at','revoked_at']);
 export const isControlRequest=req=>/^\/control(?:\/|\?|$)/.test(req.url);
 const constantEqual=(a,b)=>typeof a==='string'&&typeof b==='string'&&timingSafeEqual(createHash('sha256').update(a).digest(),createHash('sha256').update(b).digest());
@@ -63,8 +64,10 @@ function message(code){
  if(code==='connect_disabled')return 'FetchX Connect is currently unavailable.';
  if(code==='connect_slow_down')return 'Wait before checking this connection again.';
  if(code==='connect_request_closed')return 'This connection request is closed. Start a new one from your agent if needed.';
- if(code==='stripe_checkout_disabled')return 'Checkout is unavailable for this project.';
- if(code==='stripe_checkout_already_open')return 'This project already has an open checkout.';
+ if(code==='connect_code_invalid')return 'The code could not be verified.';
+ if(code==='stripe_checkout_disabled')return 'Checkout is unavailable for this workspace.';
+ if(code==='stripe_checkout_already_open')return 'This workspace already has an open checkout.';
+ if(code==='workspace_not_found')return 'Sign in again to open your workspace.';
  if(code==='stripe_checkout_unconfirmed'||code==='stripe_provider_unconfirmed')return 'Stripe could not confirm the request. Recover it with the original request key.';
  if(code==='stripe_checkout_reconciliation_required')return 'The saved Stripe request needs operator reconciliation.';
  if(code==='stripe_checkout_conflict')return 'Use the original plan and request key to recover this checkout.';
@@ -137,6 +140,17 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    await identity.hydrateProject(id);
    return {...auth,project,id};
   }
+  // What a signed-in user sees first: their workspace (opened, with its Default
+  // project, the first time) and its projects. Sign-in never picks a project.
+  async function account(user){
+   const workspace=await identity.openWorkspace(user.id);
+   return {workspace:safeWorkspace(workspace),projects:(await identity.projects(user.id)).map(safeProject)};
+  }
+  async function workspaceOf(auth){
+   const workspace=await identity.workspace(auth.user.id);
+   if(!workspace)fail('workspace_not_found',404);
+   return workspace;
+  }
   const route=(method,url,handler)=>control.route({method,url,bodyLimit:BODY_LIMIT,handler});
   route('GET','/status',async req=>{
    query(req);
@@ -157,7 +171,7 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    return connect.review({...body,origin:req.headers.origin,userId:auth.user.id,ip:clientIp(req)});
   });
   route('POST','/connect/decision',async req=>{
-   requireConnect(req);query(req);const auth=await authenticated(req),body=input(req,['request_id','user_code','decision','project_id','project_name','limits']);
+   requireConnect(req);query(req);const auth=await authenticated(req),body=input(req,['request_id','user_code','decision','project_id','limits']);
    return connect.decision({...body,origin:req.headers.origin,userId:auth.user.id,ip:clientIp(req)});
   });
   route('POST','/auth/code',async req=>{query(req);const body=input(req,['email']);return identity.requestCode({email:body.email,ip:clientIp(req)});});
@@ -165,7 +179,7 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    query(req);const body=input(req,['email','challenge_id','code']),result=await identity.verifyCode({...body,ip:clientIp(req)});
    if(!SESSION.test(result.session?.token??''))fail('session_invalid',503);
    setCookie(reply,result.session.token,config,result.session.expires_at);
-   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),projects:(await identity.projects(result.user.id)).map(safeProject),auth_methods:await identity.authMethods(result.user.id)};
+   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),...await account(result.user),auth_methods:await identity.authMethods(result.user.id)};
   });
   route('POST','/auth/google/challenge',async(req,reply)=>{
    query(req);input(req,[]);
@@ -180,7 +194,7 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    if(!SESSION.test(result.session?.token??''))fail('session_invalid',503);
    setCookie(reply,result.session.token,config,result.session.expires_at);
    setCookie(reply,null,config,undefined,CONTROL_GOOGLE_COOKIE);
-   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),projects:(await identity.projects(result.user.id)).map(safeProject),auth_methods:await identity.authMethods(result.user.id)};
+   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),...await account(result.user),auth_methods:await identity.authMethods(result.user.id)};
   });
   route('POST','/auth/github/start',async(req,reply)=>{
    query(req);const body=input(req,['mode']);if(!['login','link'].includes(body.mode))fail('request_invalid');
@@ -199,9 +213,9 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    catch(error){setCookie(reply,null,config,undefined,CONTROL_GITHUB_COOKIE);throw error;}
    if(!SESSION.test(result.session?.token??''))fail('session_invalid',503);
    setCookie(reply,result.session.token,config,result.session.expires_at);setCookie(reply,null,config,undefined,CONTROL_GITHUB_COOKIE);
-   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),projects:(await identity.projects(result.user.id)).map(safeProject),auth_methods:await identity.authMethods(result.user.id),mode:result.mode};
+   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),...await account(result.user),auth_methods:await identity.authMethods(result.user.id),mode:result.mode};
   });
-  route('GET','/session',async req=>{query(req);const auth=await authenticated(req);return {user:safeUser(auth.user),csrf_token:controlCsrf(auth.token,config.bridgeSecret),projects:(await identity.projects(auth.user.id)).map(safeProject),auth_methods:await identity.authMethods(auth.user.id)};});
+  route('GET','/session',async req=>{query(req);const auth=await authenticated(req);return {user:safeUser(auth.user),csrf_token:controlCsrf(auth.token,config.bridgeSecret),...await account(auth.user),auth_methods:await identity.authMethods(auth.user.id)};});
   route('POST','/auth/logout',async(req,reply)=>{query(req);input(req,[]);const auth=await authenticated(req);await identity.revokeSession(auth.token);setCookie(reply,null,config);return {logged_out:true};});
   route('GET','/projects',async req=>{query(req);const auth=await authenticated(req);return {projects:(await identity.projects(auth.user.id)).map(safeProject)};});
   route('POST','/projects',async req=>{query(req);const body=input(req,['name']),auth=await authenticated(req);return {project:safeProject(await identity.createProject(auth.user.id,body))};});
@@ -221,19 +235,25 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
   route('GET','/projects/:id/usage',async req=>{const auth=await member(req);return usageReport({service,ledger},auth.id,req.query??{});});
   route('GET','/projects/:id/webhook-secret',async req=>{query(req);const auth=await member(req);return {secret:await service.webhookSecret(auth.id)};});
   route('POST','/projects/:id/webhook-secret/rotate',async req=>{query(req);input(req,[]);const auth=await member(req);return {secret:await service.webhookSecret(auth.id,{rotate:true})};});
-  route('GET','/projects/:id/billing',async req=>{
-   query(req);const auth=await member(req);
-   const [balance,payment]=await Promise.all([ledger.balance(auth.id),stripe?.billing(auth.id,{country:req.headers['x-fetchx-client-country']})]);
-   return {balance,prices:ledger.prices,...(payment?{stripe:payment}:{})};
+  // Billing is the workspace's: one balance that all of its projects spend,
+  // buying credits, and what each project used this UTC month.
+  route('GET','/workspace/billing',async req=>{
+   query(req);const auth=await authenticated(req),workspace=await workspaceOf(auth);
+   const now=new Date(),from=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)),to=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1));
+   const [balance,projects,payment]=await Promise.all([ledger.workspaceBalance(workspace.id),ledger.usageByProject(workspace.id,{from,to}),
+    stripe?.billing(workspace.id,{country:req.headers['x-fetchx-client-country']})]);
+   return {workspace:safeWorkspace(workspace),balance,prices:ledger.prices,
+    usage:{period:{from:from.toISOString(),to:to.toISOString()},credits:projects.reduce((sum,row)=>sum+row.credits,0),by_project:projects},
+    ...(payment?{stripe:payment}:{})};
   });
-  route('POST','/projects/:id/billing/stripe/checkout',async req=>{
-   query(req);const auth=await member(req),body=input(req,['plan_id','idempotency_key']);
+  route('POST','/workspace/billing/stripe/checkout',async req=>{
+   query(req);const auth=await authenticated(req),body=input(req,['plan_id','idempotency_key']),workspace=await workspaceOf(auth);
    if(!stripe)fail('stripe_checkout_disabled',404);
-   return stripe.checkout({project:auth.id,planId:body.plan_id,key:body.idempotency_key,origin:req.headers.origin,country:req.headers['x-fetchx-client-country']});
+   return stripe.checkout({workspace:workspace.id,planId:body.plan_id,key:body.idempotency_key,origin:req.headers.origin,country:req.headers['x-fetchx-client-country']});
   });
-  route('GET','/projects/:id/billing/stripe/checkout/:key',async req=>{
-   query(req);const auth=await member(req);if(!stripe)fail('stripe_checkout_disabled',404);
-   return stripe.status(auth.id,req.params.key);
+  route('GET','/workspace/billing/stripe/checkout/:key',async req=>{
+   query(req);const auth=await authenticated(req),workspace=await workspaceOf(auth);if(!stripe)fail('stripe_checkout_disabled',404);
+   return stripe.status(workspace.id,req.params.key);
   });
   // Admin portal API (operator role only; disabled unless controlPlane.admin.enabled).
   registerAdminRoutes(route,{gateway,config,authenticated,body:input,noQuery:query});

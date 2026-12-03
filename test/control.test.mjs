@@ -13,6 +13,8 @@ async function fixture({fetchResult=null,...options}={}){
  const calls=[],queries=[];let revoked=false;
  const identity={mailConfigured:true,requestCode:async data=>{calls.push(['code',data]);return {challenge_id:operation,expires_in:600,accepted:true};},verifyCode:async()=>({user,session:{token,expires_at:'2030-01-01T00:00:00Z'}}),session:async value=>{if(value!==token||revoked)throw new GatewayError('unauthorized',401);return {user,session:{id:operation}};},revokeSession:async()=>{revoked=true;},projects:async()=>[metadata],createProject:async()=>metadata,requireProject:async(uid,id)=>{calls.push(['member',uid,id]);if(id!==project)throw new GatewayError('project_not_found',404);return metadata;},hydrateProject:async id=>calls.push(['hydrate',id]),keys:async()=>[key],createKey:async()=>({...key,token:'fxk_'+'k'.repeat(43)}),rotateKey:async()=>({...key,token:'fxk_'+'r'.repeat(43)}),revokeKey:async()=>calls.push(['revoke'])};
  identity.authMethods=async()=>({github:false});
+ const workspace={id:'cw_00000000-0000-4000-8000-000000000009',created_at:'2026-12-01T00:00:00.000Z',owner:'private-owner'};
+ identity.openWorkspace=async uid=>{calls.push(['open',uid]);return workspace;};identity.workspace=async()=>workspace;
  const view={id:operation,status:'succeeded',url:'https://example.com/',data:{status_code:200},credits:{charged:1},attempts:[],error:null};
  const service={
   submit:async(id,body,meta)=>{calls.push(['submit',id,body,meta]);return fetchResult??view;},
@@ -22,8 +24,10 @@ async function fixture({fetchResult=null,...options}={}){
   webhookSecret:async(id,options)=>options?.rotate?'whsec_rotated':'whsec_current',
   counts:async()=>({succeeded:3,failed:1}),
  };
- const ledger={prices:{http:1},metered:()=>true,balance:async()=>({credits:9,available:9,reserved:0,trial:10,purchased:0,held:false}),
-  usage:async()=>({credits:1,by_step:[{step:'http',requests:1,credits:1}],captcha_solved:0,daily:[]})};
+ const balance={workspace:workspace.id,credits:9,available:9,reserved:0,trial:10,purchased:0,held:false};
+ const ledger={prices:{http:1},metered:()=>true,balance:async()=>balance,workspaceBalance:async id=>{calls.push(['workspace-balance',id]);return balance;},
+  usage:async()=>({credits:1,by_step:[{step:'http',requests:1,credits:1}],captcha_solved:0,daily:[]}),
+  usageByProject:async(id,range)=>{calls.push(['by-project',id,range]);return [{project_id:project,name:'Synthetic project',status:'active',requests:1,credits:1}];}};
  const app=Fastify();
  const config={enabled:true,origins:[origin],bridgeSecret:secret,...options};
  registerControl(app,{config:{controlPlane:config}},{identity,ledger,service});await app.ready();
@@ -41,6 +45,9 @@ test('control authenticates the bridge, exact origin, session and session-bound 
  assert.equal(auth.statusCode,200);assert.match(auth.headers['set-cookie'],/HttpOnly; SameSite=Lax; Secure/);assert.match(auth.headers['set-cookie'],/Path=\/api\/control/);
  assert.equal(auth.json().csrf_token,controlCsrf(token,secret));assert.ok(!auth.body.includes(token));assert.ok(!auth.body.includes('private-'));
  assert.deepEqual(auth.json().auth_methods,{github:false});
+ // Signing in lands in the workspace, never in a project.
+ assert.deepEqual(auth.json().workspace,{id:'cw_00000000-0000-4000-8000-000000000009',created_at:'2026-12-01T00:00:00.000Z'});
+ assert.deepEqual(auth.json().projects,[metadata]);assert.deepEqual(f.calls.find(c=>c[0]==='open'),['open',user.id]);
  for(const csrf of ['',controlCsrf('fxs_'+'x'.repeat(43),secret)])assert.equal((await f.send('POST','/projects',{name:'New'},{'x-csrf-token':csrf})).statusCode,403);
  const logout=await f.send('POST','/auth/logout',{});assert.equal(logout.statusCode,200);assert.match(logout.headers['set-cookie'],/Path=\/api\/control; HttpOnly; SameSite=Lax; Secure; Max-Age=0/);
  assert.equal((await f.send('GET','/session')).statusCode,401);
@@ -48,7 +55,7 @@ test('control authenticates the bridge, exact origin, session and session-bound 
 
 test('control checks membership for every project resource and never accepts body grants or credentials',async t=>{
  const f=await fixture();t.after(()=>f.app.close());
- for(const [method,path,body]of [['GET',''],['GET','/keys'],['POST','/keys',{name:'new'}],['POST',`/keys/${operation}/rotate`,{}],['DELETE',`/keys/${operation}`],['POST','/fetch',{url:'https://example.com/'}],['GET',`/fetch/${operation}`],['GET','/fetch'],['DELETE',`/fetch/${operation}`],['GET','/webhook-secret'],['GET','/usage'],['GET','/billing']]){
+ for(const [method,path,body]of [['GET',''],['GET','/keys'],['POST','/keys',{name:'new'}],['POST',`/keys/${operation}/rotate`,{}],['DELETE',`/keys/${operation}`],['POST','/fetch',{url:'https://example.com/'}],['GET',`/fetch/${operation}`],['GET','/fetch'],['DELETE',`/fetch/${operation}`],['GET','/webhook-secret'],['GET','/usage']]){
   const denied=await f.send(method,`/projects/${foreign}${path}`,body);assert.equal(denied.statusCode,404,path);assert.equal(denied.json().error.code,'project_not_found');
  }
  assert.equal(f.calls.some(c=>c[0]==='submit'),false);assert.equal(f.queries.length,0);
@@ -114,8 +121,14 @@ test('the console playground, history, usage, billing and webhook secret go thro
  assert.deepEqual((await f.send('DELETE',`/projects/${project}/fetch/${operation}`)).json(),{deleted:true});
  const usage=(await f.send('GET',`/projects/${project}/usage?period=day`)).json();
  assert.equal(usage.balance.credits,9);assert.equal(usage.used.succeeded,3);assert.deepEqual(usage.by_step,[{step:'http',requests:1,credits:1}]);
- const billing=(await f.send('GET',`/projects/${project}/billing`)).json();
- assert.equal(billing.balance.available,9);assert.deepEqual(billing.prices,{http:1});
+ assert.equal(usage.balance.workspace_id,'cw_00000000-0000-4000-8000-000000000009');
+ // Billing is the workspace's: one balance, and what each project used this month.
+ assert.equal((await f.send('GET',`/projects/${project}/billing`)).statusCode,404);
+ const billing=(await f.send('GET','/workspace/billing')).json();
+ assert.equal(billing.balance.available,9);assert.deepEqual(billing.prices,{http:1});assert.equal(billing.workspace.id,'cw_00000000-0000-4000-8000-000000000009');
+ assert.ok(!JSON.stringify(billing).includes('private-owner'));
+ assert.deepEqual(billing.usage.by_project,[{project_id:project,name:'Synthetic project',status:'active',requests:1,credits:1}]);assert.equal(billing.usage.credits,1);
+ const range=f.calls.find(c=>c[0]==='by-project')[2];assert.equal(range.from.getUTCDate(),1);assert.ok(range.to>range.from);
  assert.deepEqual((await f.send('GET',`/projects/${project}/webhook-secret`)).json(),{secret:'whsec_current'});
  assert.deepEqual((await f.send('POST',`/projects/${project}/webhook-secret/rotate`,{})).json(),{secret:'whsec_rotated'});
 });

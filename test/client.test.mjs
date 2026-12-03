@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {FetchXClient, FetchXError} from '../clients/javascript.mjs';
-import {databaseUrl, html, openStore, platformFor, PROJECT, TOKEN} from './helpers.mjs';
+import {databaseUrl, html, openStore, platformFor, PROJECT, TOKEN, WORKSPACE} from './helpers.mjs';
 import {Ledger} from '../src/billing/ledger.mjs';
 import {FEATURES} from '../src/api/version.mjs';
 
@@ -48,7 +48,9 @@ test('the client covers every endpoint against the real app', {skip}, async t =>
   await client.delete(page.id);
   assert.equal((await client.get(page.id)).data.content_expired, true);
   assert.equal((await client.usage({period: 'day'})).used.succeeded, 5);
-  assert.equal((await client.balance()).credits, (await new Ledger({store, config: {}}).balance(PROJECT)).available);
+  const balance = await client.balance();
+  assert.equal(balance.credits, (await new Ledger({store, config: {}}).balance(PROJECT)).available);
+  assert.equal(balance.workspace_id, WORKSPACE);
   const estimate = await client.estimate({items: ['https://shop.example.com/a', 'https://shop.example.com/b'], defaults: {render: 'never'}});
   assert.equal(estimate.kind, 'batch');
   assert.equal(estimate.estimated, 2);
@@ -56,7 +58,7 @@ test('the client covers every endpoint against the real app', {skip}, async t =>
   const prices = await client.prices();
   assert.deepEqual([prices.steps.http.credits, prices.steps.browser_residential.credits, prices.trial_credits], [1, 25, 1000]);
   // A network capture, and who is calling.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const captured = await client.fetch({url: 'https://shop.example.com/data', render: 'always', capture: {types: ['document', 'fetch']}});
   assert.equal(captured.network.captured, 2);
   const found = await client.network(captured.id, {contains: ['Lamp', 'desk'], first_party: true});
@@ -69,7 +71,7 @@ test('the client covers every endpoint against the real app', {skip}, async t =>
   await assert.rejects(client.network(page.id), {code: 'capture_not_found', status: 404});
   const {request_id: meRequestId, ...me} = await client.me();
   assert.match(meRequestId, /^req_[0-9a-f]{24}$/);
-  assert.deepEqual(me, {project_id: PROJECT, key_id: null, key_name: null, key_prefix: null,
+  assert.deepEqual(me, {workspace_id: WORKSPACE, project_id: PROJECT, key_id: null, key_name: null, key_prefix: null,
     scopes: ['fetch:write', 'fetch:read', 'usage:read'], limits: {credits_per_day: null, credits_per_month: null, expires_at: null},
     concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}}, features: [...FEATURES]});
   const report = await client.sendFeedback({fetch_id: captured.id, kind: 'wrong_content', message: 'Prices missing.', evidence: {status_code: 200}});
@@ -115,7 +117,7 @@ test('the client submits a batch, reads it back and follows its results to the e
   t.after(() => store.close());
   const {app, engine, events, platform} = await platformFor(store, {script: request => request.url.includes('/wall') ? {status: 'failed'}
     : {body: html('batch page')}});
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const client = new FetchXClient({url: 'https://api.fetchx.test', token: TOKEN, fetch: transportFor(app)});
   const batch = await client.submitBatch({items: ['https://shop.example.com/1', 'https://shop.example.com/wall'], defaults: {formats: ['markdown']}});
   assert.equal(batch.status, 'running');

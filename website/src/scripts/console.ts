@@ -1,5 +1,6 @@
 // The FetchX console: sign-in (email code, Google, GitHub), projects, API keys,
-// the playground, request history, credits and purchases. It talks only to the
+// the playground, request history, and the workspace's credits and purchases
+// (one balance that every project spends). It talks only to the
 // same-origin control bridge (/api/control). Secrets stay in memory.
 import { mountGoogleSignIn } from './google-sign-in';
 import { consumeGithubResult, mountGithubSignIn } from './github-sign-in';
@@ -41,7 +42,7 @@ async function initConsole(root: HTMLElement) {
   const selectedStorage = 'fetchx-selected-project';
   const validProject = (id: unknown): id is string => typeof id === 'string' && /^cp_[a-f0-9-]{36}$/i.test(id);
 
-  let csrf = '', service: Json = {}, projects: Project[] = [], project: Project | null = null;
+  let csrf = '', service: Json = {}, workspace: { id: string } | null = null, projects: Project[] = [], project: Project | null = null;
   let keys: Json[] = [], requests: Json[] = [], nextCursor: string | null = null, usage: Json | null = null, billing: Json | null = null;
   let challenge = '', email = '', revealedSecret = '', currentResult: Json | null = null;
   let signedIn = false, ready = false, sending = false, signingOut = false, leavingPage = false, loadVersion = 0, mutating = 0;
@@ -67,9 +68,9 @@ async function initConsole(root: HTMLElement) {
   if (authPage && authDestination === billingPath) {
     const switchLink = q<HTMLAnchorElement>('.pp-auth-switch');
     if (switchLink) switchLink.search = 'view=billing' + (preferredPlan ? '&plan=' + preferredPlan : '');
-    qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"], [data-signup-stage="2"] a[href="/app"]').forEach(link => { link.href = billingPath; });
+    qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"]').forEach(link => { link.href = billingPath; });
     const finish = q<HTMLAnchorElement>('[data-finish-signup]');
-    if (finish) { finish.href = billingPath; finish.textContent = 'Review project billing'; }
+    if (finish) { finish.href = billingPath; finish.textContent = 'Buy credits'; }
   }
 
   // ---------- small helpers ----------
@@ -101,6 +102,11 @@ async function initConsole(root: HTMLElement) {
     const href = URL.createObjectURL(blob), anchor = element('a');
     anchor.href = href; anchor.download = filename; anchor.click();
     setTimeout(() => URL.revokeObjectURL(href), 1_000);
+  }
+  // A wide table in a region that scrolls sideways on a narrow screen, reachable by keyboard.
+  function scrollable(table: HTMLTableElement, label: string) {
+    const region = element('div', 'pp-table-scroll'); region.tabIndex = 0; region.setAttribute('role', 'region'); region.setAttribute('aria-label', label);
+    region.append(table); return region;
   }
   function base64Bytes(encoded: string) {
     const raw = atob(encoded), bytes = new Uint8Array(raw.length);
@@ -221,6 +227,7 @@ async function initConsole(root: HTMLElement) {
   }
   function acceptSession(data: Json) {
     csrf = String(data.csrf_token || ''); projects = Array.isArray(data.projects) ? data.projects : []; signedIn = true;
+    workspace = typeof data.workspace?.id === 'string' ? { id: data.workspace.id } : null;
     textAll('[data-user-email]', data.user?.email || 'Verified account');
     qa('[data-logout],[data-session-account],[data-auth-account]').forEach(node => { node.hidden = false; });
     const account = q('[data-github-account]'), connected = data.auth_methods?.github === true;
@@ -235,11 +242,26 @@ async function initConsole(root: HTMLElement) {
     acceptSession(data); email = ''; challenge = ''; clearError();
     const code = q<HTMLInputElement>('[data-signup-verify] input'); if (code) code.value = '';
     if (resumeConnect()) return;
-    if (projects.length && githubResult?.connectRequired) {
+    if (githubResult?.connectRequired) {
       showExistingAccount(); toast('Signed in. Choose Connect GitHub to connect this account.');
       requestAnimationFrame(() => q('[data-github-connect]')?.focus());
-    } else if (projects.length) window.location.assign(authDestination);
-    else stage(2);
+      return;
+    }
+    void firstKeyOrWorkspace();
+  }
+  // Sign-in opens the workspace. A new workspace (its Default project and no
+  // key yet) gets one more step here: its first API key.
+  async function firstKeyOrWorkspace() {
+    const only = projects.length === 1 ? projects[0] : null;
+    if (only && authDestination !== billingPath) {
+      try {
+        const list = await api('/projects/' + encodeURIComponent(only.id) + '/keys');
+        if (Array.isArray(list.keys) && !list.keys.length) {
+          project = only; saveProject(only.id); textAll('[data-project-name]', only.name); stage(2); return;
+        }
+      } catch { /* The workspace shows the keys. */ }
+    }
+    window.location.assign(authDestination);
   }
   // Back to the Connect page that sent the user to sign in.
   function resumeConnect(): boolean {
@@ -301,13 +323,6 @@ async function initConsole(root: HTMLElement) {
     catch (error) { setError(error); } finally { button.disabled = false; }
   });
   q('[data-change-email]')?.addEventListener('click', () => { challenge = ''; clearError(); stage(0); });
-  onForm('[data-signup-project]', async (_form, values) => {
-    const data = await api('/projects', { method: 'POST', body: { name: String(values.get('project') || '').trim() } });
-    project = data.project;
-    if (!project || !validProject(project.id)) throw new ControlError('The service did not return the new project.', 'invalid_response');
-    if (resumeConnect()) return;
-    saveProject(project.id); textAll('[data-project-name]', project.name); stage(3);
-  });
   onForm('[data-signup-key]', async (_form, values) => {
     showSecret((await api(projectPath('/keys'), { method: 'POST', body: { name: String(values.get('name') || '').trim(), scopes: scopes(values) } })).token);
   });
@@ -326,7 +341,7 @@ async function initConsole(root: HTMLElement) {
     } catch (error) {
       setError(error); signingOut = false;
       buttons.forEach(node => { node.disabled = false; node.textContent = 'Sign out'; });
-      if (project && ready) stripeBilling?.setProject(project.id, billing?.stripe);
+      showStripe();
     }
   }));
 
@@ -372,12 +387,12 @@ async function initConsole(root: HTMLElement) {
       return;
     }
     const version = ++loadVersion;
-    project = selected; ready = false; usage = billing = null; currentResult = null;
+    project = selected; ready = false; usage = null; currentResult = null;
     stripeBilling?.reset(); concealSecret(); q<HTMLDialogElement>('[data-key-dialog]')?.close(); q<HTMLDialogElement>('[data-request-dialog]')?.close(); q<HTMLDialogElement>('[data-limits-dialog]')?.close();
     saveProject(id); setProjectOptions(); clearError(); renderBalance(true); renderResult(null);
     gate('Loading project…', 'Reading keys, requests and credits.'); textAll('[data-project-name]', selected.name);
     const [detail, keyList, history, usageReport, billingReport] = await Promise.allSettled([api(projectPath()), api(projectPath('/keys')),
-      api(projectPath('/fetch' + historyQuery())), api(projectPath('/usage')), api(projectPath('/billing'))]);
+      api(projectPath('/fetch' + historyQuery())), api(projectPath('/usage')), api('/workspace/billing')]);
     if (version !== loadVersion || signingOut || leavingPage) return;
     if (detail.status !== 'fulfilled') { renderBalance(); gate('Project unavailable', 'FetchX could not load this project. Refresh to try again.'); setError(detail.reason); return; }
     project = detail.value.project;
@@ -385,27 +400,32 @@ async function initConsole(root: HTMLElement) {
     requests = history.status === 'fulfilled' ? history.value.items || [] : [];
     nextCursor = history.status === 'fulfilled' ? history.value.next_cursor ?? null : null;
     usage = usageReport.status === 'fulfilled' ? usageReport.value : null;
-    billing = billingReport.status === 'fulfilled' ? billingReport.value : null;
+    if (billingReport.status === 'fulfilled') billing = billingReport.value;
     const failed = [keyList, history, usageReport, billingReport].filter(item => item.status === 'rejected') as PromiseRejectedResult[];
     if (failed.length) setError('Some project data could not be loaded: ' + failed.map(item => item.reason?.message).join(' '));
     ready = true;
-    renderBalance(); renderUsage(); renderKeys(); renderRequests(); renderChecklist(); renderCode();
-    stripeBilling?.setProject(id, billing?.stripe);
-    hide('[data-stripe-unavailable]', !!billing?.stripe);
+    renderBalance(); renderUsage(); renderProjectUsage(); renderKeys(); renderRequests(); renderChecklist(); renderCode();
+    showStripe();
     q('[data-workspace-gate]')!.hidden = true; q('[data-workspace-content]')!.hidden = false; updateRunButton();
   }
   async function refreshCredits() {
     const version = loadVersion;
-    const [usageReport, billingReport] = await Promise.allSettled([api(projectPath('/usage')), api(projectPath('/billing'))]);
+    const [usageReport, billingReport] = await Promise.allSettled([api(projectPath('/usage')), api('/workspace/billing')]);
     if (version !== loadVersion) return;
     if (usageReport.status === 'fulfilled') usage = usageReport.value;
     if (billingReport.status === 'fulfilled') billing = billingReport.value;
-    renderBalance(); renderUsage();
+    renderBalance(); renderUsage(); renderProjectUsage();
   }
   async function refreshStripe(id: string) {
-    if (id !== project?.id) return null;
+    if (id !== workspace?.id) return null;
     await refreshCredits();
     return billing?.stripe ?? null;
+  }
+  // Buying credits is the workspace's: the panel shows the same balance and
+  // saved checkout whichever project is selected.
+  function showStripe() {
+    hide('[data-stripe-unavailable]', !!billing?.stripe);
+    if (workspace && ready) stripeBilling?.setWorkspace(workspace.id, billing?.stripe);
   }
 
   // ---------- credits ----------
@@ -440,7 +460,7 @@ async function initConsole(root: HTMLElement) {
           tr.append(element('td', '', STEP_LABELS[row.step] ?? row.step), element('td', '', number(row.requests)), element('td', '', formatCredits(row.credits)));
           body.append(tr);
         });
-        steps.append(table);
+        steps.append(scrollable(table, 'Credits by step'));
       }
     }
     const prices = q('[data-price-list]');
@@ -452,6 +472,29 @@ async function initConsole(root: HTMLElement) {
         const row = element('div'); row.append(element('dt', '', label), element('dd', '', formatCredits(credits))); prices.append(row);
       }
     }
+  }
+
+  // What each project of the workspace spent this UTC month.
+  function renderProjectUsage() {
+    const node = q('[data-project-usage]'); if (!node) return;
+    node.replaceChildren();
+    const rows = Array.isArray(billing?.usage?.by_project) ? billing!.usage.by_project : null;
+    if (!rows) { node.append(element('p', 'pp-live-empty', 'Usage by project is unavailable. Refresh to try again.')); return; }
+    if (!rows.length) { node.append(element('p', 'pp-live-empty', 'No projects yet.')); return; }
+    const table = element('table', 'pp-request-table'), head = element('tr'), body = element('tbody');
+    ['Project', 'Requests charged', 'Credits'].forEach(label => { const th = element('th', '', label); th.scope = 'col'; head.append(th); });
+    table.append(element('thead'), body); table.tHead!.append(head);
+    rows.forEach((row: Json) => {
+      const tr = element('tr'), name = element('td', '', String(row.name ?? row.project_id ?? '—'));
+      if (row.project_id === project?.id) name.append(element('span', 'pp-soft-tag', 'Selected'));
+      tr.append(name, element('td', '', number(row.requests)), element('td', '', formatCredits(row.credits)));
+      body.append(tr);
+    });
+    const total = element('tr'), label = element('th', '', 'All projects'); label.scope = 'row';
+    total.append(label, element('td', '', number(rows.reduce((sum: number, row: Json) => sum + (Number(row.requests) || 0), 0))),
+      element('td', '', formatCredits(billing?.usage?.credits)));
+    table.append(element('tfoot')); table.tFoot!.append(total);
+    node.append(scrollable(table, 'Usage by project'));
   }
 
   // ---------- keys ----------
@@ -763,7 +806,7 @@ async function initConsole(root: HTMLElement) {
 
   async function start() {
     disposeGoogle?.(); disposeGoogle = undefined; disposeGithub?.(); disposeGithub = undefined;
-    loadVersion++; ready = false; signedIn = false; csrf = ''; projects = []; project = null; usage = billing = null;
+    loadVersion++; ready = false; signedIn = false; csrf = ''; workspace = null; projects = []; project = null; usage = billing = null;
     stripeBilling?.reset(); concealSecret(); clearError();
     qa('[data-logout],[data-session-account],[data-auth-account]').forEach(node => { node.hidden = true; });
     setProjectOptions(); renderBalance(true); textAll('[data-user-email]', 'Not signed in');
@@ -779,12 +822,11 @@ async function initConsole(root: HTMLElement) {
       if (session) {
         acceptSession(session);
         if (resumeConnect()) return;
-        if (authPage) {
-          if (projects.length) showExistingAccount(); else stage(2);
-        } else {
+        if (authPage) showExistingAccount();
+        else {
           setProjectOptions();
           if (projects.length) await selectProject(projects.some(item => item.id === selectedId()) ? selectedId() : projects[0].id);
-          else gate('Create your first project.', 'Your email is verified. Your first project gets the trial credits.', 'project');
+          else gate('Create a project.', 'Your workspace has no projects. Create one to make API keys and send requests.', 'project');
         }
       } else if (authPage) {
         const google = service.google;

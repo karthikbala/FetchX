@@ -41,7 +41,7 @@ test('Gmail transport refreshes OAuth, encodes a safe MIME message, and never re
 test('durable email verification, session lifecycle, projects and scoped keys remain isolated',{skip:!process.env.TEST_DATABASE_URL},async()=>{
  assert.match(new URL(process.env.TEST_DATABASE_URL).pathname,/^\/gateway_test_[A-Za-z0-9_]+$/);
  const store=new Store(process.env.TEST_DATABASE_URL);await store.init();await initControlIdentity(store.pool);
- await store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_credit_accounts CASCADE');
+ await store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_workspaces CASCADE');
  const settings=config(),sent=[],mail={configured:true,sendCode:async value=>{sent.push(value);}},identity=new ControlIdentity({store,config:settings,mail});
  const request=async(email,ip='127.0.0.1')=>identity.requestCode({email,ip});
  const verify=async(email,challenge,code=sent.at(-1).code,ip='127.0.0.1')=>identity.verifyCode({email,challenge_id:challenge.challenge_id,code,ip});
@@ -58,11 +58,12 @@ test('durable email verification, session lifecycle, projects and scoped keys re
   assert.deepEqual(await identity.projects(login.user.id),[]);
   const restart=new ControlIdentity({store,config:config(),mail});assert.equal((await restart.session(login.session.token)).user.id,login.user.id);
   const first=await identity.createProject(login.user.id,{name:'First'}),second=await identity.createProject(login.user.id,{name:'Second'});assert.match(first.id,/^cp_/);assert.notEqual(first.id,second.id);
-  const accounts=(await store.pool.query('SELECT * FROM control_credit_accounts WHERE project=ANY($1::text[])',[ [first.id,second.id] ])).rows;
-  assert.equal(accounts.length,2);
+  const workspaces=(await store.pool.query('SELECT DISTINCT workspace FROM control_projects WHERE id=ANY($1::text[])',[ [first.id,second.id] ])).rows;
+  assert.equal(workspaces.length,1,'both projects are in the user’s one workspace');
   const ledger=new Ledger({store,config:settings});
   const firstUsage=await ledger.balance(first.id),secondUsage=await ledger.balance(second.id);
-  assert.equal(firstUsage.trial,12);assert.equal(firstUsage.available,12);assert.equal(secondUsage.trial,0);assert.equal(secondUsage.available,0);
+  assert.equal(firstUsage.trial,12);assert.equal(firstUsage.available,12);assert.deepEqual(secondUsage,firstUsage,'one balance, granted once');
+  assert.equal(firstUsage.workspace,workspaces[0].workspace);
   const otherChallenge=await request('other@example.com','127.0.0.2'),other=await verify('other@example.com',otherChallenge,sent.at(-1).code,'127.0.0.2');
   await assert.rejects(identity.requireProject(other.user.id,first.id),e=>expectCode(e,'project_not_found'));
   await assert.rejects(identity.keys(other.user.id,first.id),e=>expectCode(e,'project_not_found'));
@@ -85,5 +86,5 @@ test('durable email verification, session lifecycle, projects and scoped keys re
   const failMail=new ControlIdentity({store,config:settings,mail:{configured:true,sendCode:async()=>{throw Error('provider detail');}}});const accepted=await failMail.requestCode({email:'failure@example.com',ip:'127.0.0.8'});assert.equal(accepted.accepted,true);assert.ok((await store.pool.query('SELECT consumed_at FROM control_codes WHERE id=$1',[accepted.challenge_id])).rows[0].consumed_at);
   const policyKey=await identity.createKey(login.user.id,first.id,{name:'Policy',scopes:['fetch:read']});
   const secrets=[login.session.token,key.token,rotated.token,policyKey.token];const persisted=JSON.stringify((await store.pool.query('SELECT * FROM control_sessions')).rows)+JSON.stringify((await store.pool.query('SELECT * FROM control_keys')).rows);for(const secret of secrets)assert.ok(!persisted.includes(secret));
- }finally{await store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_credit_accounts CASCADE');await store.close();}
+ }finally{await store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_workspaces CASCADE');await store.close();}
 });

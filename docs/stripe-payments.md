@@ -2,7 +2,7 @@
 
 ## Packages
 
-FetchX sells one-time prepaid credit packs. Paid balances carry forward without scheduled expiry or automatic renewal. The $0 free plan grants 1,000 trial credits once per account. Before a project's first verified live purchase, trial access uses its existing route and daily limits. When unified credits are enabled, that purchase combines the project's unspent trial credits with its purchased credits. A purchase in another project does not move credits or unlock the trial project.
+FetchX sells one-time prepaid credit packs. Paid balances carry forward without scheduled expiry or automatic renewal. The $0 free plan grants 1,000 trial credits once per account. Credits belong to the account's workspace: trial, purchased and operator credits form one balance that every project in the workspace spends, while usage is still recorded per project and per key. Packs are bought for the workspace, not for a project.
 
 | Package ID | USD price | Minor units | Credits |
 | --- | ---: | ---: | ---: |
@@ -11,7 +11,7 @@ FetchX sells one-time prepaid credit packs. Paid balances carry forward without 
 | `credits-150000` | $20 | 2,000 | 150,000 |
 | `credits-1000000` | $100 | 10,000 | 1,000,000 |
 
-A pack funds eligible public HTTP routes. Checkout verifies a ready route and approved residential capacity. The sales check budgets 50,820 residential provider bytes per credit across the selected pack, pending or uncertain live checkouts, and existing unspent paid credits, including credits reserved or held. That figure includes read padding for a default request. The customer tariff covers 250,000 bytes per five-credit block, equivalent to 50,000 bytes per credit within that block. Larger transfer ceilings with low measured usage, uncertain dispatches, and refunds can leave provider holds that require additional headroom and provider reconciliation. A project can buy only an eligible pack and have one pending Checkout per Stripe mode. Admission checks provider budgets and source restrictions when each request runs.
+A pack funds eligible public HTTP routes. Checkout verifies a ready route and approved residential capacity. The sales check budgets 50,820 residential provider bytes per credit across the selected pack, pending or uncertain live checkouts, and existing unspent paid credits, including credits reserved or held. That figure includes read padding for a default request. The customer tariff covers 250,000 bytes per five-credit block, equivalent to 50,000 bytes per credit within that block. Larger transfer ceilings with low measured usage, uncertain dispatches, and refunds can leave provider holds that require additional headroom and provider reconciliation. A workspace can buy only an eligible pack and have one pending Checkout per Stripe mode. Admission checks provider budgets and source restrictions when each request runs.
 
 ## Cloudflare payment Worker
 
@@ -47,8 +47,10 @@ Supply `controlPlane.stripe` in the gateway's private configuration. Omitting it
 | `brokerAuthSecret` | The Worker's scoped broker credential |
 | `relayPublicKeys` | One or two `{keyId: base64-SPKI-DER}` public keys for verification and rotation |
 | `commercialReviewed` | Required `true` to open live sales |
-| `allowedProjects` | Approved existing project IDs. Required for sandbox and by default for live |
-| `allowAllProjects` | Explicit live-only opt-in. Projects still need an approved, ready route |
+| `allowedWorkspaces` | Approved workspace IDs (`cw_...`). Required for sandbox and by default for live. A migrated workspace's ID is `cw_` and the UUID of its owner's oldest project, so an old `allowedProjects` entry `cp_X` becomes `cw_X` |
+| `allowAllWorkspaces` | Explicit live-only opt-in |
+
+The old `allowedProjects` and `allowAllProjects` fields are refused: a configuration that still has them turns Stripe off until it is rewritten.
 | `catalog` | Entries with `id`, `name`, `version`, `priceId`, `amountMinor`, `currency: "usd"` and `credits` matching the package table |
 
 The gateway broker configuration rejects Stripe API keys and Stripe signing secrets. The gateway verifies the Worker relay signature with the pinned public key. It still relies on its scoped broker credential, application credentials and PostgreSQL permissions. A fully compromised host could exercise the broker's allowed operations or change the local credit ledger. Control of the Worker deployment carries access to its configured secrets.
@@ -66,17 +68,16 @@ Create a Stripe snapshot event destination for direct events on the selected acc
 
 The Worker verifies the Stripe signature against the original raw bytes. It signs a minimal relay containing mode, account, event, subject and the original payload SHA-256. The gateway checks the Ed25519 signature and freshness before it inserts the event into the durable inbox. Stripe receives success after the inbox acknowledges the event. A gateway outage produces a failed delivery that Stripe can retry. An event ID with conflicting source evidence produces a failed delivery and retains the first receipt. [Stripe webhook setup](https://docs.stripe.com/events/set-up-events), [Workers Web Crypto](https://developers.cloudflare.com/workers/runtime-apis/web-crypto/).
 
-After the inbox write, the gateway retrieves canonical Stripe objects through the broker. It verifies the saved project/customer, Checkout Session, Price and quantity, captured PaymentIntent and Charge, currency and amount. A live paid event atomically records the receipt, adds the pack to the paid credit ledger and marks the inbox event applied. Test evidence remains `test_paid_unapplied`. Refunds revoke the associated unused balance, including when reversal evidence arrives first. Disputes place a hold on the project's paid credits until resolution. A lost dispute revokes the affected pack's unused credits. [Checkout line items](https://docs.stripe.com/api/checkout/sessions/line_items).
+After the inbox write, the gateway retrieves canonical Stripe objects through the broker. It verifies the saved workspace/customer, Checkout Session, Price and quantity, captured PaymentIntent and Charge, currency and amount. A live paid event atomically records the receipt, adds the pack to the paid credit ledger and marks the inbox event applied. Test evidence remains `test_paid_unapplied`. Refunds revoke the associated unused balance, including when reversal evidence arrives first. Disputes place a hold on the workspace's paid credits until resolution. A lost dispute revokes the affected pack's unused credits. [Checkout line items](https://docs.stripe.com/api/checkout/sessions/line_items).
 
-An upgraded project has one spendable balance. Public HTTP uses the reviewed transfer tariff; scoped HTTP and Browser use their reviewed per-operation prices. The trial-only daily quota no longer applies, while route, destination, transfer, provider-budget and concurrency protections still apply. The original grant and purchase evidence stays in the ledger. A refund removes the affected pack's unused credits without undoing the conversion or removing signup credits; a dispute hold blocks spending until cleared. In-flight and uncertain trial work remains reserved or held, and a verified release returns those credits to the unified balance.
 
 ## Account API
 
-The browser calls the existing trusted same-origin bridge. Each project request requires the owner session, and Checkout POST additionally requires session-bound CSRF.
+The browser calls the existing trusted same-origin bridge. Each request requires the owner session and acts on that user's workspace; Checkout POST additionally requires session-bound CSRF.
 
-- `GET /control/projects/:id/billing` exposes the configured `stripe` catalog, per-pack `can_purchase`, current pending checkout and recent purchase history. `paid_credits` exposes the prepaid balance and payment hold. For an upgraded project, billing and usage expose `credit_balance: {mode:'unified',unit:'credits',available,granted,used,reserved,held,revoked_unused,payment_hold}` and `paid_credits` mirrors that balance for existing clients. `credits` retains historical trial usage with no spendable amount after conversion.
-- `POST /control/projects/:id/billing/stripe/checkout` accepts `{plan_id,idempotency_key}` with a lowercase UUID. Save the key before submitting. An open response includes a Stripe-hosted `checkout_url` in a no-store response.
-- `GET /control/projects/:id/billing/stripe/checkout/:key` reads saved evidence without calling Stripe. A return to the website does not update payment state.
+- `GET /control/workspace/billing` returns the workspace `{id, created_at}`, its `balance` (`credits`, `available`, `reserved`, `trial`, `purchased`, `held`), `prices`, this UTC month's `usage` (`period`, `credits`, `by_project` with each project's requests and credits) and, when Checkout is configured, `stripe`: the catalog, per-pack `can_purchase`, current pending checkout and recent purchase history.
+- `POST /control/workspace/billing/stripe/checkout` accepts `{plan_id,idempotency_key}` with a lowercase UUID. Save the key before submitting. An open response includes a Stripe-hosted `checkout_url` in a no-store response.
+- `GET /control/workspace/billing/stripe/checkout/:key` reads saved evidence without calling Stripe. A return to the website does not update payment state.
 
 A retry within the one-hour recovery window uses the original order, encoded parameters, expiration and Stripe idempotency key. An existing creation snapshot must map exactly to the Worker's pinned origin and form before it can be retried. A different key cannot replace a pending or uncertain purchase. Existing live balances and webhook processing continue with `enabled: false` when the account credentials remain configured. Stripe may prune its idempotency keys after 24 hours. [Stripe API idempotency](https://docs.stripe.com/api/idempotent_requests).
 
@@ -96,7 +97,6 @@ node src/stripe-reconcile-cli.mjs --checkout-order ORDER_UUID SESSION_ID
 
 ## Verification and cutover
 
-Set `controlPlane.unifiedCredits.enabled: true` only after testing the matching website and gateway together, reconciling open live checkouts, and verifying approved residential capacity for existing paid projects and the credits they can convert. Startup backfills existing verified, unreversed live purchases in an atomic transaction under the Stripe sales lock and rejects the activation if approved capacity is insufficient. New live Checkout orders reserve capacity for the pack and any trial credits that could join it. The flag defaults off. Turning it off stops new conversions; existing upgraded projects retain their unified balances. Keep a gateway version that recognizes unified reservations and grants once any conversion has occurred.
 
 Run the local Worker and broker checks with synthetic keys and fake Stripe responses. The Wrangler dry run checks bundling and the rate bindings. The Worker pins compatibility date `2026-10-30` to match the installed workerd runtime used for local smoke verification.
 

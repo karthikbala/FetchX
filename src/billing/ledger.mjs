@@ -1,13 +1,16 @@
-// One credit ledger. A project's balance is
-//   trial credits granted (control_credit_accounts)
+// One credit ledger per workspace (billing/workspaces.mjs): every project of a
+// workspace spends from its one balance, which is
+//   trial credits granted (control_workspaces.trial_credits)
 //   + live purchases (paid_credit_grants, written by Stripe and UPI checkout)
 //   + adjustments (opening balances, operator corrections)
-//   - charges (successful requests)
-//   - open reservations (requests still running).
-// A job reserves up to its ceiling before the engine starts it, and is charged
-// only if it succeeds, at the price of the step that got the data (at most the
-// reservation). Everything else is released. An active payment hold (dispute,
-// refund in progress) stops new spending. src/fetch/front.mjs drives this.
+//   - charges (successful requests in any of its projects)
+//   - open reservations (requests still running in any of its projects).
+// Charges and reservations also record their project and key, so usage is
+// reported per project and per key. A job reserves up to its ceiling before the
+// engine starts it, and is charged only if it succeeds, at the price of the
+// step that got the data (at most the reservation). Everything else is
+// released. An active payment hold (dispute, refund in progress) stops new
+// spending in the whole workspace. src/fetch/front.mjs drives this.
 import {fail} from '../policy.mjs';
 import {trialCredits} from './trial.mjs';
 import {PACK_OFFERS} from '../control-stripe-broker-protocol.mjs';
@@ -124,7 +127,9 @@ export async function initLedger(pool) {
   await pool.query(`
     CREATE TABLE IF NOT EXISTS credit_adjustments (
       id bigserial PRIMARY KEY,
-      project text NOT NULL,
+      workspace text NOT NULL REFERENCES control_workspaces (id),
+      -- The project an adjustment was made for before credits moved to workspaces.
+      project text,
       kind text NOT NULL CHECK (kind IN ('opening', 'operator')),
       credits bigint NOT NULL,
       note text NOT NULL,
@@ -132,15 +137,19 @@ export async function initLedger(pool) {
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE UNIQUE INDEX IF NOT EXISTS credit_adjustments_opening ON credit_adjustments (project) WHERE kind = 'opening';
+    CREATE INDEX IF NOT EXISTS credit_adjustments_workspace ON credit_adjustments (workspace);
     CREATE TABLE IF NOT EXISTS credit_reservations (
       request uuid PRIMARY KEY,
+      workspace text NOT NULL,
       project text NOT NULL,
       credits bigint NOT NULL CHECK (credits > 0),
       created_at timestamptz NOT NULL DEFAULT now()
     );
-    CREATE INDEX IF NOT EXISTS credit_reservations_project ON credit_reservations (project);
+    DROP INDEX IF EXISTS credit_reservations_project;
+    CREATE INDEX IF NOT EXISTS credit_reservations_workspace ON credit_reservations (workspace);
     CREATE TABLE IF NOT EXISTS credit_charges (
       request uuid PRIMARY KEY,
+      workspace text NOT NULL,
       project text NOT NULL,
       step text NOT NULL,
       credits bigint NOT NULL CHECK (credits > 0),
@@ -148,6 +157,7 @@ export async function initLedger(pool) {
       created_at timestamptz NOT NULL DEFAULT now()
     );
     CREATE INDEX IF NOT EXISTS credit_charges_project_created ON credit_charges (project, created_at);
+    CREATE INDEX IF NOT EXISTS credit_charges_workspace_created ON credit_charges (workspace, created_at);
     -- The console key whose request it was (fetch_settlements.key_id), for
     -- GET /v1/usage?key_id=. Charges from before the column take it from their
     -- settlement while that is still kept.
@@ -163,19 +173,21 @@ export async function initLedger(pool) {
 }
 
 const balanceSql = `
-  SELECT a.granted_credits::bigint AS trial,
+  SELECT w.trial_credits::bigint AS trial,
     COALESCE((SELECT sum(credits) FROM paid_credit_grants g
-      WHERE g.project = a.project AND g.revoked_at IS NULL AND g.credits IS NOT NULL), 0)::bigint AS purchased,
-    COALESCE((SELECT sum(credits) FROM credit_adjustments j WHERE j.project = a.project), 0)::bigint AS adjusted,
-    COALESCE((SELECT sum(credits) FROM credit_charges c WHERE c.project = a.project), 0)::bigint AS charged,
-    COALESCE((SELECT sum(credits) FROM credit_reservations r WHERE r.project = a.project), 0)::bigint AS reserved,
-    EXISTS (SELECT 1 FROM paid_credit_payment_holds h WHERE h.project = a.project AND h.cleared_at IS NULL) AS held
-  FROM control_credit_accounts a WHERE a.project = $1`;
+      WHERE g.workspace = w.id AND g.revoked_at IS NULL AND g.credits IS NOT NULL), 0)::bigint AS purchased,
+    COALESCE((SELECT sum(credits) FROM credit_adjustments j WHERE j.workspace = w.id), 0)::bigint AS adjusted,
+    COALESCE((SELECT sum(credits) FROM credit_charges c WHERE c.workspace = w.id), 0)::bigint AS charged,
+    COALESCE((SELECT sum(credits) FROM credit_reservations r WHERE r.workspace = w.id), 0)::bigint AS reserved,
+    EXISTS (SELECT 1 FROM paid_credit_payment_holds h WHERE h.workspace = w.id AND h.cleared_at IS NULL) AS held
+  FROM control_workspaces w WHERE w.id = $1`;
 
 export class Ledger {
   constructor({store, config}) {
     this.store = store;
     this.config = config;
+    // project -> workspace. A project never changes workspace.
+    this.workspaces = new Map();
   }
 
   get prices() { return prices(this.config); }
@@ -189,12 +201,28 @@ export class Ledger {
   // Projects provisioned in config (not through the console) are unmetered.
   metered(project) { return typeof project === 'string' && project.startsWith('cp_'); }
 
+  // The workspace whose balance a metered project spends.
+  async workspaceOf(project, client = this.store.pool) {
+    const known = this.workspaces.get(project);
+    if (known) return known;
+    const workspace = (await client.query('SELECT workspace FROM control_projects WHERE id = $1', [project])).rows[0]?.workspace;
+    if (!workspace) fail('credit_account_unavailable', 503);
+    this.workspaces.set(project, workspace);
+    return workspace;
+  }
+
+  // The balance a project can spend: its workspace's. null: unmetered.
   async balance(project, client = this.store.pool) {
     if (!this.metered(project)) return null;
-    const row = (await client.query(balanceSql, [project])).rows[0];
+    return this.workspaceBalance(await this.workspaceOf(project, client), client);
+  }
+
+  async workspaceBalance(workspace, client = this.store.pool) {
+    const row = (await client.query(balanceSql, [workspace])).rows[0];
     if (!row) fail('credit_account_unavailable', 503);
     const total = Number(row.trial) + Number(row.purchased) + Number(row.adjusted) - Number(row.charged);
     return {
+      workspace,
       credits: total,
       reserved: Number(row.reserved),
       available: Math.max(0, total - Number(row.reserved)),
@@ -204,27 +232,30 @@ export class Ledger {
     };
   }
 
-  // What one credit costs in USD for this project: the list price of the pack
+  // What one credit costs in USD for this workspace: the list price of the pack
   // it bought last (in either currency), else of the smallest pack. Trial and
   // operator credits are not counted: they were not bought.
-  async usdPerCredit(project) {
+  async usdPerCredit(workspace) {
     const smallest = PACKS.find(pack => pack.usd_per_credit !== null)?.usd_per_credit ?? null;
     const last = (await this.store.pool.query(`SELECT credits FROM paid_credit_grants
-      WHERE project = $1 AND revoked_at IS NULL AND credits IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, [project])).rows[0];
+      WHERE workspace = $1 AND revoked_at IS NULL AND credits IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 1`, [workspace])).rows[0];
     const pack = last ? PACKS.find(item => item.credits === Number(last.credits)) : null;
     return pack?.usd_per_credit ?? smallest;
   }
 
-  // Serialises admissions for one project until the caller's transaction ends.
+  // Serialises admissions for the project's workspace (so for every project
+  // spending its balance) until the caller's transaction ends.
   async lock(client, project) {
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['credits:' + project]);
+    const key = this.metered(project) ? 'credits:' + await this.workspaceOf(project, client) : 'credits:' + project;
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [key]);
   }
 
   // Holds `credits` for a job until it is charged or released. Call under lock()
   // after checking balance(); runs in the caller's transaction.
   async hold(client, {project, request, credits}) {
     if (!Number.isSafeInteger(credits) || credits < 1) fail('invalid_request', 400);
-    await client.query('INSERT INTO credit_reservations (request, project, credits) VALUES ($1, $2, $3)', [request, project, credits]);
+    await client.query('INSERT INTO credit_reservations (request, workspace, project, credits) VALUES ($1, $2, $3, $4)',
+      [request, await this.workspaceOf(project, client), project, credits]);
   }
 
   // Charges a successful job (never more than it reserved) and closes its
@@ -234,8 +265,9 @@ export class Ledger {
     const reservation = (await client.query('DELETE FROM credit_reservations WHERE request = $1 RETURNING credits', [request])).rows[0];
     const amount = Math.min(credits, Number(reservation?.credits ?? credits));
     if (amount > 0) {
-      await client.query(`INSERT INTO credit_charges (request, project, step, credits, captcha, key_id) VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (request) DO NOTHING`, [request, project, step, amount, captcha, keyId]);
+      await client.query(`INSERT INTO credit_charges (request, workspace, project, step, credits, captcha, key_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (request) DO NOTHING`,
+      [request, await this.workspaceOf(project, client), project, step, amount, captcha, keyId]);
     }
     return amount;
   }
@@ -244,7 +276,8 @@ export class Ledger {
     await client.query('DELETE FROM credit_reservations WHERE request = $1', [request]);
   }
 
-  // keyIds: only the charges of requests made with these console keys (null: all).
+  // One project's usage. keyIds: only the charges of requests made with these
+  // console keys (null: all).
   async usage(project, {from, to, keyIds = null}) {
     const pool = this.store.pool;
     const where = 'project = $1 AND created_at >= $2 AND created_at < $3 AND ($4::text[] IS NULL OR key_id = ANY($4::text[]))';
@@ -260,10 +293,23 @@ export class Ledger {
     return {by_step: byStep, captcha_solved: captcha, daily, credits: byStep.reduce((sum, row) => sum + row.credits, 0)};
   }
 
-  // Operator correction, written to the audit trail by the caller.
-  async adjust(client, {project, credits, note, actor}) {
+  // What each project of a workspace used in [from, to): every project, most
+  // credits first (projects that used nothing too).
+  async usageByProject(workspace, {from, to}) {
+    const rows = (await this.store.pool.query(`SELECT p.id, p.name, p.status, COALESCE(u.requests, 0)::int AS requests,
+        COALESCE(u.credits, 0)::bigint AS credits
+      FROM control_projects p LEFT JOIN (SELECT project, count(*) AS requests, sum(credits) AS credits FROM credit_charges
+        WHERE workspace = $1 AND created_at >= $2 AND created_at < $3 GROUP BY project) u ON u.project = p.id
+      WHERE p.workspace = $1 ORDER BY credits DESC, p.created_at, p.id`, [workspace, from, to])).rows;
+    return rows.map(row => ({project_id: row.id, name: row.name, status: row.status, requests: row.requests, credits: Number(row.credits)}));
+  }
+
+  // Operator correction, written to the audit trail by the caller. project:
+  // the project it is for, if any (kept as history).
+  async adjust(client, {workspace, project = null, credits, note, actor}) {
     if (!Number.isSafeInteger(credits) || credits === 0 || !note) fail('invalid_request', 400);
-    await client.query(`INSERT INTO credit_adjustments (project, kind, credits, note, actor) VALUES ($1, 'operator', $2, $3, $4)`,
-      [project, credits, note.slice(0, 300), actor]);
+    if (!(await client.query('SELECT id FROM control_workspaces WHERE id = $1', [workspace])).rowCount) fail('credit_account_unavailable', 503);
+    await client.query(`INSERT INTO credit_adjustments (workspace, project, kind, credits, note, actor) VALUES ($1, $2, 'operator', $3, $4, $5)`,
+      [workspace, project, credits, note.slice(0, 300), actor]);
   }
 }

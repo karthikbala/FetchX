@@ -2,7 +2,7 @@ import {createHash,createHmac,randomBytes,randomInt,randomUUID,timingSafeEqual} 
 import {GatewayError,fail} from './policy.mjs';
 import {KEY_LIMIT_MAX} from './fetch/key-limits.mjs';
 import {createControlMail} from './control-mail.mjs';
-import {grantTrial,initTrialAccounts,openAccount,trialCredits} from './billing/trial.mjs';
+import {grantTrial,initTrialAccounts,trialCredits,workspaceFor} from './billing/trial.mjs';
 import {createControlGoogle,googleConfiguration} from './control-google.mjs';
 import {createControlGithub,githubConfiguration,githubSettings,githubAuthorizationUrl} from './control-github.mjs';
 import {initControlConnect} from './control-connect.mjs';
@@ -11,6 +11,8 @@ const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const PROJECT=/^cp_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const SCOPES=Object.freeze(['fetch:read','fetch:write','usage:read']);
 const TTL=600,SESSION_TTL=7*86400,GOOGLE_TTL=300,GITHUB_TTL=300;
+// The project every workspace starts with.
+export const DEFAULT_PROJECT='Default project';
 const plain=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const canonical=value=>JSON.stringify(sort(value));
@@ -53,7 +55,9 @@ export async function initControlIdentity(pool){await pool.query(`
  CREATE INDEX IF NOT EXISTS control_codes_email_created ON control_codes(email_hash,created_at);
  CREATE TABLE IF NOT EXISTS control_sessions(id uuid PRIMARY KEY,user_id uuid NOT NULL REFERENCES control_users(id),token_hash text NOT NULL UNIQUE,expires_at timestamptz NOT NULL,revoked_at timestamptz,created_at timestamptz NOT NULL DEFAULT now());
  CREATE INDEX IF NOT EXISTS control_sessions_user ON control_sessions(user_id);
- CREATE TABLE IF NOT EXISTS control_projects(id text PRIMARY KEY,user_id uuid NOT NULL REFERENCES control_users(id),name text NOT NULL,status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),created_at timestamptz NOT NULL DEFAULT now());
+ CREATE TABLE IF NOT EXISTS control_workspaces(id text PRIMARY KEY CHECK(id ~ '^cw_[a-f0-9-]{36}$'),owner uuid NOT NULL UNIQUE REFERENCES control_users(id),trial_credits bigint NOT NULL DEFAULT 0 CHECK(trial_credits>=0 AND trial_credits<=1000000000),created_at timestamptz NOT NULL DEFAULT now());
+ CREATE TABLE IF NOT EXISTS control_projects(id text PRIMARY KEY,user_id uuid NOT NULL REFERENCES control_users(id),workspace text NOT NULL REFERENCES control_workspaces(id),name text NOT NULL,status text NOT NULL DEFAULT 'active' CHECK(status IN ('active','disabled')),created_at timestamptz NOT NULL DEFAULT now());
+ ALTER TABLE control_projects ADD COLUMN IF NOT EXISTS workspace text REFERENCES control_workspaces(id);
  CREATE TABLE IF NOT EXISTS control_memberships(user_id uuid NOT NULL REFERENCES control_users(id),project text NOT NULL REFERENCES control_projects(id),role text NOT NULL DEFAULT 'owner' CHECK(role IN ('owner')),created_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(user_id,project));
  CREATE INDEX IF NOT EXISTS control_memberships_project ON control_memberships(project);
  CREATE TABLE IF NOT EXISTS control_keys(id uuid PRIMARY KEY,project text NOT NULL REFERENCES control_projects(id),name text NOT NULL,prefix text NOT NULL,token_hash text NOT NULL UNIQUE,scopes jsonb NOT NULL CHECK(jsonb_typeof(scopes)='array'),created_at timestamptz NOT NULL DEFAULT now(),last_used_at timestamptz,revoked_at timestamptz);
@@ -288,19 +292,48 @@ export class ControlIdentity{
   const row=await this.store.tx(c=>this.createProjectInTransaction(c,userId,input));
   await this.hydrateProject(row.id);return projectView(row);
  }
- // Creates a project with its credit account and the user's trial (once per user),
- // in the caller's transaction (Connect creates one while approving). Call
- // hydrateProject(row.id) after the transaction commits.
+ // Creates a project in the user's workspace (created with their first project,
+ // with the user's trial, once per user), in the caller's transaction (Connect
+ // creates one while approving). Every project of a workspace spends from the
+ // workspace's one balance. Call hydrateProject(row.id) after the transaction commits.
  async createProjectInTransaction(c,userId,input){
   const {name,trial}=this.projectInput(userId,input);
   if(!(await c.query('SELECT id FROM control_users WHERE id=$1 FOR UPDATE',[userId])).rowCount)fail('unauthorized',401);
   const count=Number((await c.query('SELECT count(*) AS n FROM control_projects WHERE user_id=$1',[userId])).rows[0].n);
   if(count>=10)fail('project_limit',429);
-  const row=(await c.query('INSERT INTO control_projects(id,user_id,name) VALUES($1,$2,$3) RETURNING *',[`cp_${randomUUID()}`,userId,name])).rows[0];
+  const workspace=await workspaceFor(c,userId);
+  const row=(await c.query('INSERT INTO control_projects(id,user_id,workspace,name) VALUES($1,$2,$3,$4) RETURNING *',[`cp_${randomUUID()}`,userId,workspace,name])).rows[0];
   await c.query('INSERT INTO control_memberships(user_id,project) VALUES($1,$2)',[userId,row.id]);
-  await openAccount(c,row.id);
   await grantTrial(c,{userId,targetCredits:trial});
   return row;
+ }
+ // Opens the user's workspace on sign-in (and for every session): the first
+ // time, it is created with the user's trial credits and a Default project, so
+ // signing in lands in the workspace and never asks for a project (as an
+ // organization comes with a default project or workspace elsewhere).
+ async openWorkspace(userId){
+  this.settings();if(typeof userId!=='string'||!UUID.test(userId))fail('unauthorized',401);
+  const ready=(await this.store.pool.query(`SELECT 1 FROM control_workspaces w WHERE w.owner=$1
+   AND EXISTS(SELECT 1 FROM control_projects p WHERE p.workspace=w.id)`,[userId])).rowCount;
+  if(!ready){
+   const trial=trialCredits(this.config);
+   const created=await this.store.tx(async c=>{
+    if(!(await c.query('SELECT id FROM control_users WHERE id=$1 FOR UPDATE',[userId])).rowCount)fail('unauthorized',401);
+    const workspace=await workspaceFor(c,userId);
+    if((await c.query('SELECT 1 FROM control_projects WHERE workspace=$1 LIMIT 1',[workspace])).rowCount){
+     await grantTrial(c,{userId,targetCredits:trial});return null;
+    }
+    return this.createProjectInTransaction(c,userId,{name:DEFAULT_PROJECT});
+   });
+   if(created)await this.hydrateProject(created.id);
+  }
+  return this.workspace(userId);
+ }
+ // The user's workspace ({id, created_at}), or null before they first sign in.
+ async workspace(userId){
+  this.settings();if(typeof userId!=='string'||!UUID.test(userId))fail('unauthorized',401);
+  const row=(await this.store.pool.query('SELECT id,created_at FROM control_workspaces WHERE owner=$1',[userId])).rows[0];
+  return row?{id:row.id,created_at:row.created_at}:null;
  }
  // Grants a user's trial on first use if they never had one, and registers the
  // project for this process.

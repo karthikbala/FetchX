@@ -7,20 +7,19 @@ type Limits = { credits_per_day: number | null; credits_per_month: number | null
 const csrfPattern = /^[A-Za-z0-9_-]{43}$/;
 const projectPattern = /^cp_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const codePattern = /^[A-Z0-9]{4}-[A-Z0-9]{4}$/;
-const NEW_PROJECT = 'new';
 const LIMIT_MAX = 100_000_000;
 const noLimits: Limits = { credits_per_day: null, credits_per_month: null, expires_at: null };
 const unavailable = 'FetchX Connect is unavailable right now. Check again later.';
 const outcomes = {
-  approved: 'Connection approved. Return to your coding agent to finish connecting.',
-  denied: 'Connection denied. The agent was not granted access.',
+  approved: 'Connection approved. Return to your app or agent to finish connecting.',
+  denied: 'Connection denied. The app was not granted access.',
   connected: 'This request is connected. You can close this page.',
-  expired: 'This connection request expired. Start a new request from your coding agent.',
+  expired: 'This connection request expired. Start a new request from your app or agent.',
 };
 const scopeDetails: Record<string, string> = {
   'fetch:read': 'Read fetch results',
   'fetch:write': 'Submit fetch requests',
-  'usage:read': 'Read project usage',
+  'usage:read': 'Read the workspace balance and the project’s usage',
 };
 
 class ConnectError extends Error {
@@ -66,7 +65,7 @@ function limitsText(limits: Limits): string {
   if (limits.credits_per_day) parts.push(`up to ${limits.credits_per_day.toLocaleString()} credits a day`);
   if (limits.credits_per_month) parts.push(`up to ${limits.credits_per_month.toLocaleString()} credits a month`);
   if (limits.expires_at) parts.push(`expires ${new Date(limits.expires_at).toLocaleString()}`);
-  if (!parts.length) return 'No limits: the key can spend the project’s whole balance.';
+  if (!parts.length) return 'No limits: the key can spend the workspace’s whole balance.';
   const text = parts.join(', ');
   return text[0].toUpperCase() + text.slice(1) + '.';
 }
@@ -81,8 +80,7 @@ function mountConnect(root: HTMLElement) {
   const q = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-connect-${name}]`)!;
   const status = q('status'), error = q('error'), account = q('account'), signIn = q('signin');
   const details = q('details'), review = q('review'), refresh = q<HTMLButtonElement>('refresh');
-  const select = q<HTMLSelectElement>('project'), projectField = q('project-field'), code = q<HTMLInputElement>('code');
-  const newProject = q('new-project'), projectName = q<HTMLInputElement>('project-name');
+  const select = q<HTMLSelectElement>('project'), code = q<HTMLInputElement>('code');
   const limitDay = q<HTMLInputElement>('limit-day'), limitMonth = q<HTMLInputElement>('limit-month'), limitExpires = q<HTMLInputElement>('limit-expires');
   const approve = q<HTMLButtonElement>('approve'), deny = q<HTMLButtonElement>('deny'), logout = q<HTMLButtonElement>('logout');
   const codeHelp = q('code-help'), codeHelpText = codeHelp.textContent ?? '';
@@ -92,21 +90,16 @@ function mountConnect(root: HTMLElement) {
     error.textContent = message; error.hidden = !message;
   }
 
-  const creating = () => !projects.length || select.value === NEW_PROJECT;
-
   function controls() {
     const hasCode = codePattern.test(code.value.trim().toUpperCase());
-    const hasProject = creating() ? projectName.value.trim().length > 0 : projects.some(project => project.id === select.value);
-    select.disabled = busy || !projects.length;
-    projectName.disabled = busy;
+    const hasProject = select.value === '' || projects.some(project => project.id === select.value);
+    select.disabled = busy;
     for (const input of [limitDay, limitMonth, limitExpires]) input.disabled = busy;
     code.disabled = busy;
     approve.disabled = busy || !hasCode || !hasProject;
-    approve.textContent = creating() ? 'Create project and approve' : 'Approve connection';
     deny.disabled = busy || !hasCode;
     logout.disabled = busy;
     refresh.disabled = busy;
-    newProject.hidden = !creating();
     review.setAttribute('aria-busy', String(busy));
   }
 
@@ -137,7 +130,7 @@ function mountConnect(root: HTMLElement) {
     const asked = limits.credits_per_day || limits.credits_per_month || limits.expires_at;
     q('limits-help').textContent = asked
       ? `${clientName} asked for these. Change or clear them before approving; an empty field means no limit.`
-      : 'Optional. Without limits the key can spend the project’s whole balance. An empty field means no limit.';
+      : 'Optional. Without limits the key can spend the workspace’s whole balance. An empty field means no limit.';
   }
 
   // The limits the user approves, as entered.
@@ -157,7 +150,7 @@ function mountConnect(root: HTMLElement) {
   async function load() {
     const current = ++version;
     link = connectLink(window.location.hash); csrf = ''; projects = [];
-    code.value = ''; projectName.value = ''; select.replaceChildren(); account.hidden = true; signIn.hidden = true;
+    code.value = ''; select.replaceChildren(); account.hidden = true; signIn.hidden = true;
     details.hidden = true; review.hidden = true; refresh.hidden = true; showError();
     q('email').textContent = '';
     if (!link) {
@@ -198,16 +191,11 @@ function mountConnect(root: HTMLElement) {
       showLimits(limits, result.client_name);
       details.hidden = false;
       if (state !== 'pending') { showOutcome(state as keyof typeof outcomes); return; }
-      if (projects.length) {
-        select.append(new Option('Choose a project', ''));
-        for (const project of projects) select.append(new Option(project.name, project.id));
-        select.append(new Option('Create a new project', NEW_PROJECT));
-      }
-      projectField.hidden = !projects.length;
-      projectName.value = result.client_name.slice(0, 80);
-      q('project-name-help').textContent = projects.length
-        ? 'Approving creates this project, and the key can use only it.'
-        : 'You have no project yet. Approving creates this one, with your account’s trial credits, and the key can use only it.';
+      // The app's own project (named after it, created on the first approval)
+      // by default, or one of the user's other projects.
+      const own = projects.find(project => project.name === result.client_name);
+      select.append(new Option(own ? `${own.name} (the app’s project)` : `${result.client_name} (a new project for the app)`, ''));
+      for (const project of projects) if (project !== own) select.append(new Option(project.name, project.id));
       showCode(link.code);
       status.textContent = ''; review.hidden = false;
     } catch (cause) {
@@ -225,18 +213,17 @@ function mountConnect(root: HTMLElement) {
   async function decide(decision: Decision) {
     if (busy || !link || !csrf || review.hidden) return;
     const userCode = code.value.trim().toUpperCase(), project = projects.find(item => item.id === select.value);
-    const name = projectName.value.trim(), create = creating();
-    if (!codePattern.test(userCode) || decision === 'approve' && (create ? !name : !project)) return;
+    if (!codePattern.test(userCode) || decision === 'approve' && select.value !== '' && !project) return;
     let limits: Limits | null = null;
     if (decision === 'approve') {
       try { limits = enteredLimits(); } catch (cause) { showError((cause as Error).message); return; }
     }
-    const target = decision !== 'approve' ? {} : create ? { project_name: name } : { project_id: project!.id };
+    const target = decision === 'approve' && project ? { project_id: project.id } : {};
     const body = { request_id: link.requestId, user_code: userCode, decision, ...target, ...(limits ? { limits } : {}) };
     const outcome = decision === 'approve' ? 'approved' : 'denied';
     const current = version;
     busy = true; controls(); showError();
-    status.textContent = decision === 'deny' ? 'Denying connection…' : create ? 'Creating the project and approving…' : 'Approving connection…';
+    status.textContent = decision === 'deny' ? 'Denying connection…' : 'Approving connection…';
     try {
       const result = await api('/connect/decision', body, csrf);
       if (current !== version) return;
@@ -249,11 +236,10 @@ function mountConnect(root: HTMLElement) {
       else if (cause instanceof ConnectError && cause.code === 'connect_code_invalid') {
         code.value = ''; showCode(null); showError('That code could not be verified. Check the code shown by your agent and try again. If it still fails, start a new request.');
       } else if (cause instanceof ConnectError && cause.code === 'key_limit') {
-        code.value = ''; showError('This project has reached its key limit. Choose another project or free a key in your workspace.');
+        code.value = '';
+        showError('This project has reached its key limit. Choose another project or free a key in your workspace.');
       } else if (cause instanceof ConnectError && cause.code === 'project_limit') {
-        showError('Your account has reached its project limit. Choose an existing project.');
-      } else if (cause instanceof ConnectError && cause.code === 'project_name_invalid') {
-        showError('Give the project a name of up to 80 characters.');
+        showError('Your workspace has reached its project limit, so the app cannot get its own. Choose one of your projects.');
       } else if (cause instanceof ConnectError && (cause.code === 'key_limits_invalid' || cause.code === 'key_expiry_invalid')) {
         showError('Check the key limits: whole numbers from 1 to 100,000,000, an expiry in the future at most 5 years away, or empty for no limit.');
       } else if (cause instanceof ConnectError && ['connect_not_found', 'connect_request_closed', 'csrf_rejected', 'project_not_found', 'project_disabled', 'project_template_changed'].includes(cause.code)) {
@@ -293,8 +279,7 @@ function mountConnect(root: HTMLElement) {
     const main = document.getElementById('main'); if (!main) return;
     event.preventDefault(); main.tabIndex = -1; main.focus();
   });
-  select.addEventListener('change', () => { controls(); if (select.value === NEW_PROJECT) projectName.focus(); });
-  projectName.addEventListener('input', controls);
+  select.addEventListener('change', controls);
   code.addEventListener('input', controls);
   approve.addEventListener('click', () => void decide('approve'));
   deny.addEventListener('click', () => void decide('deny'));

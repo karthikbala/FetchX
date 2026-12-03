@@ -5,7 +5,7 @@
 // host's recent requests took (POST /internal/v1/estimates: the tier that got
 // the data, its wire bytes, captcha solves and seconds, shared across every
 // project by host name). This module prices that with the platform's price
-// table, applies the caller's max_credits and the project's balance, and
+// table, applies the caller's max_credits and the workspace's balance, and
 // times a batch with the engine's per-host pace.
 //
 // Body: one POST /v1/fetch body, or a POST /v1/batches body

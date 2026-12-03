@@ -58,7 +58,8 @@ async function scenario(name, options, run) {
     calls.push({ path, method: request.method(), body });
     const send = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     const fail = (code, message, status = 401) => send({ error: { code, message } }, status);
-    const session = () => ({ user, csrf_token: 'synthetic-google-csrf', projects: options.existing ? [project] : [] });
+    // Every signed-in account has a workspace with at least its Default project; an existing one also has a key.
+    const session = () => ({ user, csrf_token: 'synthetic-google-csrf', workspace: { id: 'cw_33333333-3333-4333-8333-333333333333' }, projects: [options.existing ? project : { ...project, name: 'Default project' }] });
     if (path === '/status') return send({ enabled: true, mail_configured: true, google: { enabled: options.enabled !== false, client_id: options.enabled === false ? null : clientId }, api_base_url: 'https://api.fixture.example', capabilities: { native_http: true } });
     if (path === '/session') return signedIn ? send(session()) : fail('unauthorized', 'Sign in to continue.');
     if (path === '/auth/google/challenge') return send({ challenge_id: challengeId, nonce, client_id: clientId, expires_in: options.expiry || 300 });
@@ -72,10 +73,10 @@ async function scenario(name, options, run) {
       assert.equal(body.code, '12345678'); signedIn = true; return send(session());
     }
     if (path === '/projects/' + project.id) return send({ project, capabilities: { native_http: true, routes: ['direct'] }, access_profiles: [] });
-    if (path.endsWith('/keys')) return send({ keys: [] });
+    if (path.endsWith('/keys')) return send({ keys: options.existing ? [{ id: '44444444-4444-4444-8444-444444444444', name: 'Existing key', scopes: ['fetch:read'], limits: {}, created_at: '2026-11-19T10:00:00Z', revoked_at: null }] : [] });
     if (path.endsWith('/requests')) return send({ operations: [] });
     if (path.endsWith('/usage')) return send({ credits: { granted: 25, available: 25 }, gateway: { outcomes: {}, by_key_and_state: [] } });
-    if (path.endsWith('/billing')) return send({ status: 'trial', credits: { available: 25 }, commercial_enabled: false });
+    if (path === '/workspace/billing') return send({ balance: { credits: 25, reserved: 0, available: 25, trial: 25, purchased: 0, held: false }, prices: { http: 1 }, usage: { credits: 0, by_project: [] } });
     return fail('not_found', 'Unknown synthetic route.', 404);
   });
   try {
@@ -105,7 +106,7 @@ try {
     assert.ok(policy.includes("object-src 'none'") && policy.includes("frame-ancestors 'none'"));
     assert.equal(headers.get('Cross-Origin-Opener-Policy'), 'same-origin-allow-popups');
   }
-  await scenario('new Google account reaches explicit project creation', { route: '/signup', width: 360 }, async ({ page, calls }) => {
+  await scenario('new Google account opens its workspace and reaches its first key', { route: '/signup', width: 360 }, async ({ page, calls }) => {
     const button = page.getByRole('button', { name: 'Continue with Google', exact: true });
     await expect(button).toBeVisible(); await button.focus(); await expect(button).toBeFocused();
     const configuration = await page.evaluate(() => window.__googleFixture.initializations.map(({ client_id, nonce, ux_mode, auto_select, button_auto_select }) => ({ client_id, nonce, ux_mode, auto_select, button_auto_select })));
@@ -114,6 +115,7 @@ try {
     await fixtureScreenshot(page, 'google-signup-mobile-initial-fixture.png');
     await page.evaluate(() => { window.__googleDuplicate = true; });
     await page.keyboard.press('Enter'); await expect(page.locator('[data-signup-stage="2"]')).toBeVisible();
+    await expect(page.locator('[data-signup-stage="2"] [data-project-name]')).toHaveText('Default project');
     assert.equal(calls.filter(call => call.path === '/auth/google/verify').length, 1);
     await page.screenshot({ path: out + '/google-signup-mobile.png', fullPage: true });
   });

@@ -43,7 +43,7 @@ test('a batch runs every item at its host\'s pace, bills only successes, and rep
   });
   const {call, engine, webhooks, platform} = ctx;
   // Each item reserves its worst case (160 credits) while it runs.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const submitted = await call('POST', '/v1/batches', {body: {
     items: ['https://slow.example.com/1', 'https://slow.example.com/2', {url: 'https://slow.example.com/3', tags: ['three']},
       'https://fast.example.com/a', {url: 'https://fast.example.com/wall', formats: ['text']}],
@@ -169,7 +169,7 @@ test('a batch is checked whole before anything is queued, and refusals name the 
   assert.equal(shared.status, 400);
   assert.ok(!JSON.stringify(shared.body).includes('ptx-sentinel-5a9e'));
   // No credits: refused before the engine is asked anything.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 0 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 0 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const broke = await refused({items: ['https://a.example.com/']}, 'insufficient_credits');
   assert.equal(broke.status, 402);
   assert.equal((await store.pool.query('SELECT count(*)::int AS n FROM fetch_batches')).rows[0].n, 0, 'nothing was queued');
@@ -188,7 +188,7 @@ test('the queue never takes a project\'s last running slot, stops while browsers
   const ctx = await platformFor(store, {config, script: () => ({step: 'http', hold}),
     pace: host => host === 'one.example.com' ? {max_running: 1, start_gap_ms: 0} : {max_running: 8, start_gap_ms: 0}});
   const {call, engine, platform} = ctx;
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const items = [...Array.from({length: 4}, (_, i) => `https://one.example.com/${i}`), ...Array.from({length: 4}, (_, i) => `https://many.example.com/${i}`)];
   const {body: batch} = await call('POST', '/v1/batches', {body: {items}});
   engine.fake.browserWaiting = 2;
@@ -216,7 +216,7 @@ test('a host with spaced starts is looked at again when its next start is due, n
   const ctx = await platformFor(store, {script: () => ({step: 'http', hold}), pace: () => ({max_running: 4, start_gap_ms: 300}),
     deps: {batchIntervalMs: 60_000}});
   const {call, engine, platform} = ctx;
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const {body: batch} = await call('POST', '/v1/batches', {body: {items: [1, 2, 3].map(i => `https://gap.example.com/${i}`)}});
   assert.deepEqual(await platform.batchRunner.tick(), {started: 1, next_in_ms: 300}, 'one start, the next due after the gap');
   const early = await platform.batchRunner.tick();
@@ -243,7 +243,7 @@ test('a batch pauses when credits run out, says so, and starts again by itself a
   const ctx = await platformFor(store, {script: () => ({step: 'http'})});
   const {call, platform, webhooks} = ctx;
   const {body: batch} = await call('POST', '/v1/batches', {body: {items: ['https://a.example.com/1', 'https://a.example.com/2'], webhook_url: HOOK}});
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 0 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 0 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   await drain(ctx);
   const paused = (await call('GET', `/v1/batches/${batch.id}`)).body;
   assert.equal(paused.status, 'paused');
@@ -257,7 +257,7 @@ test('a batch pauses when credits run out, says so, and starts again by itself a
   // Still no credits: it stays paused, without another event.
   await drain(ctx);
   assert.equal((await call('GET', `/v1/batches/${batch.id}`)).body.status, 'paused');
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 100 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 100 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   // 100 credits cover one item's full reservation (160, capped at what is
   // there): the second waits for the first to settle rather than run with less.
   assert.equal((await platform.batchRunner.tick()).started, 1);
@@ -303,18 +303,12 @@ test('a batch whose items ask for extract waits while extraction is unavailable,
 
 test('a batch whose API key reaches its credit limit pauses until the limit resets, then runs by itself', {skip}, async t => {
   const store = await openStore();
-  const user = randomUUID(), key = randomUUID();
-  let created = false;
+  const key = randomUUID();
   t.after(async () => {
     await store.pool.query('DELETE FROM control_keys WHERE id = $1', [key]);
-    if (created) await store.pool.query('DELETE FROM control_projects WHERE id = $1', [PROJECT]);
-    await store.pool.query('DELETE FROM control_users WHERE id = $1', [user]);
     await store.close();
   });
   // The batch's key: a console key of the project, allowed 1 credit a day.
-  await store.pool.query('INSERT INTO control_users (id, email) VALUES ($1, $2)', [user, `limits-${user}@example.test`]);
-  created = (await store.pool.query(`INSERT INTO control_projects (id, user_id, name) VALUES ($1, $2, 'Key limits fixture')
-    ON CONFLICT (id) DO NOTHING`, [PROJECT, user])).rowCount === 1;
   await store.pool.query(`INSERT INTO control_keys (id, project, name, prefix, token_hash, scopes, credit_limit_day)
     VALUES ($1, $2, 'scheduler', 'fxk_fixture1', $3, '["fetch:write"]', 1)`, [key, PROJECT, randomUUID().replaceAll('-', '')]);
   const ctx = await platformFor(store, {script: () => ({step: 'http'})});

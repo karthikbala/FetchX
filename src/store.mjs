@@ -6,6 +6,7 @@ import {initControlAdmin} from './control-admin.mjs';
 import {initControlStripe} from './control-stripe.mjs';
 import {initPurchases} from './billing/purchases.mjs';
 import {initLedger} from './billing/ledger.mjs';
+import {migrateWorkspaces} from './billing/workspaces.mjs';
 import {initFetchFront} from './fetch/front.mjs';
 import {initBatches} from './fetch/batches.mjs';
 import {initBrowserSessions} from './fetch/browser-sessions.mjs';
@@ -64,6 +65,7 @@ export class Store {
 
   async init() {
     await initControlIdentity(this.pool);
+    await migrateWorkspaces(this.pool);
     await initPurchases(this.pool);
     await initLedger(this.pool);
     await initControlAdmin(this.pool);

@@ -11,6 +11,9 @@ export const databaseUrl = process.env.TEST_DATABASE_URL;
 export const TOKEN = 'test-token-metered';
 export const UNMETERED_TOKEN = 'test-token-unmetered';
 export const PROJECT = 'cp_00000000-0000-4000-8000-000000000001';
+// The metered test project's workspace and owner (seeded by openStore).
+export const WORKSPACE = 'cw_00000000-0000-4000-8000-000000000001';
+export const OWNER = '00000000-0000-4000-8000-0000000000aa';
 export const SERVICE_TOKEN = 'synthetic-engine-service-token-0123456789';
 export const EVENT_KEY = 'synthetic-engine-event-key-0123456789abcdef';
 export const PUBLIC_ADDRESS = [{address: '93.184.216.34', family: 4}];
@@ -32,10 +35,24 @@ export async function openStore() {
   await store.pool.query(`TRUNCATE fetch_settlements, webhook_deliveries, webhook_secrets, credit_reservations, credit_charges, credit_adjustments,
     paid_credit_payment_holds, budget_overrides, budget_audit, status_notices, fetch_batches, fetch_batch_items, batch_webhook_deliveries, fetch_feedback CASCADE`);
   await store.pool.query('DELETE FROM paid_credit_grants');
-  await store.pool.query('DELETE FROM control_credit_accounts WHERE project = $1', [PROJECT]);
-  await store.pool.query('INSERT INTO control_credit_accounts (project, granted_credits) VALUES ($1, $2)', [PROJECT, 100]);
+  await seedProject(store.pool, {trial: 100});
   return store;
 }
+
+// A console project in its own workspace, which starts with `trial` credits
+// (the metered test project by default).
+export async function seedProject(pool, {project = PROJECT, workspace = WORKSPACE, owner = OWNER, trial = 0, name = 'Test project'} = {}) {
+  await pool.query(`INSERT INTO control_users (id, email) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [owner, `owner-${owner.slice(-4)}@fetchx.test`]);
+  await pool.query(`INSERT INTO control_workspaces (id, owner, trial_credits) VALUES ($1, $2, $3)
+    ON CONFLICT (id) DO UPDATE SET trial_credits = EXCLUDED.trial_credits`, [workspace, owner, trial]);
+  await pool.query(`INSERT INTO control_projects (id, user_id, workspace, name) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO NOTHING`,
+    [project, owner, workspace, name]);
+  await pool.query('INSERT INTO control_memberships (user_id, project) VALUES ($1, $2) ON CONFLICT DO NOTHING', [owner, project]);
+}
+
+// Sets the trial credits of a project's workspace (its whole balance in most tests).
+export const setCredits = (store, credits, project = PROJECT) => store.pool.query(
+  'UPDATE control_workspaces SET trial_credits = $2 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [project, credits]);
 
 // The platform with a fake engine. `script` decides each job's outcome (see
 // fake-engine.mjs); `webhooks` records customer webhook posts; `wrapEngineFetch`

@@ -87,7 +87,8 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
     assert.match(cookie, /; HttpOnly(?:;|$)/);
     return {user: verified.body.user, cookie: cookie.split(';')[0], csrf: verified.body.csrf_token, message};
   };
-  const balance = async (project, actor) => (await console_('GET', `/projects/${project}/billing`, undefined, actor)).body.balance;
+  // Every project spends its workspace's one balance, so the project only names whose workspace.
+  const balance = async (project, actor) => (await console_('GET', '/workspace/billing', undefined, actor)).body.balance;
   let a, b, projectA, projectB, keyA, keyB, first;
 
   await t.test('sign-in codes are single use, bound to the email, and rate limited', async () => {
@@ -111,7 +112,7 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
     });
   });
 
-  await t.test('CSRF is enforced and only the first project gets the trial', async () => {
+  await t.test('CSRF is enforced; signing in opens the workspace, and every project spends its one balance', async () => {
     for (const headers of [{'x-csrf-token': undefined}, {'x-csrf-token': b.csrf}]) {
       assert.equal((await console_('POST', '/projects', {name: 'rejected'}, a, headers)).body.error.code, 'csrf_rejected');
     }
@@ -120,13 +121,22 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
     projectB = (await console_('POST', '/projects', {name: 'B'}, b)).body.project;
     assert.match(projectA.id, /^cp_[a-f0-9-]{36}$/);
     const second = (await console_('POST', '/projects', {name: 'A second'}, a)).body.project;
-    assert.equal((await balance(projectA.id, a)).available, TRIAL);
-    assert.equal((await balance(second.id, a)).available, 0);
+    const session = (await console_('GET', '/session', undefined, a)).body;
+    assert.match(session.workspace.id, /^cw_[a-f0-9-]{36}$/);
+    assert.deepEqual(session.projects.map(project => project.name).sort(), ['A', 'A second', 'Default project']);
+    assert.notEqual((await console_('GET', '/session', undefined, b)).body.workspace.id, session.workspace.id);
+    const billing = (await console_('GET', '/workspace/billing', undefined, a)).body;
+    assert.equal(billing.workspace.id, session.workspace.id);
+    assert.equal(billing.balance.available, TRIAL, 'one trial for the workspace, not one per project');
+    assert.equal(billing.balance.workspace, session.workspace.id);
+    assert.deepEqual(billing.usage.by_project.map(row => [row.name, row.credits]).sort((x, y) => x[0].localeCompare(y[0])),
+      [['A', 0], ['A second', 0], ['Default project', 0]]);
+    // The second project spends the same balance (an unknown project is refused before anything runs).
     await noDispatch(async () => {
-      const denied = await console_('POST', `/projects/${second.id}/fetch`, {url: 'https://shop.example.com/'}, a);
-      assert.equal(denied.status, 402);
-      assert.equal(denied.body.error.code, 'insufficient_credits');
+      const denied = await console_('POST', '/projects/cp_00000000-0000-4000-8000-0000000000ff/fetch', {url: 'https://shop.example.com/'}, a);
+      assert.equal(denied.status, 404);
     });
+    assert.equal((await api('GET', '/v1/balance', undefined, (await console_('POST', `/projects/${second.id}/keys`, {name: 'probe', scopes: ['usage:read']}, a)).body.token)).body.credits, TRIAL);
   });
 
   await t.test('a console fetch succeeds, costs the price of its step, and is listed', async () => {
@@ -174,7 +184,7 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
       // Any valid key may ask who it is, whatever its scopes.
       const me = await api('GET', '/v1/me', undefined, readOnly.token);
       assert.equal(me.status, 200, JSON.stringify(me.body));
-      assert.deepEqual(me.body, {project_id: projectA.id, key_id: readOnly.key.id, key_name: 'usage only', key_prefix: readOnly.key.prefix,
+      assert.deepEqual(me.body, {workspace_id: (await console_('GET', '/session', undefined, a)).body.workspace.id, project_id: projectA.id, key_id: readOnly.key.id, key_name: 'usage only', key_prefix: readOnly.key.prefix,
         scopes: ['usage:read'], limits: {credits_per_day: null, credits_per_month: null, expires_at: null},
         concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}}, features: [...FEATURES], request_id: me.headers['x-request-id']});
       assert.equal(readOnly.token.slice(0, 12), me.body.key_prefix);
@@ -342,7 +352,7 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
     const denied = pair.find(r => r.body.status !== 'succeeded');
     assert.equal(denied.status, 402);
     assert.equal(denied.body.error.code, 'insufficient_credits');
-    assert.deepEqual(await balance(projectA.id, a), {credits: 0, reserved: 0, available: 0, trial: TRIAL, purchased: 0, held: false});
+    assert.deepEqual(await balance(projectA.id, a), {workspace: (await console_('GET', '/session', undefined, a)).body.workspace.id, credits: 0, reserved: 0, available: 0, trial: TRIAL, purchased: 0, held: false});
   });
 
   await t.test('logout revokes the session and clears the cookie', async () => {

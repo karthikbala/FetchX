@@ -31,19 +31,19 @@ await page.route('**/api/control/**', async route => {
   const request = route.request(), path = new URL(request.url()).pathname.slice('/api/control'.length);
   const send = (json, status = 200) => route.fulfill({ status, json });
   if (path === '/status') return send({ enabled: true, mail_configured: true });
-  if (path === '/session') return send({ user: { email: 'inr-fixture@example.test' }, csrf_token: 'synthetic-csrf', projects: [project] });
+  if (path === '/session') return send({ user: { email: 'inr-fixture@example.test' }, csrf_token: 'synthetic-csrf', workspace: { id: 'cw_00000000-0000-4000-8000-000000000001' }, projects: [project] });
   if (path === '/projects/' + project.id) return send({ project });
   if (path === '/projects/' + project.id + '/keys') return send({ keys: [] });
   if (path === '/projects/' + project.id + '/fetch') return send({ items: [], next_cursor: null });
   const balance = { credits: 1000 + available, reserved: 0, available: 1000 + available, trial: 1000, purchased: available, held: false };
   if (path.endsWith('/usage')) return send({ balance: { credits: balance.available, trial: 1000, purchased: available, reserved: 0, payment_hold: false }, used: { credits: 0, succeeded: 0, failed: 0, captcha_solved: 0 }, by_step: [], daily: [] });
-  if (path.endsWith('/billing')) return send({ balance, prices: { http: 1 }, stripe: {
+  if (path === '/workspace/billing') return send({ balance, prices: { http: 1 }, usage: { credits: 0, by_project: [] }, stripe: {
     mode: 'live', currency: market, plans: missingCatalog ? [] : [...packs[market], ...(mixedCatalog ? [packs.usd[0]] : [])].map(plan => ({ ...plan, can_purchase: !pausedCatalog })), purchases,
     pending_checkout: pending && !['paid', 'failed', 'expired'].includes(pending.state) ? { ...pending, idempotency_key: pending.key, plan_id: pending.plan.id, currency: pending.plan.currency, amount_minor: pending.plan.amount_minor, credits: pending.plan.credits } : null,
     can_checkout: !pausedCatalog && (!pending || ['paid', 'failed', 'expired'].includes(pending.state)), can_resume_checkout: !!pending && ['awaiting_payment', 'creating'].includes(pending.state),
     ...(missingCatalog || pausedCatalog ? { checkout_unavailable_reason: 'stripe_currency_unavailable' } : {}),
   } });
-  if (path.endsWith('/billing/stripe/checkout') && request.method() === 'POST') {
+  if (path === '/workspace/billing/stripe/checkout' && request.method() === 'POST') {
     const body = request.postDataJSON();
     assert.deepEqual(Object.keys(body).sort(), ['idempotency_key', 'plan_id']);
     assert.equal(request.headers()['x-csrf-token'], 'synthetic-csrf');

@@ -37,7 +37,8 @@ try {
   await page.locator('[data-signup-email] input').fill(email); await page.locator('[data-signup-email] button').click();
   await expect(page.locator('[data-signup-stage="1"]')).toBeVisible();
   await page.locator('[data-signup-verify] input').fill(await code(before)); await page.locator('[data-signup-verify] button').click();
-  await page.locator('[data-signup-project] input').fill('Live check'); await page.locator('[data-signup-project] button').click();
+  // Signing in opens the workspace with its Default project; a new one goes straight to its first key.
+  await expect(page.locator('[data-signup-stage="2"] [data-project-name]')).toHaveText('Default project');
   await page.locator('[data-signup-key] input[name="name"]').fill('Live key'); await page.locator('[data-signup-key] button').click();
   await expect(page.locator('[data-signup-secret]')).toContainText('fxk_');
   const token = await page.locator('[data-signup-secret]').textContent();
@@ -69,6 +70,7 @@ try {
   await page.goto(base + '/app/billing');
   await expect(page.locator('[data-usage-succeeded]')).toHaveText('1');
   await expect(page.locator('[data-usage-failed]')).toHaveText('1');
+  await expect(page.locator('[data-project-usage] tbody tr').first()).toContainText('Default project');
   await audit('billing');
 
   // The key from sign-up works against the public API on the gateway.

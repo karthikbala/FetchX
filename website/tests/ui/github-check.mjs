@@ -10,6 +10,7 @@ const out = process.env.TEST_OUTPUT_DIR || '.local/browser-reports';
 const state = 's'.repeat(43), code = 'SYNTHETIC_GITHUB_CODE', csrf = 'c'.repeat(43);
 const user = { id: '11111111-1111-4111-8111-111111111111', email: 'synthetic@example.test' };
 const project = { id: 'cp_22222222-2222-4222-8222-222222222222', name: 'Existing project', status: 'active' };
+const workspace = { id: 'cw_22222222-2222-4222-8222-222222222222', created_at: '2026-11-19T10:00:00Z' };
 const scriptUrl = 'https://accounts.google.com/gsi/client';
 const clientId = '1234567890-synthetic-google-client.apps.googleusercontent.com';
 const browser = await chromium.launch({ headless: true });
@@ -45,7 +46,8 @@ async function scenario(name, options, run) {
     calls.push({ path, method: request.method(), body, csrf: request.headers()['x-csrf-token'] });
     const send = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) });
     const fail = (code, status = 401) => send({ error: { code, message: 'Synthetic rejection.' } }, status);
-    const session = () => ({ user, projects: options.existing ? [project] : [], csrf_token: csrf, auth_methods: { github: linked } });
+    // Every signed-in account has a workspace with at least its Default project; an existing one also has a key.
+    const session = () => ({ user, workspace, projects: [options.existing ? project : { ...project, name: 'Default project' }], csrf_token: csrf, auth_methods: { github: linked } });
     if (path === '/status') return send({ enabled: true, mail_configured: options.mail !== false, github: { enabled: options.enabled !== false }, google: { enabled: !!options.google, client_id: options.google ? clientId : null }, api_base_url: 'https://api.fixture.example', capabilities: { native_http: true } });
     if (path === '/session') return signedIn ? send(session()) : fail('unauthorized');
     // The workspace sidebar asks once per page whether to show the Admin link; these accounts are not operators.
@@ -66,7 +68,7 @@ async function scenario(name, options, run) {
     if (path === '/auth/github/callback') {
       const cancelled = url.searchParams.get('error') === 'access_denied';
       if (!cancelled && !options.completeFailure) { signedIn = true; linked = true; }
-      const destination = cancelled ? '/login?github=github_cancelled' : options.completeFailure ? '/login?github=' + options.completeFailure : mode === 'link' ? '/login?github=linked' : options.existing ? '/app' : '/signup';
+      const destination = cancelled ? '/login?github=github_cancelled' : options.completeFailure ? '/login?github=' + options.completeFailure : mode === 'link' ? '/login?github=linked' : '/app';
       return route.fulfill({ status: 303, headers: { Location: base + destination, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' }, body: '' });
     }
     if (path === '/auth/google/challenge') return send({ challenge_id: '33333333-3333-4333-8333-333333333333', nonce: 'n'.repeat(43), client_id: clientId, expires_in: 300 });
@@ -75,10 +77,10 @@ async function scenario(name, options, run) {
     if (path === '/auth/verify') { assert.equal(body.code, '12345678'); signedIn = true; return send(session()); }
     if (path === '/auth/logout') { assert.equal(request.headers()['x-csrf-token'], csrf); signedIn = false; return send({ logged_out: true }); }
     if (path === '/projects/' + project.id) return send({ project });
-    if (path.endsWith('/keys')) return send({ keys: [] });
+    if (path.endsWith('/keys')) return send({ keys: options.existing ? [{ id: '44444444-4444-4444-8444-444444444444', name: 'Existing key', scopes: ['fetch:read'], limits: {}, created_at: '2026-11-19T10:00:00Z', revoked_at: null }] : [] });
     if (path.endsWith('/fetch')) return send({ items: [], next_cursor: null });
     if (path.endsWith('/usage')) return send({ balance: { credits: 25, trial: 25, purchased: 0, reserved: 0, payment_hold: false }, used: { credits: 0, succeeded: 0, failed: 0, captcha_solved: 0 }, by_step: [], daily: [] });
-    if (path.endsWith('/billing')) return send({ balance: { credits: 25, reserved: 0, available: 25, trial: 25, purchased: 0, held: false }, prices: { http: 1 } });
+    if (path === '/workspace/billing') return send({ workspace, balance: { credits: 25, reserved: 0, available: 25, trial: 25, purchased: 0, held: false }, prices: { http: 1 }, usage: { credits: 0, by_project: [] } });
     throw new Error('Unexpected synthetic API route: ' + path);
   });
   try {
@@ -95,7 +97,7 @@ async function scenario(name, options, run) {
 }
 
 try {
-  await scenario('mobile signup offers GitHub alongside Google and email', { route: '/signup', width: 360, google: true }, async ({ page, calls }) => {
+  await scenario('mobile signup offers GitHub alongside Google and email, then opens the new workspace', { route: '/signup', width: 360, google: true }, async ({ page, calls }) => {
     await expect(page.getByRole('button', { name: 'Continue with GitHub', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue with Google', exact: true })).toBeVisible();
     await expect(page.locator('[data-signup-email] button')).toBeEnabled();
@@ -103,11 +105,10 @@ try {
     await screenshot(page, 'github-signup-mobile-fixture.png');
     await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).focus(); await page.keyboard.press('Enter');
     await page.getByRole('link', { name: 'Authorize synthetic account' }).click();
-    await expect(page).toHaveURL(base + '/signup'); await expect(page.locator('[data-signup-stage="2"]')).toBeVisible();
+    await expect(page).toHaveURL(base + '/app'); await expect(page.locator('[data-project-select]')).toHaveValue(project.id);
     await expect(page.locator('[data-user-email]')).toHaveText(user.email); await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
-    await expect(page.locator('[data-github-connected]')).toBeVisible(); await expect(page.locator('[data-github-connect]')).toBeHidden();
     assert.equal(calls.filter(call => call.path === '/auth/github/start').length, 1);
-    await screenshot(page, 'github-no-project-account-mobile-fixture.png');
+    await screenshot(page, 'github-new-workspace-mobile-fixture.png');
   });
   await scenario('existing GitHub account opens existing project without mutation', { existing: true }, async ({ page }) => {
     await expect(page.locator('[data-github-start]')).toBeVisible();
@@ -130,11 +131,11 @@ try {
     assert.equal(calls.filter(call => call.path === '/auth/github/start')[0].body.mode, 'link');
     await page.getByRole('button', { name: 'Sign out', exact: true }).click(); await expect(page.locator('[data-github-start]')).toBeVisible(); await expect(page.locator('[data-auth-account]')).toBeHidden();
   });
-  await scenario('verified account without projects keeps Connect GitHub and Sign out', { signedIn: true, width: 390 }, async ({ page, calls }) => {
-    await expect(page.locator('[data-signup-stage="2"]')).toBeVisible(); await expect(page.getByRole('button', { name: 'Connect GitHub', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(1); await screenshot(page, 'github-connect-no-project-mobile-fixture.png');
+  await scenario('new verified account on the sign-in page keeps Connect GitHub and Sign out', { signedIn: true, width: 390 }, async ({ page, calls }) => {
+    await expect(page.locator('[data-auth-existing]')).toBeVisible(); await expect(page.getByRole('button', { name: 'Connect GitHub', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(1); await screenshot(page, 'github-connect-new-workspace-mobile-fixture.png');
     await page.getByRole('button', { name: 'Connect GitHub', exact: true }).click(); await page.getByRole('link', { name: 'Authorize synthetic account' }).click();
-    await expect(page.locator('[data-signup-stage="2"]')).toBeVisible(); await expect(page.locator('[data-github-connected]')).toBeVisible();
+    await expect(page.locator('[data-auth-existing]')).toBeVisible(); await expect(page.locator('[data-github-connected]')).toBeVisible();
     assert.equal(calls.filter(call => call.path === '/auth/github/start')[0].body.mode, 'link');
   });
   await scenario('cancelled GitHub authorization returns safe text and email remains usable', { email: true }, async ({ page, calls }) => {
@@ -177,7 +178,9 @@ try {
   });
   await scenario('disabled GitHub retains email and Google sign-in', { enabled: false, google: true }, async ({ page, calls }) => {
     await expect(page.locator('[data-github-signin]')).toBeHidden(); await expect(page.getByRole('button', { name: 'Continue with Google', exact: true })).toBeVisible(); await expect(page.locator('[data-signup-email] button')).toBeEnabled();
+    // A new workspace (no key yet) gets its first key right after sign-in.
     await page.getByRole('button', { name: 'Continue with Google', exact: true }).click(); await expect(page.locator('[data-signup-stage="2"]')).toBeVisible();
+    await expect(page.locator('[data-signup-stage="2"] [data-project-name]')).toHaveText('Default project');
     assert.equal(calls.filter(call => call.path.startsWith('/auth/github/')).length, 0);
   });
   await scenario('disabled GitHub preserves connected account identity and signout', { enabled: false, signedIn: true, linked: true }, async ({ page, calls }) => {

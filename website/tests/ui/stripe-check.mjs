@@ -21,10 +21,10 @@ const { id: plan_id, ...planDetails } = plan;
 const purchase = status => ({ ...planDetails, plan_id, status, paid_at: '2026-12-15T12:00:00Z' });
 const csrf = 'synthetic-csrf';
 const checkoutUrl = mode => `https://checkout.stripe.com/c/pay/cs_${mode}_Synthetic#fixture`;
-const billing = [
-  { project: primary, mode: 'test', pending: null, trial: 20, purchased: 0, purchases: [] },
-  { project: secondary, mode: 'live', pending: null, trial: 998, purchased: 10_000, purchases: [] },
-];
+// Credits and buying are the workspace's: one fixture, whichever project is selected.
+const workspace = { id: 'cw_00000000-0000-4000-8000-000000000009', created_at: '2026-12-01T00:00:00Z' };
+const projects = [primary, secondary];
+const fixture = { mode: 'test', pending: null, trial: 20, purchased: 0, purchases: [] };
 const checkoutPosts = [], lookupKeys = [], unexpected = [], errors = [], consoleErrors = [], hostedVisits = [];
 let signedIn = false, failFirstCheckout = true, hideSavedCheckout = false, invalidCheckout = true;
 let delayedResponse, delayedLogout, delayedBalance;
@@ -32,13 +32,13 @@ const stripe = name => page.locator(`[data-stripe-${name}]`);
 const balance = name => page.locator(`[data-credit-${name}]`);
 const buy = () => page.locator(`[data-stripe-plan="${plan.id}"]`);
 const go = path => page.goto(base + path);
-const assertStoredCheckout = async (mode, project, key) => {
+const assertStoredCheckout = async (mode, key) => {
   assert.match(key, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/);
   const storage = await page.evaluate(() => ({ session: Object.entries(sessionStorage), local: Object.entries(localStorage) }));
-  const saved = storage.session.find(([name]) => name === `fetchx-pending-checkout:${mode}:${project.id}`);
+  const saved = storage.session.find(([name]) => name === `fetchx-pending-checkout:${mode}:${workspace.id}`);
   assert.deepEqual(JSON.parse(saved?.[1] || 'null'), { idempotency_key: key, plan_id: plan.id });
   assert.deepEqual(storage.local, []);
-  assert.ok(storage.session.every(([name]) => /^(?:fetchx-selected-project|fetchx-pending-checkout:(?:live|test):cp_[a-f0-9-]{36})$/.test(name)));
+  assert.ok(storage.session.every(([name]) => /^(?:fetchx-selected-project|fetchx-pending-checkout:(?:live|test):cw_[a-f0-9-]{36})$/.test(name)));
 };
 page.on('pageerror', error => errors.push(error.message));
 page.on('console', message => { if (message.type() === 'error' && !message.text().startsWith('Failed to load resource:')) consoleErrors.push(message.text()); });
@@ -61,27 +61,18 @@ await page.route('**/api/control/**', async route => {
   const path = url.pathname.slice('/api/control'.length), method = request.method();
   const send = (json, status = 200) => route.fulfill({ status, json });
   const deny = (code, status = 404) => send({ error: { code, message: 'Fixture error' } }, status);
-  const session = { user: { email: 'billing-fixture@example.test' }, csrf_token: csrf, projects: billing.map(value => value.project) };
+  const session = { user: { email: 'billing-fixture@example.test' }, csrf_token: csrf, workspace, projects };
   if (path === '/status') return send({ enabled: true, mail_configured: true });
   if (path === '/session') return signedIn ? send(session) : deny('session_required', 401);
   if (path === '/auth/code') return send({ challenge_id: 'fixture' });
   if (path === '/auth/verify') { signedIn = true; return send(session); }
   if (path === '/auth/logout') { if (delayedLogout) await delayedLogout; signedIn = false; return send({ logged_out: true }); }
   if (!signedIn) return deny('session_required', 401);
-  const match = path.match(/^\/projects\/([^/]+)(.*)$/);
-  const fixture = billing.find(value => value.project.id === match?.[1]);
-  if (!fixture) return deny('project_not_found');
-  const resource = match[2];
-  if (delayedBalance && (resource === '/billing' || resource === '/usage')) await delayedBalance;
+  if (delayedBalance && (path === '/workspace/billing' || path.endsWith('/usage'))) await delayedBalance;
   const trial = fixture.trial ?? 20;
   const purchased = fixture.purchased ?? 0;
-  const balance = { credits: trial + purchased, reserved: 0, available: fixture.hold ? 0 : trial + purchased, trial, purchased, held: !!fixture.hold };
-  if (resource === '') return send({ project: fixture.project });
-  if (resource === '/keys') return send({ keys: [] });
-  if (resource === '/fetch') return send({ items: [], next_cursor: null });
-  if (resource === '/usage') return send({ balance: { credits: balance.available, trial, purchased, reserved: 0, payment_hold: !!fixture.hold },
-    period: { from: '2026-12-01T00:00:00Z', to: '2027-01-01T00:00:00Z' }, used: { credits: 0, succeeded: 0, failed: 0, captcha_solved: 0 }, by_step: [], daily: [] });
-  if (resource === '/billing') {
+  const balance = { workspace: workspace.id, credits: trial + purchased, reserved: 0, available: fixture.hold ? 0 : trial + purchased, trial, purchased, held: !!fixture.hold };
+  if (path === '/workspace/billing') {
     if (fixture.billingReadFails) return deny('fixture_billing_unavailable', 503);
     const { mode, purchases } = fixture;
     const pending = hideSavedCheckout ? null : fixture.pending;
@@ -91,27 +82,38 @@ await page.route('**/api/control/**', async route => {
       pending_checkout: pending?.open ? { plan_id: plan.id, idempotency_key: pending.key, state: pending.state } : null,
       ...(pending?.open ? { can_resume_checkout: !fixture.hold } : {}),
       ...(fixture.hold ? { checkout_unavailable_reason: 'paid_credit_payment_hold' } : {}) };
-    return send({ balance, prices: { http: 1, http_residential: 5, browser: 10, browser_residential: 25, captcha: 10, residential_overage_per_mb: 5, residential_included_mb: { http_residential: 1, browser_residential: 5 } }, stripe });
+    return send({ workspace, balance, prices: { http: 1, http_residential: 5, browser: 10, browser_residential: 25, captcha: 10, residential_overage_per_mb: 5, residential_included_mb: { http_residential: 1, browser_residential: 5 } },
+      usage: { period: { from: '2026-12-01T00:00:00Z', to: '2027-01-01T00:00:00Z' }, credits: 0, by_project: projects.map(item => ({ project_id: item.id, name: item.name, status: 'active', requests: 0, credits: 0 })) },
+      stripe });
   }
-  if (resource === '/billing/stripe/checkout' && method === 'POST') {
-    const body = request.postDataJSON(), { mode, project } = fixture;
+  if (path === '/workspace/billing/stripe/checkout' && method === 'POST') {
+    const body = request.postDataJSON(), { mode } = fixture;
     assert.equal(request.headers()['x-csrf-token'], csrf);
     assert.deepEqual(Object.keys(body).sort(), ['idempotency_key', 'plan_id']);
     assert.equal(body.plan_id, plan.id);
-    await assertStoredCheckout(mode, project, body.idempotency_key);
+    await assertStoredCheckout(mode, body.idempotency_key);
     if (fixture.pending?.open) assert.equal(body.idempotency_key, fixture.pending.key);
     else fixture.pending = { key: body.idempotency_key, state: 'awaiting_payment', open: true };
-    checkoutPosts.push({ project, key: body.idempotency_key });
+    checkoutPosts.push({ key: body.idempotency_key });
     if (failFirstCheckout) { failFirstCheckout = false; return route.abort('failed'); }
     if (delayedResponse) await delayedResponse;
     return send({ mode, state: 'awaiting_payment', checkout_url: invalidCheckout ? 'https://checkout.stripe.com/redirect?fixture=1' : checkoutUrl(mode), plan_id: plan.id });
   }
-  if (resource.startsWith('/billing/stripe/checkout/') && method === 'GET') {
-    const key = resource.split('/').at(-1);
-    lookupKeys.push({ project: fixture.project, key });
+  if (path.startsWith('/workspace/billing/stripe/checkout/') && method === 'GET') {
+    const key = path.split('/').at(-1);
+    lookupKeys.push({ key });
     if (hideSavedCheckout || key !== fixture.pending?.key) return deny('stripe_checkout_not_found');
     return send({ mode: fixture.mode, state: fixture.pending.state, plan_id: plan.id });
   }
+  const match = path.match(/^\/projects\/([^/]+)(.*)$/);
+  const project = projects.find(value => value.id === match?.[1]);
+  if (!project) return deny('project_not_found');
+  const resource = match[2];
+  if (resource === '') return send({ project });
+  if (resource === '/keys') return send({ keys: [] });
+  if (resource === '/fetch') return send({ items: [], next_cursor: null });
+  if (resource === '/usage') return send({ balance: { workspace_id: workspace.id, credits: balance.available, trial, purchased, reserved: 0, payment_hold: !!fixture.hold },
+    period: { from: '2026-12-01T00:00:00Z', to: '2027-01-01T00:00:00Z' }, used: { credits: 0, succeeded: 0, failed: 0, captcha_solved: 0 }, by_step: [], daily: [] });
   unexpected.push(path);
   return deny('unknown_route');
 });
@@ -143,7 +145,7 @@ try {
   await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('50,000 credits');
   await expect(stripe('plans')).toContainText('$0.16 / 1,000 credits');
   await expect(page.locator('[data-stripe-plan="credits-1000000"]')).toBeHidden();
-  await expect(stripe('plans')).toContainText('Currently unavailable for this project.');
+  await expect(stripe('plans')).toContainText('Currently unavailable for this workspace.');
   assert.equal(checkoutPosts.length, 0, 'A plan hint must not start a checkout');
   for (const width of [320, 1200]) {
     await page.setViewportSize({ width, height: 900 });
@@ -178,18 +180,19 @@ try {
   await expect(stripe('status')).toContainText('Payment confirmation is processing');
   assert.equal(checkoutPosts[1].key, checkoutPosts[0].key);
   assert.equal(checkoutPosts[2].key, checkoutPosts[0].key);
-  billing[0].pending = { ...billing[0].pending, state: 'test_paid_unapplied', open: false };
-  billing[0].purchases.push(purchase('test_paid_unapplied'));
+  fixture.pending = { ...fixture.pending, state: 'test_paid_unapplied', open: false };
+  fixture.purchases.push(purchase('test_paid_unapplied'));
   await expect(stripe('status')).toContainText('Test payment confirmed');
   await expect(balance('total')).toHaveText(['20', '20']);
   await expect(stripe('purchases')).toContainText('50,000 credits · $8.00 · Test payment');
   await expect(buy()).toBeEnabled();
-  billing[0].salesPaused = true;
+  fixture.salesPaused = true;
   await page.locator('[data-refresh-workspace]').click();
   await expect(stripe('status')).toContainText('Buying credits is currently unavailable');
   await expect(buy()).toHaveCount(0);
 
-  // Switching projects mid-load shows loading, then the other project's live billing.
+  // Switching projects mid-load shows loading, then the same workspace balance and buying.
+  fixture.salesPaused = false;
   const select = page.locator('[data-project-select]');
   let releaseBalance;
   delayedBalance = new Promise(resolve => { releaseBalance = resolve; });
@@ -197,39 +200,51 @@ try {
   await expect(balance('total')).toHaveText(['Loading…', 'Loading…']);
   releaseBalance();
   delayedBalance = null;
+  await expect(stripe('mode')).toHaveText('STRIPE SANDBOX');
+  await expect(balance('total')).toHaveText(['20', '20']);
+  await expect(buy()).toBeEnabled();
+  await expect(page.locator('[data-project-usage] tbody tr')).toHaveCount(2);
+  await expect(page.locator('[data-project-usage] tbody tr').filter({ hasText: secondary.name })).toContainText('Selected');
+
+  // The deployment moves to live billing: the panel starts again in live mode.
+  Object.assign(fixture, { mode: 'live', pending: null, trial: 998, purchased: 10_000, purchases: [] });
+  await page.locator('[data-refresh-workspace]').click();
   await expect(stripe('mode')).toHaveText('LIVE BILLING');
   await expect(balance('total')).toHaveText(['10,998', '10,998']);
   await expect(balance('trial')).toHaveText(['998', '998']);
   await expect(balance('purchased')).toHaveText(['10,000', '10,000']);
 
-  // A checkout answered after switching away is picked up when switching back.
+  // A checkout answered after switching projects is picked up: it is the workspace's, not the project's.
   let release;
   delayedResponse = new Promise(resolve => { release = resolve; });
   await buy().click();
   await expect.poll(() => checkoutPosts.length).toBe(4);
   await select.selectOption(primary.id);
-  await expect(stripe('mode')).toHaveText('STRIPE SANDBOX');
+  await expect(stripe('mode')).toHaveText('LIVE BILLING');
   release();
   await select.selectOption(secondary.id);
   await expect(stripe('status')).toContainText('awaiting payment');
   assert.equal(lookupKeys.at(-1).key, checkoutPosts[3].key);
-  billing[1].pending = { ...billing[1].pending, state: 'paid', open: false };
-  billing[1].purchases.push(purchase('paid'));
-  billing[1].purchased += plan.credits;
+  fixture.pending = { ...fixture.pending, state: 'paid', open: false };
+  fixture.purchases.push(purchase('paid'));
+  fixture.purchased += plan.credits;
   await stripe('check').click();
   await expect(stripe('status')).toContainText('Payment confirmed');
   await expect(balance('total')).toHaveText(['60,998', '60,998']);
   await expect(stripe('purchases')).toContainText('50,000 credits · $8.00 · Paid');
-  billing[1].billingReadFails = true;
+  await select.selectOption(primary.id);
+  await expect(balance('total')).toHaveText(['60,998', '60,998']);
+  await expect(stripe('purchases')).toContainText('50,000 credits · $8.00 · Paid');
+  fixture.billingReadFails = true;
   await page.locator('[data-refresh-workspace]').click();
   await expect(page.locator('[data-page-error]')).toContainText('could not be loaded');
-  billing[1].billingReadFails = false;
+  fixture.billingReadFails = false;
   await page.locator('[data-refresh-workspace]').click();
   await expect(balance('total')).toHaveText(['60,998', '60,998']);
   await page.screenshot({ path: `${out}/credit-billing-populated.png`, fullPage: true });
 
   // A payment hold stops checkout and spending.
-  billing[1].hold = true;
+  fixture.hold = true;
   await page.locator('[data-refresh-workspace]').click();
   await expect(page.locator('[data-credit-hold]')).toBeVisible();
   await expect(balance('total')).toHaveText(['On hold', 'On hold']);
@@ -239,7 +254,7 @@ try {
   await page.locator('[data-playground-form] input[name="url"]').fill('https://shop.example.com/');
   await expect(page.locator('[data-run-request]')).toBeDisabled();
   await go('/app/billing');
-  billing[1].hold = false;
+  fixture.hold = false;
   await page.locator('[data-refresh-workspace]').click();
   await expect(balance('total')).toHaveText(['60,998', '60,998']);
 

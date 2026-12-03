@@ -114,12 +114,12 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
   assert.equal(verified.statusCode,200);
   const actor={cookie:verified.headers['set-cookie'].split(';')[0],'x-csrf-token':verified.json().csrf_token};
   const project=await control('POST','/projects',actor,{name:'Stripe fixture'});assert.equal(project.statusCode,200);
-  return {actor,id:project.json().project.id};
+  return {actor,id:project.json().project.id,workspace:verified.json().workspace.id};
  }
  const a=await account('stripe-a@example.com'),b=await account('stripe-b@example.com');
- const path=`/projects/${a.id}/billing`,checkout=path+'/stripe/checkout';
+ const path='/workspace/billing',checkout=path+'/stripe/checkout';
  const settings=mode=>({enabled:true,mode,accountId:'acct_'+mode,secretKey:`sk_${mode}_SyntheticFixtureOnly`,webhookSecret:SECRET,
-  catalog:[PLAN],allowedProjects:[a.id],commercialReviewed:mode==='live'});
+  catalog:[PLAN],allowedWorkspaces:[a.workspace],commercialReviewed:mode==='live'});
  const start=(key,actor=a.actor,plan=PLAN.id)=>control('POST',checkout,actor,{idempotency_key:key,plan_id:plan});
  const get=(key,actor=a.actor)=>control('GET',checkout+'/'+key,actor);
  const readBilling=async()=>{const result=await control('GET',path,a.actor);assert.equal(result.statusCode,200);return result.json();};
@@ -150,12 +150,16 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
 
  await t.test('defaults, approved catalog and authorization are fail-closed',async()=>{
   const billing=await readBilling();assert.equal(billing.stripe,undefined);
-  assert.deepEqual(billing.balance,{credits:TRIAL_CREDITS_PER_ACCOUNT,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:0,held:false});
+  assert.deepEqual(billing.balance,{workspace:a.workspace,credits:TRIAL_CREDITS_PER_ACCOUNT,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:0,held:false});
   assert.equal(billing.prices.http,1);
   const additional=await control('POST','/projects',a.actor,{name:'Additional project'});
   assert.equal(additional.statusCode,200,additional.body);
-  const additionalBilling=await control('GET',`/projects/${additional.json().project.id}/billing`,a.actor);
-  assert.equal(additionalBilling.json().balance.available,0,'the trial is granted once per account');
+  // Every project spends the workspace's balance; the trial is granted once.
+  const additionalUsage=(await control('GET',`/projects/${additional.json().project.id}/usage`,a.actor)).json();
+  assert.equal(additionalUsage.balance.credits,TRIAL_CREDITS_PER_ACCOUNT);assert.equal(additionalUsage.balance.workspace_id,a.workspace);
+  assert.equal((await readBilling()).balance.trial,TRIAL_CREDITS_PER_ACCOUNT,'the trial is granted once per account');
+  // The old per-project billing routes are gone.
+  assert.equal((await control('GET',`/projects/${a.id}/billing`,a.actor)).statusCode,404);
   const key=randomUUID();
   assert.equal((await start(key)).statusCode,404);assert.equal((await webhook('{}')).statusCode,404);
   config.controlPlane.stripe={...settings('test'),secretKey:'sk_live_SyntheticFixtureOnly'};
@@ -228,12 +232,12 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
   await receive('checkout.session.async_payment_succeeded',first.session);
   assert.equal((await get(liveKey)).json().state,'paid');
   assert.equal(await grants(),1);
-  assert.deepEqual(await balance(),{credits:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,
+  assert.deepEqual(await balance(),{workspace:a.workspace,credits:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,
    trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:CREDITS,held:false},'purchases join the trial in one balance');
   assert.equal((await readBilling()).stripe.can_checkout,true);
   const usage=await control('GET',`/projects/${a.id}/usage`,a.actor);
   assert.equal(usage.statusCode,200,usage.body);
-  assert.deepEqual(usage.json().balance,{credits:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:CREDITS,reserved:0,payment_hold:false});
+  assert.deepEqual(usage.json().balance,{workspace_id:a.workspace,credits:TRIAL_CREDITS_PER_ACCOUNT+CREDITS,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:CREDITS,reserved:0,payment_hold:false});
  });
 
  await t.test('partial/zero collection and wrong quantity stay unapplied until canonical evidence verifies',async()=>{
@@ -384,8 +388,8 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
 
  await t.test('a refund revokes only the purchase; the trial survives',async()=>{
   brokerRuntime=undefined;
-  config.controlPlane.stripe={...settings('live'),allowedProjects:[a.id,b.id]};
-  const bPath=`/projects/${b.id}/billing`,bBalance=async()=>{
+  config.controlPlane.stripe={...settings('live'),allowedWorkspaces:[a.workspace,b.workspace]};
+  const bPath='/workspace/billing',bBalance=async()=>{
    const response=await control('GET',bPath,b.actor);assert.equal(response.statusCode,200,response.body);return response.json().balance;
   };
   assert.equal((await bBalance()).available,TRIAL_CREDITS_PER_ACCOUNT);
@@ -397,7 +401,7 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
   assert.equal((await bBalance()).available,CREDITS+TRIAL_CREDITS_PER_ACCOUNT);
   fixture.charge.amount_refunded=AMOUNT;
   await receive('charge.refunded',fixture.charge);
-  assert.deepEqual(await bBalance(),{credits:TRIAL_CREDITS_PER_ACCOUNT,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:0,held:false});
+  assert.deepEqual(await bBalance(),{workspace:b.workspace,credits:TRIAL_CREDITS_PER_ACCOUNT,reserved:0,available:TRIAL_CREDITS_PER_ACCOUNT,trial:TRIAL_CREDITS_PER_ACCOUNT,purchased:0,held:false});
  });
 
 });

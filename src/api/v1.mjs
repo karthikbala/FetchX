@@ -65,7 +65,7 @@ const MESSAGES = {
   content_expired: 'The stored content has expired or was deleted.',
   capture_not_found: 'That request was made without capture, so it has no network calls to read.',
   no_next_page: 'That request has no next page to open; error.details.reason says why.',
-  credit_account_unavailable: 'The project has no credit account.',
+  credit_account_unavailable: 'The project has no workspace to spend credits from.',
   extract_unavailable: 'FetchX cannot read pages into JSON right now, so nothing was fetched or charged. Retry after retry_after_seconds, or send the request without extract.',
   maintenance: 'FetchX is paused for maintenance; nothing was sent or charged. Retry after Retry-After seconds; error.details.status_url says more.',
   route_retired: 'This route was retired; error.details.replacement says what to use instead.',
@@ -127,7 +127,7 @@ function usagePeriod(query) {
 }
 
 // key_id: only what requests made with that console key (and the keys of its
-// lineage, rotated from or to it) used. The balance stays the project's.
+// lineage, rotated from or to it) used. The balance stays the workspace's.
 async function usageKeys(service, project, query) {
   if (query.key_id === undefined) return {keyId: null, keyIds: null};
   const keyIds = typeof query.key_id === 'string' ? await service.usageKeys(project, query.key_id) : null;
@@ -143,8 +143,9 @@ export async function usageReport({service, ledger}, project, query = {}) {
   const used = ledger.metered(project) ? await ledger.usage(project, {from, to, keyIds})
     : {credits: 0, by_step: [], captcha_solved: 0, daily: []};
   return {
-    balance: balance ? {credits: balance.available, trial: balance.trial, purchased: balance.purchased, reserved: balance.reserved,
-      payment_hold: balance.held} : null,
+    // The workspace's balance, which every project of the workspace spends; `used` is this project's.
+    balance: balance ? {workspace_id: balance.workspace, credits: balance.available, trial: balance.trial, purchased: balance.purchased,
+      reserved: balance.reserved, payment_hold: balance.held} : null,
     period: {from: from.toISOString(), to: to.toISOString()},
     key_id: keyId,
     key_ids: keyIds,
@@ -270,7 +271,8 @@ export function registerApi(app, {service, ledger, estimator, board, batches, fe
   app.get('/v1/usage', {preHandler: guard(API_SCOPES.usage)}, req => usageReport({service, ledger}, req.project, req.query ?? {}));
   // Who is calling: the project (the same after a key is rotated) and this key.
   // Also the project's concurrency limit and what this server supports.
-  app.get('/v1/me', {preHandler: guard(ANY_SCOPE)}, async req => ({project_id: req.project, key_id: req.key?.id ?? req.keyId ?? null,
+  app.get('/v1/me', {preHandler: guard(ANY_SCOPE)}, async req => ({workspace_id: await service.workspaceOf(req.project),
+    project_id: req.project, key_id: req.key?.id ?? req.keyId ?? null,
     key_name: req.key?.name ?? null, key_prefix: req.key?.prefix ?? null, scopes: req.key?.scopes ?? Object.values(API_SCOPES),
     limits: await service.keyLimits(req.key?.id ?? req.keyId ?? null),
     concurrency: {...await service.concurrency(req.project), browser_sessions: await sessions.concurrency(req.project)},

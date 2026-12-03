@@ -1,5 +1,5 @@
 // The platform side of browser sessions (POST /v1/browser-sessions): what a
-// session may cost, the hold on the project's credits while it runs, charging
+// session may cost, the hold on the workspace's credits while it runs, charging
 // it once when it ends, and carrying its caller's WebSocket to the engine,
 // which runs the browser (karthikbala/fetchx-engine, contract 1.17).
 //

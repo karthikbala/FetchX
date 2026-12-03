@@ -116,7 +116,9 @@ test('Connect requires account approval, issues once under concurrency, and hono
  const receipts=await Promise.all(Array.from({length:8},()=>claim(flow)));
  const receipt=receipts[0].body;
  assert.match(receipt.key_id,/^[0-9a-f-]{36}$/);
- assert.deepEqual(receipt,{state:'connected',project_id:project.id,key_id:receipt.key_id,api_base_url:API,limits:NO_LIMITS});
+ const ownerWorkspace=(await store.pool.query('SELECT workspace FROM control_projects WHERE id=$1',[project.id])).rows[0].workspace;
+ assert.match(ownerWorkspace,/^cw_[0-9a-f-]{36}$/);
+ assert.deepEqual(receipt,{state:'connected',workspace_id:ownerWorkspace,project_id:project.id,key_id:receipt.key_id,api_base_url:API,limits:NO_LIMITS});
  for(const result of receipts){assert.equal(result.status,200);assert.deepEqual(result.body,receipt);}
  assert.deepEqual((await claim(flow)).body,receipt);
  assert.equal(await count(project.id),1);
@@ -166,28 +168,36 @@ test('Connect requires account approval, issues once under concurrency, and hono
   await error(request('/connect/decision',{request_id:denied.request_id,user_code:denied.user_code,decision:'deny',limits:{credits_per_day:5}},capper),400,'request_invalid');
  });
 
- await t.test('a user with no project creates one while approving, with the trial, once',async()=>{
+ await t.test('approving without a project puts the key in the app’s own project, made once and reused; credits are the workspace’s',async()=>{
   const newcomer=await actor('newcomer');
+  // Signing in opened the workspace: its default project and the trial.
+  const workspace=(await store.pool.query('SELECT id,trial_credits FROM control_workspaces WHERE owner=$1',[newcomer.id])).rows[0];
+  assert.equal(Number(workspace.trial_credits),10);
+  assert.deepEqual((await identity.projects(newcomer.id)).map(p=>p.name),['Default project']);
   const flow=await start();
-  await error(approve(flow,newcomer,undefined,{project_id:project.id,project_name:'Synthetic agent'}),400,'request_invalid');
-  await error(approve(flow,newcomer,undefined,{project_name:' '}),400,'project_name_invalid');
-  assert.deepEqual((await approve(flow,newcomer,undefined,{project_name:'Synthetic agent'})).body,{state:'approved'});
-  assert.deepEqual((await approve(flow,newcomer,undefined,{project_name:'Synthetic agent'})).body,{state:'approved'},'a retry gets the same answer');
-  await error(approve(flow,newcomer,undefined,{project_name:'Another name'}),409,'connect_request_closed');
+  await error(approve(flow,newcomer,undefined,{project_name:'Synthetic agent'}),400,'request_invalid');
+  assert.deepEqual((await approve(flow,newcomer,undefined)).body,{state:'approved'});
+  assert.deepEqual((await approve(flow,newcomer,undefined)).body,{state:'approved'},'a retry gets the same answer');
+  await error(approve(flow,newcomer,project.id),409,'connect_request_closed');
   const projects=await identity.projects(newcomer.id);
-  assert.deepEqual(projects.map(p=>[p.name,p.status]),[['Synthetic agent','active']]);
-  assert.equal(Number((await store.pool.query('SELECT granted_credits FROM control_credit_accounts WHERE project=$1',[projects[0].id])).rows[0].granted_credits),10);
+  assert.deepEqual(projects.map(p=>[p.name,p.status]).sort(),[['Default project','active'],['Synthetic agent','active']]);
+  const own=projects.find(p=>p.name==='Synthetic agent');
   const receipt=(await claim(flow)).body;
-  assert.equal(receipt.state,'connected');assert.equal(receipt.project_id,projects[0].id);
-  assert.equal((await native('/v1/balance',deriveKey(flow.device_code))).json().credits,10);
-  // A second project made the same way gets no second trial.
+  assert.equal(receipt.state,'connected');assert.equal(receipt.project_id,own.id);assert.equal(receipt.workspace_id,workspace.id);
+  const balance=(await native('/v1/balance',deriveKey(flow.device_code))).json();
+  assert.equal(balance.credits,10);assert.equal(balance.workspace_id,workspace.id);
+  assert.equal(Number((await store.pool.query('SELECT trial_credits FROM control_workspaces WHERE id=$1',[workspace.id])).rows[0].trial_credits),10,'one trial');
+  // The app's next approval reuses its project; another project can be chosen.
   const again=await start();
-  assert.equal((await approve(again,newcomer,undefined,{project_name:'Second'})).body.state,'approved');
-  const second=(await identity.projects(newcomer.id)).find(p=>p.name==='Second');
-  assert.equal(Number((await store.pool.query('SELECT granted_credits FROM control_credit_accounts WHERE project=$1',[second.id])).rows[0].granted_credits),0);
+  assert.equal((await approve(again,newcomer,undefined)).body.state,'approved');
+  assert.equal((await claim(again)).body.project_id,own.id);
+  assert.equal((await identity.projects(newcomer.id)).length,2);
+  const elsewhere=await start(),defaultProject=projects.find(p=>p.name==='Default project');
+  assert.equal((await approve(elsewhere,newcomer,defaultProject.id)).body.state,'approved');
+  assert.equal((await claim(elsewhere)).body.project_id,defaultProject.id);
   // A wrong code creates nothing.
-  const guarded=await start(),bad=guarded.user_code==='ZZZZ-ZZZZ'?'AAAA-AAAA':'ZZZZ-ZZZZ';
-  await error(approve(guarded,newcomer,undefined,{project_name:'Never',user_code:bad}),400,'connect_code_invalid');
+  const guarded=(await request('/connect/start',{client_name:'Guarded agent'})).body,bad=guarded.user_code==='ZZZZ-ZZZZ'?'AAAA-AAAA':'ZZZZ-ZZZZ';
+  await error(approve(guarded,newcomer,undefined,{user_code:bad}),400,'connect_code_invalid');
   assert.equal((await identity.projects(newcomer.id)).length,2);
  });
 

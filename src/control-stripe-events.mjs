@@ -74,7 +74,7 @@ export class StripeEvents{
  async order(config,id){
   if(typeof id!=='string'||!STRIPE_UUID.test(id))return null;
   return (await this.store.pool.query(`SELECT o.*,c.customer_id FROM control_stripe_orders o JOIN control_stripe_customers c
-   ON c.mode=o.mode AND c.project=o.project AND c.account_id=o.account_id
+   ON c.mode=o.mode AND c.workspace=o.workspace AND c.account_id=o.account_id
    WHERE o.id=$1 AND o.mode=$2 AND o.account_id=$3`,[id,config.mode,config.accountId])).rows[0]??null;
  }
  async process(config,event){
@@ -130,7 +130,7 @@ export class StripeEvents{
   const payment=await this.payment(config,session,order);
   return this.apply(event,async c=>{
    await lockStripeSales(c,config.mode);
-   await c.query('SELECT id FROM control_projects WHERE id=$1 FOR UPDATE',[order.project]);
+   await c.query('SELECT id FROM control_workspaces WHERE id=$1 FOR UPDATE',[order.workspace]);
    const updated=await c.query(`UPDATE control_stripe_orders SET session_id=$2,state='complete'
     WHERE id=$1 AND (session_id IS NULL OR session_id=$2) AND state NOT IN ('expired','failed')`,[order.id,id]);
    if(!updated.rowCount)fail('stripe_checkout_conflict',409);
@@ -138,18 +138,18 @@ export class StripeEvents{
    const previous=(await c.query(`SELECT * FROM control_stripe_purchases
     WHERE mode=$1 AND account_id=$2 AND session_id=$3`,scope)).rows[0];
    if(previous){
-    if(previous.order_id!==order.id||previous.project!==order.project||previous.payment_intent_id!==payment.intent.id||
+    if(previous.order_id!==order.id||previous.workspace!==order.workspace||previous.payment_intent_id!==payment.intent.id||
      previous.charge_id!==payment.charge.id)fail('stripe_payment_conflict',409);
     return;
    }
    const reversal=(await c.query(`SELECT * FROM control_stripe_credit_reversals
     WHERE mode=$1 AND account_id=$2 AND charge_id=$3`,[config.mode,config.accountId,payment.charge.id])).rows[0];
-   if(reversal&&(reversal.project!==order.project||reversal.session_id!==id||reversal.payment_intent_id!==payment.intent.id))fail('stripe_payment_conflict',409);
+   if(reversal&&(reversal.workspace!==order.workspace||reversal.session_id!==id||reversal.payment_intent_id!==payment.intent.id))fail('stripe_payment_conflict',409);
    const state=reversal||refunded(payment.charge)?'reversed':config.mode==='live'?'paid':'test_paid_unapplied';
-   await c.query(`INSERT INTO control_stripe_purchases(mode,account_id,session_id,order_id,project,payment_intent_id,charge_id,state,paid_at)
+   await c.query(`INSERT INTO control_stripe_purchases(mode,account_id,session_id,order_id,workspace,payment_intent_id,charge_id,state,paid_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [...scope,order.id,order.project,payment.intent.id,payment.charge.id,state,new Date(payment.charge.created*1000)]);
-   const binding={project:order.project,mode:config.mode,accountId:config.accountId};
+    [...scope,order.id,order.workspace,payment.intent.id,payment.charge.id,state,new Date(payment.charge.created*1000)]);
+   const binding={workspace:order.workspace,mode:config.mode,accountId:config.accountId};
    if(state==='paid')await this.purchases.grantPaidCredits(c,{...binding,checkoutSessionId:id,paymentIntentId:payment.intent.id,
     credits:order.plan.credits,amountMinor:order.plan.amountMinor,currency:order.plan.currency});
    if(config.mode==='live'&&payment.charge.disputed===true){
@@ -181,14 +181,14 @@ export class StripeEvents{
   const chargeId=charge.id,scope=[config.mode,config.accountId,chargeId];
   const known=(await this.store.pool.query(`SELECT * FROM control_stripe_purchases
    WHERE mode=$1 AND account_id=$2 AND charge_id=$3`,scope)).rows[0];
-  let project,sessionId;
+  let workspace,sessionId;
   if(known){
    if(known.payment_intent_id!==charge.payment_intent)fail('stripe_charge_mismatch',409);
    const order=await this.order(config,known.order_id),session=await this.provider.request(config,'/checkout/sessions/'+known.session_id);
-   if(!order||order.project!==known.project||!order.customer_id||!checkoutMatches(session,order,order.customer_id,config)||
+   if(!order||order.workspace!==known.workspace||!order.customer_id||!checkoutMatches(session,order,order.customer_id,config)||
     session.status!=='complete'||session.payment_status!=='paid')fail('stripe_checkout_conflict',409);
    if((await this.payment(config,session,order)).charge.id!==charge.id)fail('stripe_charge_mismatch',409);
-   ({project,session_id:sessionId}=known);
+   ({workspace,session_id:sessionId}=known);
   }else{
    const params=new URLSearchParams({payment_intent:charge.payment_intent,limit:'2'});
    const list=await this.provider.request(config,'/checkout/sessions?'+params);
@@ -200,9 +200,9 @@ export class StripeEvents{
     session.status!=='complete'||session.payment_status!=='paid')fail('stripe_checkout_conflict',409);
    const payment=await this.payment(config,session,order);
    if(payment.charge.id!==charge.id)fail('stripe_charge_mismatch',409);
-   project=order.project;sessionId=session.id;
+   workspace=order.workspace;sessionId=session.id;
   }
-  return {project,sessionId};
+  return {workspace,sessionId};
  }
  async refundEvent(config,event){
   const refund=await this.provider.request(config,'/refunds/'+event.subject_id);
@@ -213,16 +213,16 @@ export class StripeEvents{
   if(!stripeObject(charge,'charge',refund.charge,config)||refund.currency!==charge.currency||refund.payment_intent!==charge.payment_intent||refund.amount>charge.amount)
    fail('stripe_refund_mismatch',409);
   const found=await this.chargeOrder(config,charge);if(!found)return false;
-  const {project,sessionId}=found,scope=[config.mode,config.accountId,charge.id];
+  const {workspace,sessionId}=found,scope=[config.mode,config.accountId,charge.id];
   return this.apply(event,async c=>{
    await lockStripeSales(c,config.mode);
-   await c.query('SELECT id FROM control_projects WHERE id=$1 FOR UPDATE',[project]);
-   const binding={project,accountId:config.accountId,mode:config.mode};
+   await c.query('SELECT id FROM control_workspaces WHERE id=$1 FOR UPDATE',[workspace]);
+   const binding={workspace,accountId:config.accountId,mode:config.mode};
    if(refund.status==='succeeded'){
-    const reversal=await c.query(`INSERT INTO control_stripe_credit_reversals(mode,account_id,charge_id,session_id,payment_intent_id,project,reason)
+    const reversal=await c.query(`INSERT INTO control_stripe_credit_reversals(mode,account_id,charge_id,session_id,payment_intent_id,workspace,reason)
      VALUES($1,$2,$3,$4,$5,$6,'refund') ON CONFLICT(mode,account_id,charge_id) DO UPDATE SET charge_id=EXCLUDED.charge_id
-     WHERE control_stripe_credit_reversals.session_id=EXCLUDED.session_id AND control_stripe_credit_reversals.project=EXCLUDED.project
-      AND control_stripe_credit_reversals.payment_intent_id=EXCLUDED.payment_intent_id`,[...scope,sessionId,charge.payment_intent,project]);
+     WHERE control_stripe_credit_reversals.session_id=EXCLUDED.session_id AND control_stripe_credit_reversals.workspace=EXCLUDED.workspace
+      AND control_stripe_credit_reversals.payment_intent_id=EXCLUDED.payment_intent_id`,[...scope,sessionId,charge.payment_intent,workspace]);
     if(!reversal.rowCount)fail('stripe_payment_conflict',409);
     await c.query("UPDATE control_stripe_purchases SET state='reversed' WHERE mode=$1 AND account_id=$2 AND charge_id=$3",scope);
     if(config.mode==='live')await this.purchases.revokePaidCredits(c,{...binding,checkoutSessionId:sessionId,paymentIntentId:charge.payment_intent});
@@ -241,20 +241,20 @@ export class StripeEvents{
   if(!stripeObject(charge,'charge',chargeId,config)||!stripeId(charge.payment_intent,'pi'))fail('stripe_charge_mismatch',409);
   const scope=[config.mode,config.accountId,chargeId],binding=await this.chargeOrder(config,charge);
   if(!binding)return false;
-  const {project,sessionId}=binding;
+  const {workspace,sessionId}=binding;
   const isRefunded=refunded(charge),lost=dispute?.status==='lost';
   const resolved=lost||dispute?.status==='won'||dispute?.status==='warning_closed';
   if(!isRefunded&&!dispute)return false;
   return this.apply(event,async c=>{
    await lockStripeSales(c,config.mode);
-   await c.query('SELECT id FROM control_projects WHERE id=$1 FOR UPDATE',[project]);
-   const binding={project,accountId:config.accountId,mode:config.mode};
+   await c.query('SELECT id FROM control_workspaces WHERE id=$1 FOR UPDATE',[workspace]);
+   const binding={workspace,accountId:config.accountId,mode:config.mode};
    if(isRefunded||lost){
-    const reversal=await c.query(`INSERT INTO control_stripe_credit_reversals(mode,account_id,charge_id,session_id,payment_intent_id,project,reason)
+    const reversal=await c.query(`INSERT INTO control_stripe_credit_reversals(mode,account_id,charge_id,session_id,payment_intent_id,workspace,reason)
      VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(mode,account_id,charge_id) DO UPDATE SET charge_id=EXCLUDED.charge_id
-     WHERE control_stripe_credit_reversals.session_id=EXCLUDED.session_id AND control_stripe_credit_reversals.project=EXCLUDED.project
+     WHERE control_stripe_credit_reversals.session_id=EXCLUDED.session_id AND control_stripe_credit_reversals.workspace=EXCLUDED.workspace
       AND control_stripe_credit_reversals.payment_intent_id=EXCLUDED.payment_intent_id`,
-     [...scope,sessionId,charge.payment_intent,project,isRefunded?'refund':'dispute_lost']);
+     [...scope,sessionId,charge.payment_intent,workspace,isRefunded?'refund':'dispute_lost']);
     if(!reversal.rowCount)fail('stripe_payment_conflict',409);
     await c.query("UPDATE control_stripe_purchases SET state='reversed' WHERE mode=$1 AND account_id=$2 AND charge_id=$3",scope);
     if(config.mode==='live')await this.purchases.revokePaidCredits(c,{...binding,checkoutSessionId:sessionId,paymentIntentId:charge.payment_intent});

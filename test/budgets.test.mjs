@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import {randomUUID} from 'node:crypto';
-import {databaseUrl, openStore, platformFor, testConfig, SERVICE_TOKEN} from './helpers.mjs';
+import {databaseUrl, openStore, platformFor, testConfig, SERVICE_TOKEN, WORKSPACE} from './helpers.mjs';
 import {GatewayError} from '../src/policy.mjs';
 import {BUDGETS, budget, budgetAudit, listBudgets, loadBudgets, resetBudget, setBudget} from '../src/budgets.mjs';
 import {trialCredits} from '../src/billing/trial.mjs';
@@ -87,8 +87,8 @@ test('credits per request, requests at once and trial credits follow their budge
     allowed.push(options.allowed);
     return request.url.includes('/slow') ? {hold: gate} : {};
   }});
-  await store.pool.query('INSERT INTO credit_adjustments (project, kind, credits, note, actor) VALUES ($1, $2, 1000, $3, $4)',
-    ['cp_00000000-0000-4000-8000-000000000001', 'operator', 'budget test', 'test']);
+  await store.pool.query('INSERT INTO credit_adjustments (workspace, project, kind, credits, note, actor) VALUES ($1, $2, $3, 1000, $4, $5)',
+    [WORKSPACE, 'cp_00000000-0000-4000-8000-000000000001', 'operator', 'budget test', 'test']);
   // Credits one request may reserve: steps above the cap are not allowed.
   await setBudget(store, platform.config, 'fetch.maxCreditsPerRequest', write({value: 3, expectedVersion: 0}));
   let result = await call('POST', '/v1/fetch', {body: {url: 'https://open.example.com/'}});

@@ -490,7 +490,7 @@ class FetchResult(Model):
 
     @property
     def balance(self) -> Optional[int]:
-        """The project's balance as this answer was made (None when unmetered)."""
+        """The balance of the project's workspace as this answer was made (None when unmetered)."""
         return (self.raw.get("credits") or {}).get("balance")
 
     @property
@@ -917,7 +917,12 @@ class NetworkCall(Model):
 
 
 class Me(Model):
-    """``GET /v1/me``: the project and API key making the call."""
+    """``GET /v1/me``: the workspace, project and API key making the call."""
+
+    @property
+    def workspace_id(self) -> Optional[str]:
+        """The workspace whose credits the project spends (None when unmetered, or from a server older than API 1.21)."""
+        return self.raw.get("workspace_id")
 
     @property
     def project_id(self) -> str:
@@ -1127,6 +1132,13 @@ class Feedback(Model):
 
 
 class Balance(Model):
+    """The credits the project can spend: its workspace's balance, shared by every project of the workspace."""
+
+    @property
+    def workspace_id(self) -> Optional[str]:
+        """The workspace this balance belongs to (None when unmetered, or from a server older than API 1.21)."""
+        return self.raw.get("workspace_id")
+
     @property
     def credits(self) -> Optional[int]:
         """Available now (None for an unmetered project)."""
@@ -1150,7 +1162,7 @@ class Balance(Model):
 
     @property
     def usd_per_credit(self) -> Optional[float]:
-        """What one credit costs in USD: the list price of the pack the project bought last, or of the smallest
+        """What one credit costs in USD: the list price of the pack the workspace bought last, or of the smallest
         pack (None for an unmetered project, or from a server older than API 1.13)."""
         return self.raw.get("usd_per_credit")
 

@@ -16,7 +16,7 @@ FetchX is two services:
 - **This repository, the platform:** the public API at `/v1`, accounts, projects and keys, credits and payments, customer webhooks, the console API behind fetchx.ai, the admin portal, and the website.
 - **[fetchx-engine](https://github.com/karthikbala/fetchx-engine) (private), the engine:** fetching. Proxies, residential IPs, Camoufox, captcha solving, provider rules and site knowledge, and the results it stores.
 
-The platform calls the engine over a private network with a service token ([the engine contract](docs/engine-api.json), pinned here). The engine never sees prices, credits or users: each job carries the project id as an opaque tenant and the cost tiers the project's credits cover. When a job finishes the engine sends a signed `job.finished` event, and the platform charges or releases the reservation exactly once.
+The platform calls the engine over a private network with a service token ([the engine contract](docs/engine-api.json), pinned here). The engine never sees prices, credits or users: each job carries the project id as an opaque tenant and the cost tiers the credits of the project's workspace cover. When a job finishes the engine sends a signed `job.finished` event, and the platform charges or releases the reservation exactly once.
 
 ## How it works
 

@@ -101,7 +101,7 @@ test('Google key cache respects expiry and refreshes once for key rotation after
 test('real Google identity routes reuse the verified account and atomically bind browser, nonce and subject',{skip:!process.env.TEST_DATABASE_URL},async t=>{
  assert.match(new URL(process.env.TEST_DATABASE_URL).pathname,/^\/gateway_test_[A-Za-z0-9_]+$/);
  const store=new Store(process.env.TEST_DATABASE_URL);await store.init();
- const cleanup=()=>store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_google_challenges,control_credit_accounts CASCADE');
+ const cleanup=()=>store.pool.query('TRUNCATE control_users,control_codes,control_rates,control_google_challenges,control_workspaces CASCADE');
  await cleanup();
  const settings=config(),sent=[],{google,calls}=verifier();
  const identity=new ControlIdentity({store,config:settings,google,mail:{configured:true,sendCode:async value=>sent.push(value)}});
@@ -140,7 +140,7 @@ test('real Google identity routes reuse the verified account and atomically bind
   assert.ok(!accepted.body.includes(signed));assert.ok(!accepted.body.includes(session.split('=')[1]));assert.ok(!accepted.body.includes(challenge.nonce));
   const authenticated=await send('GET','/session',undefined,session);assert.equal(authenticated.json().user.id,existing.user.id);
   assert.equal((await verify(challenge,signed)).statusCode,401);
-  const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_users)::int users,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_google_identities)::int identities,(SELECT sum(granted_credits)::int FROM control_credit_accounts) credits')).rows[0];
+  const counts=(await store.pool.query('SELECT (SELECT count(*) FROM control_users)::int users,(SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_google_identities)::int identities,(SELECT sum(trial_credits)::int FROM control_workspaces) credits')).rows[0];
   assert.equal(counts.users,1);assert.equal(counts.projects,1);assert.equal(counts.keys,1);assert.equal(counts.identities,1);assert.equal(counts.credits,12);
   assert.equal((await identity.authenticateKey(apiKey.token)).project,project.id);
 
@@ -156,8 +156,10 @@ test('real Google identity routes reuse the verified account and atomically bind
   const exhausted=await start('', '127.0.0.8');for(let n=0;n<5;n++)assert.equal((await verify(exhausted,await token(nonce()))).statusCode,401);assert.equal((await verify(exhausted,await token(exhausted.nonce))).statusCode,401);
   const fresh=await start('', '127.0.0.9');settings.controlPlane.google.clientId='987654321000-other-web-client.apps.googleusercontent.com';assert.equal((await verify(fresh,await token(fresh.nonce))).statusCode,401);settings.controlPlane.google.clientId=clientId;
   const created=await start('', '127.0.0.10'),newUser=await verify(created,await token(created.nonce,{sub:'new-google-subject',email:'new@gmail.com',hd:undefined}));
-  assert.equal(newUser.statusCode,200);assert.notEqual(newUser.json().user.id,existing.user.id);assert.deepEqual(newUser.json().projects,[]);
-  const final=(await store.pool.query('SELECT (SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_credit_accounts)::int credit_accounts')).rows[0];assert.deepEqual(final,{projects:1,keys:1,credit_accounts:1});
+  assert.equal(newUser.statusCode,200);assert.notEqual(newUser.json().user.id,existing.user.id);
+  // A new account lands in its workspace, with a default project holding nothing but the trial.
+  assert.deepEqual(newUser.json().projects.map(p=>p.name),['Default project']);assert.match(newUser.json().workspace.id,/^cw_[0-9a-f-]{36}$/);
+  const final=(await store.pool.query('SELECT (SELECT count(*) FROM control_projects)::int projects,(SELECT count(*) FROM control_keys)::int keys,(SELECT count(*) FROM control_workspaces)::int workspaces,(SELECT sum(trial_credits)::int FROM control_workspaces) credits')).rows[0];assert.deepEqual(final,{projects:2,keys:1,workspaces:2,credits:24});
   settings.controlPlane.google.enabled=false;assert.deepEqual((await send('GET','/status')).json().google,{enabled:false,client_id:null});assert.equal((await send('POST','/auth/google/challenge',{})).statusCode,503);
   assert.equal(calls.length,1);
  }finally{await app.close();await cleanup();await store.close();}

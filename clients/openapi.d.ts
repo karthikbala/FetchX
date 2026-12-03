@@ -145,7 +145,7 @@ export interface paths {
         };
         /**
          * Credit balance
-         * @description The project’s credits now: cheap to call before a batch, or to watch a crawl. Every fetch result also carries credits.balance.
+         * @description The credits this project can spend now: its workspace's balance, which every project of the workspace shares. Cheap to call before a batch, or to watch a crawl. Every fetch result also carries credits.balance.
          */
         get: operations["getBalance"];
         put?: never;
@@ -165,7 +165,7 @@ export interface paths {
         };
         /**
          * Credits and usage
-         * @description The balance and where credits went in a period (UTC). With key_id, `used`, `by_step` and `daily` count only requests made with that API key (and the keys it was rotated from or to); `balance` is always the project's.
+         * @description The balance and where credits went in a period (UTC). With key_id, `used`, `by_step` and `daily` count only requests made with that API key (and the keys it was rotated from or to); `balance` is always the workspace's, which all its projects share.
          */
         get: operations["getUsage"];
         put?: never;
@@ -908,7 +908,7 @@ export interface components {
                 charged: number;
                 /** @description The most this request could have cost: max_credits, or the dearest step it might use (null for unmetered projects). */
                 max: number | null;
-                /** @description Credits the project has available as this answer is made (null for unmetered projects). Also at GET /v1/balance. */
+                /** @description Credits the project's workspace has available as this answer is made (null for unmetered projects). Also at GET /v1/balance. */
                 balance: number | null;
                 /** @description How the price of the step that got the data adds up; null unless the request succeeded. */
                 breakdown: components["schemas"]["CreditBreakdown"] | null;
@@ -1174,7 +1174,10 @@ export interface components {
             request_id?: string;
         };
         Usage: {
+            /** @description The workspace's balance, shared by all its projects (null for an unmetered project). used, by_step and daily count this project only. */
             balance: {
+                /** @description The workspace whose balance this is. */
+                workspace_id: string;
                 /** @description Available now. */
                 credits: number;
                 trial: number;
@@ -1225,9 +1228,11 @@ export interface components {
             request_id?: string;
         };
         Balance: {
-            /** @description Available now: what new requests can reserve. Null for an unmetered project. */
+            /** @description The workspace whose credits this project spends. Every project of a workspace spends from its one balance; usage is still counted per project. Null for an unmetered project. */
+            workspace_id: string | null;
+            /** @description Available now: what new requests of any project in the workspace can reserve. Null for an unmetered project. */
             credits: number | null;
-            /** @description Held by running requests; released or charged when they finish. */
+            /** @description Held by running requests of the workspace's projects; released or charged when they finish. */
             reserved: number;
             /** @description Trial credits granted (spent first). */
             trial: number;
@@ -1235,7 +1240,7 @@ export interface components {
             purchased: number;
             /** @description True while spending is paused over a payment issue. */
             payment_hold: boolean;
-            /** @description What one credit costs in USD: the list price per credit of the pack this project bought last (whichever currency it paid in), or of the smallest pack when it has bought none. Trial and granted credits are not counted. Null for an unmetered project. */
+            /** @description What one credit costs in USD: the list price per credit of the pack this workspace bought last (whichever currency it paid in), or of the smallest pack when it has bought none. Trial and granted credits are not counted. Null for an unmetered project. */
             usd_per_credit: number | null;
             /**
              * @description The currency of usd_per_credit.
@@ -1740,8 +1745,10 @@ export interface components {
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
         };
-        /** @description The project and API key making the call. */
+        /** @description The workspace, project and API key making the call. */
         Me: {
+            /** @description The workspace whose credits this project spends. Every project of a workspace spends from its one balance; usage is still counted per project. Null for an unmetered project. */
+            workspace_id: string | null;
             /** @description The project. It stays the same when a key is rotated or replaced, so use it to recognise the customer. */
             project_id: string;
             /** @description This key. Rotating a key makes a new key_id. Null for a key set in the server configuration. */
@@ -1778,7 +1785,7 @@ export interface components {
                     running: number;
                 };
             };
-            /** @description What this FetchX supports, by feature id, so a client can check before relying on a newer feature: actions (browser actions on POST /v1/fetch), allow_hosts (the host allowlist on POST /v1/fetch), batches, browser_sessions (POST /v1/browser-sessions), capture (network capture), capture_actions (wait_for_response, and action_index and complete on captured calls), estimate, extract, feedback, fixtures (FetchX's public test site, https://fixtures.fetchx.ai, may be fetched), key_limits (credit limits and expiry on keys), limits (concurrency in GET /v1/me), logins (saved site logins: /v1/logins, and login on POST /v1/fetch), next_page, redirect_manual (redirect: manual and all_headers on POST /v1/fetch), request_ids (request_id in every JSON answer from /v1 and the X-Request-Id header), solve_captcha (the solve_captcha action, and captchas solved after actions and inside frames), usage_by_key (key_id on GET /v1/usage), usd (USD prices in GET /v1/balance and GET /v1/prices). Ids are added as features ship, and are listed in the changelog; one is removed only after a deprecation. */
+            /** @description What this FetchX supports, by feature id, so a client can check before relying on a newer feature: actions (browser actions on POST /v1/fetch), allow_hosts (the host allowlist on POST /v1/fetch), batches, browser_sessions (POST /v1/browser-sessions), capture (network capture), capture_actions (wait_for_response, and action_index and complete on captured calls), estimate, extract, feedback, fixtures (FetchX's public test site, https://fixtures.fetchx.ai, may be fetched), key_limits (credit limits and expiry on keys), limits (concurrency in GET /v1/me), logins (saved site logins: /v1/logins, and login on POST /v1/fetch), next_page, redirect_manual (redirect: manual and all_headers on POST /v1/fetch), request_ids (request_id in every JSON answer from /v1 and the X-Request-Id header), solve_captcha (the solve_captcha action, and captchas solved after actions and inside frames), usage_by_key (key_id on GET /v1/usage), usd (USD prices in GET /v1/balance and GET /v1/prices), workspaces (credits belong to the workspace, shared by its projects: workspace_id in GET /v1/me, GET /v1/balance and GET /v1/usage). Ids are added as features ship, and are listed in the changelog; one is removed only after a deprecation. */
             features: string[];
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
@@ -1941,7 +1948,7 @@ export interface components {
                 /** @description The most extraction adds to one page. */
                 max_credits: number;
             };
-            /** @description The credit packs on sale, smallest first. Credits never expire; a project's balance holds whatever it bought, in either currency. */
+            /** @description The credit packs on sale, smallest first. Credits never expire; a workspace's balance holds whatever it bought, in either currency, and every project of the workspace spends it. */
             packs: {
                 credits: number;
                 /** @description Price in USD, by card. Null when not sold in USD. */
@@ -1951,7 +1958,7 @@ export interface components {
                 /** @description usd divided by credits. */
                 usd_per_credit: number | null;
             }[];
-            /** @description Trial credits a new account gets once, on its first project. They share one balance with purchased credits and pay for every step. Null when this server grants none. */
+            /** @description Trial credits a new account gets once, in its workspace. They share one balance with purchased credits and pay for every step. Null when this server grants none. */
             trial_credits: number | null;
             /** @description Credit packs and their prices in your currency. */
             pricing_url: string;

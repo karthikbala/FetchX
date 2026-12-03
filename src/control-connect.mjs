@@ -119,14 +119,17 @@ export class ControlConnect{
   return {state:row.state,client_name:row.client_name,scopes:SCOPES,expires_at:row.expires_at,limits:limitsOf(row.limits)};
  }
 
- // Approve for an existing project (project_id) or for a new one created here
- // (project_name), with the limits the user approved (limits; left out: the
- // ones requested). Or deny.
- async decision({request_id,user_code,decision,project_id,project_name,limits,origin,userId,ip}){
+ // Approve or deny. An approved app is connected to the user's workspace: its
+ // key spends the workspace's shared credits, within the limits the user
+ // approved (limits; left out: the ones requested). The key lives in the app's
+ // own project, named after the app (created on the first approval, reused
+ // after), so the app's usage shows on its own; project_id puts it in another
+ // of the user's projects instead.
+ async decision({request_id,user_code,decision,project_id,limits,origin,userId,ip}){
   await this.identity.rate([['connect-decision-ip',this.identity.ip(ip),60,RATE_WINDOW],['connect-decision-user',userId,20,RATE_WINDOW]]);
   if(!idValid(request_id))fail('connect_not_found',404);
-  const approving=decision==='approve'&&(typeof project_id==='string')!==(typeof project_name==='string')&&(project_id===undefined||project_name===undefined);
-  if(!(approving||decision==='deny'&&project_id===undefined&&project_name===undefined&&limits===undefined))fail('request_invalid');
+  const approving=decision==='approve'&&(project_id===undefined||typeof project_id==='string');
+  if(!(approving||decision==='deny'&&project_id===undefined&&limits===undefined))fail('request_invalid');
   const chosen=decision==='approve'?'approved':'denied';
   const approved=approving&&limits!==undefined?this.limitsInput(limits):null;
   let created=null;
@@ -143,15 +146,18 @@ export class ControlConnect{
    }
    if(row.state!=='pending'){
     // A repeated decision (a retry after a lost answer) gets the same answer.
-    const same=project_name===undefined?row.project===(project_id??null)
-     :row.project!==null&&(await c.query('SELECT name FROM control_projects WHERE id=$1',[row.project])).rows[0]?.name===project_name.trim();
+    const same=project_id===undefined||row.project===project_id;
     if(row.user_id===userId&&same&&(row.state===chosen||row.state==='connected'&&chosen==='approved'))return state(chosen);
     fail('connect_request_closed',409);
    }
    let project=project_id??null;
-   if(chosen==='approved'&&project_name!==undefined){
-    created=await this.identity.createProjectInTransaction(c,userId,{name:project_name});
-    project=created.id;
+   if(chosen==='approved'&&project===null){
+    project=(await c.query(`SELECT p.id FROM control_projects p JOIN control_memberships m ON m.project=p.id
+     WHERE m.user_id=$1 AND p.status='active' AND p.name=$2 ORDER BY p.created_at,p.id LIMIT 1`,[userId,row.client_name])).rows[0]?.id??null;
+    if(!project){
+     created=await this.identity.createProjectInTransaction(c,userId,{name:row.client_name});
+     project=created.id;
+    }
    }
    if(chosen==='approved')await this.identity.assertCanCreateKey(c,userId,project);
    const keyLimits=chosen==='approved'?JSON.stringify(approved??limitsOf(row.requested_limits)):null;
@@ -207,7 +213,8 @@ export class ControlConnect{
      if(row.state==='approved')await c.query("UPDATE control_connect_requests SET state='denied',project=NULL WHERE id=$1",[row.id]);
      return state('denied');
     }
-    return {state:'connected',project_id:row.project,key_id:keyId,api_base_url:apiBaseUrl,limits:limitsOf(row.key_limits)};
+    const workspace=(await c.query('SELECT workspace FROM control_projects WHERE id=$1',[row.project])).rows[0].workspace;
+    return {state:'connected',workspace_id:workspace,project_id:row.project,key_id:keyId,api_base_url:apiBaseUrl,limits:limitsOf(row.key_limits)};
    });
   }catch(error){
    if(error instanceof GatewayError&&error.code==='connect_expired')return state('expired');

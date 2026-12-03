@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Brand from '../components/Brand.astro';
 import '../styles/product-preview.css';
 ---
-<Layout title="Connect a coding agent — FetchX" description="Review a request to connect a coding agent to a FetchX project." appMode={true} noindex={true}>
+<Layout title="Connect an app — FetchX" description="Review a request to connect an app or coding agent to your FetchX workspace." appMode={true} noindex={true}>
   <div class="product-preview pp-auth connect-page" data-connect>
     <header class="pp-auth-header">
       <a href="/" class="pp-brand" aria-label="FetchX home"><Brand/></a>
@@ -11,8 +11,8 @@ import '../styles/product-preview.css';
     </header>
     <div class="connect-layout">
       <section class="pp-auth-form-card connect-card" aria-labelledby="connect-title">
-        <h1 id="connect-title">Connect a coding agent</h1>
-        <p class="connect-intro">Review the request and choose what your agent can access.</p>
+        <h1 id="connect-title">Connect an app</h1>
+        <p class="connect-intro">An app or coding agent asks for an API key to your FetchX workspace. It spends your workspace credits, within the limits you set.</p>
         <div class="connect-account" data-connect-account hidden>
           <p>Signed in as <strong data-connect-email></strong></p>
           <button class="pp-text-link" type="button" data-connect-logout>Sign out</button>
@@ -33,15 +33,10 @@ import '../styles/product-preview.css';
           <p class="connect-limits-summary" data-connect-limits-summary></p>
         </div>
         <div class="connect-review" data-connect-review hidden>
-          <div class="pp-field" data-connect-project-field>
-            <label for="connect-project">Project</label>
+          <div class="pp-field">
+            <label for="connect-project">Usage shows under</label>
             <select id="connect-project" aria-describedby="connect-project-help" data-connect-project disabled></select>
-            <small id="connect-project-help">Access is limited to this project. Its usage counts toward your project limits.</small>
-          </div>
-          <div class="pp-field" data-connect-new-project hidden>
-            <label for="connect-project-name">New project name</label>
-            <input type="text" id="connect-project-name" maxlength="80" spellcheck="false" autocomplete="off" aria-describedby="connect-project-name-help" data-connect-project-name disabled/>
-            <small id="connect-project-name-help" data-connect-project-name-help>Approving creates this project, and the key can use only it.</small>
+            <small id="connect-project-help" data-connect-project-help>Credits come from your workspace balance, which all your projects share. The key's requests and usage show under this project.</small>
           </div>
           <fieldset class="pp-key-limits connect-limits" data-connect-limits>
             <legend>Key limits<small data-connect-limits-help>Optional. Leave a field empty for no limit.</small></legend>
@@ -52,9 +47,9 @@ import '../styles/product-preview.css';
             </div>
           </fieldset>
           <div class="pp-field">
-            <label for="connect-code">Code shown by your agent</label>
+            <label for="connect-code">Code shown by your app</label>
             <input type="text" id="connect-code" placeholder="XXXX-XXXX" maxlength="9" spellcheck="false" autocapitalize="characters" autocomplete="off" aria-describedby="connect-code-help" data-connect-code disabled/>
-            <small id="connect-code-help" data-connect-code-help>Only approve a request you started in your agent. Enter the matching code shown there.</small>
+            <small id="connect-code-help" data-connect-code-help>Only approve a request you started in your app or agent. Enter the matching code shown there.</small>
           </div>
           <div class="connect-actions">
             <button class="pp-button pp-button-primary" type="button" data-connect-approve disabled>Approve connection</button>

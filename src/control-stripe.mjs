@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {fail} from './policy.mjs';
 import {
  STRIPE_BODY_LIMIT,STRIPE_CREATE_WINDOW_MS,STRIPE_UUID,STRIPE_VERSION,StripeProvider,lockStripeSales,stripeHash,stripeHostedUrl,
- stripeId,stripeObject,stripeProjectAllowed,stripeSettings,verifiedStripeEvent,verifiedStripeRelay,
+ stripeId,stripeObject,stripeSettings,stripeWorkspaceAllowed,verifiedStripeEvent,verifiedStripeRelay,
 } from './control-stripe-provider.mjs';
 import {StripeEvents,checkoutMatches,stripeEventSubject} from './control-stripe-events.mjs';
 import {BROKER_MAX_BODY,RELAY_PATH,STRIPE_WEBHOOK_PATH,checkoutForm,customerForm,billingCurrency,currencyPaymentMethod} from './control-stripe-broker-protocol.mjs';
@@ -13,18 +13,18 @@ const STRIPE_HOSTED_PATHS=Object.freeze(['/c/pay/','/g/pay/']);
 export async function initControlStripe(pool){
  await pool.query(`
   CREATE TABLE IF NOT EXISTS control_stripe_customers (
-   mode text NOT NULL CHECK(mode IN ('test','live')), account_id text NOT NULL, project text NOT NULL REFERENCES control_projects(id),
+   mode text NOT NULL CHECK(mode IN ('test','live')), account_id text NOT NULL, workspace text NOT NULL REFERENCES control_workspaces(id),
    creation_key uuid NOT NULL UNIQUE, api_version text NOT NULL, request_body text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
-   customer_id text, PRIMARY KEY(mode,project), UNIQUE(mode,account_id,customer_id)
+   customer_id text, PRIMARY KEY(mode,workspace), UNIQUE(mode,account_id,customer_id)
   );
   CREATE TABLE IF NOT EXISTS control_stripe_orders (
-   id uuid PRIMARY KEY, mode text NOT NULL, account_id text NOT NULL, project text NOT NULL, operation_key uuid NOT NULL,
+   id uuid PRIMARY KEY, mode text NOT NULL, account_id text NOT NULL, workspace text NOT NULL, operation_key uuid NOT NULL,
    plan jsonb NOT NULL, return_origin text NOT NULL, api_version text NOT NULL, request_body text,
    created_at timestamptz NOT NULL DEFAULT now(), state text NOT NULL DEFAULT 'creating' CHECK(state IN ('creating','awaiting_payment','complete','expired','failed')),
-   session_id text, FOREIGN KEY(mode,project) REFERENCES control_stripe_customers(mode,project),
-   UNIQUE(mode,project,operation_key), UNIQUE(mode,account_id,session_id)
+   session_id text, FOREIGN KEY(mode,workspace) REFERENCES control_stripe_customers(mode,workspace),
+   UNIQUE(mode,workspace,operation_key), UNIQUE(mode,account_id,session_id)
   );
-  CREATE UNIQUE INDEX IF NOT EXISTS control_stripe_one_open_checkout ON control_stripe_orders(mode,project)
+  CREATE UNIQUE INDEX IF NOT EXISTS control_stripe_one_open_checkout ON control_stripe_orders(mode,workspace)
    WHERE state IN ('creating','awaiting_payment');
   CREATE TABLE IF NOT EXISTS control_stripe_events (
    mode text NOT NULL CHECK(mode IN ('test','live')), account_id text NOT NULL, event_id text NOT NULL,
@@ -38,14 +38,14 @@ export async function initControlStripe(pool){
    WHERE state='pending';
   CREATE TABLE IF NOT EXISTS control_stripe_purchases (
    mode text NOT NULL, account_id text NOT NULL, session_id text NOT NULL, order_id uuid NOT NULL UNIQUE REFERENCES control_stripe_orders(id),
-   project text NOT NULL REFERENCES control_projects(id), payment_intent_id text NOT NULL, charge_id text NOT NULL,
+   workspace text NOT NULL REFERENCES control_workspaces(id), payment_intent_id text NOT NULL, charge_id text NOT NULL,
    state text NOT NULL CHECK(state IN ('paid','test_paid_unapplied','reversed')), paid_at timestamptz NOT NULL,
    PRIMARY KEY(mode,account_id,session_id), UNIQUE(mode,account_id,charge_id), UNIQUE(mode,account_id,payment_intent_id)
   );
-  CREATE INDEX IF NOT EXISTS control_stripe_purchases_project ON control_stripe_purchases(project,mode,account_id,paid_at DESC);
+  CREATE INDEX IF NOT EXISTS control_stripe_purchases_workspace ON control_stripe_purchases(workspace,mode,account_id,paid_at DESC);
   CREATE TABLE IF NOT EXISTS control_stripe_credit_reversals (
    mode text NOT NULL, account_id text NOT NULL, charge_id text NOT NULL, session_id text NOT NULL, payment_intent_id text NOT NULL,
-   project text NOT NULL REFERENCES control_projects(id), reason text NOT NULL CHECK(reason IN ('refund','dispute_lost')),
+   workspace text NOT NULL REFERENCES control_workspaces(id), reason text NOT NULL CHECK(reason IN ('refund','dispute_lost')),
    recorded_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(mode,account_id,charge_id)
   );
  `);
@@ -76,26 +76,27 @@ export class ControlStripe {
   this.events=new StripeEvents({store,provider:this.provider,purchases});
  }
  settings(){return stripeSettings(this.config,{allowDirect:this.allowDirect});}
- configuration(project){
+ configuration(workspace){
   const stripe=this.settings();
-  if(!stripe||project!==undefined&&(!stripe.salesEnabled||!stripeProjectAllowed(stripe,project)))fail('stripe_checkout_disabled',404);
+  if(!stripe||workspace!==undefined&&(!stripe.salesEnabled||!stripeWorkspaceAllowed(stripe,workspace)))fail('stripe_checkout_disabled',404);
   return stripe;
  }
  ready(){return !!this.settings();}
  webhookReady(path){return this.settings()?.transport===(path===RELAY_PATH?'broker':'direct');}
- async billing(project,{country}={}){
+ // Buying credits for a workspace: plans, the open checkout and past purchases.
+ async billing(workspace,{country}={}){
   const config=this.settings();
   if(!config)return null;
   const currency=billingCurrency(country),catalog=config.catalog.filter(plan=>plan.currency===currency),currencySales=currency==='usd'||config.inrSalesEnabled===true;
-  const sales=config.salesEnabled&&stripeProjectAllowed(config,project),scope=[config.mode,config.accountId,project];
+  const sales=config.salesEnabled&&stripeWorkspaceAllowed(config,workspace),scope=[config.mode,config.accountId,workspace];
   const [drafts,history]=await Promise.all([
    this.store.pool.query(`SELECT id,operation_key,state,plan,created_at FROM control_stripe_orders
-    WHERE mode=$1 AND account_id=$2 AND project=$3 AND state IN ('creating','awaiting_payment') LIMIT 1`,scope),
+    WHERE mode=$1 AND account_id=$2 AND workspace=$3 AND state IN ('creating','awaiting_payment') LIMIT 1`,scope),
    this.store.pool.query(`SELECT p.state,p.paid_at,o.plan FROM control_stripe_purchases p JOIN control_stripe_orders o ON o.id=p.order_id
-    WHERE p.mode=$1 AND p.account_id=$2 AND p.project=$3 ORDER BY p.paid_at DESC,p.session_id LIMIT 50`,scope),
+    WHERE p.mode=$1 AND p.account_id=$2 AND p.workspace=$3 ORDER BY p.paid_at DESC,p.session_id LIMIT 50`,scope),
   ]);
   if(!sales&&!drafts.rowCount&&!history.rowCount)return null;
-  const held=sales&&config.mode==='live'&&await this.purchases.paymentHeld(project);
+  const held=sales&&config.mode==='live'&&await this.purchases.paymentHeld(workspace);
   const baseReady=sales&&!held,ready=baseReady&&currencySales;
   const row=drafts.rows[0];
   const pending=row?{plan_id:row.plan.id,currency:row.plan.currency,amount_minor:row.plan.amountMinor,credits:row.plan.credits,idempotency_key:row.operation_key,state:savedCheckoutState(row)}:null;
@@ -109,47 +110,46 @@ export class ControlStripe {
    ...(pending?{can_resume_checkout:canResume}:{}),
    ...(sales&&!eligible&&!canResume?{checkout_unavailable_reason:held?'paid_credit_payment_hold':'stripe_currency_unavailable'}:{})};
  }
- async assertNotHeld(project,config,client=this.store.pool){
+ async assertNotHeld(workspace,config,client=this.store.pool){
   if(config.mode!=='live')return;
-  if(await this.purchases.paymentHeld(project,client))fail('paid_credit_payment_hold',409);
+  if(await this.purchases.paymentHeld(workspace,client))fail('paid_credit_payment_hold',409);
  }
- async find(project,config,key,db=this.store.pool){
+ async find(workspace,config,key,db=this.store.pool){
   return (await db.query(`SELECT o.*,p.state AS purchase_state FROM control_stripe_orders o
    LEFT JOIN control_stripe_purchases p ON p.order_id=o.id
-   WHERE o.mode=$1 AND o.account_id=$2 AND o.project=$3 AND o.operation_key=$4`,
-   [config.mode,config.accountId,project,key])).rows[0];
+   WHERE o.mode=$1 AND o.account_id=$2 AND o.workspace=$3 AND o.operation_key=$4`,
+   [config.mode,config.accountId,workspace,key])).rows[0];
  }
- async status(project,key){
+ async status(workspace,key){
   const config=this.configuration();checkKey(key);
-  const row=await this.find(project,config,key);
+  const row=await this.find(workspace,config,key);
   if(!row)fail('stripe_checkout_not_found',404);
   return checkoutView(row,savedCheckoutState(row));
  }
- async prepareOrder(project,config,plan,key,origin){
+ async prepareOrder(workspace,config,plan,key,origin){
   return this.store.tx(async c=>{
    await lockStripeSales(c,config.mode);
-   const active=(await c.query('SELECT status FROM control_projects WHERE id=$1 FOR UPDATE',[project])).rows[0];
-   if(active?.status!=='active')fail('project_inactive',403);
-   const prior=await this.find(project,config,key,c);
+   if(!(await c.query('SELECT id FROM control_workspaces WHERE id=$1 FOR UPDATE',[workspace])).rowCount)fail('workspace_not_found',404);
+   const prior=await this.find(workspace,config,key,c);
    if(prior)return prior;
    const customerKey=randomUUID();
    const customerBody=customerForm(customerKey);
-   await c.query(`INSERT INTO control_stripe_customers(mode,account_id,project,creation_key,api_version,request_body)
-    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(mode,project) DO NOTHING`,
-    [config.mode,config.accountId,project,customerKey,STRIPE_VERSION,customerBody]);
-   const binding=(await c.query('SELECT account_id FROM control_stripe_customers WHERE mode=$1 AND project=$2',[config.mode,project])).rows[0];
+   await c.query(`INSERT INTO control_stripe_customers(mode,account_id,workspace,creation_key,api_version,request_body)
+    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(mode,workspace) DO NOTHING`,
+    [config.mode,config.accountId,workspace,customerKey,STRIPE_VERSION,customerBody]);
+   const binding=(await c.query('SELECT account_id FROM control_stripe_customers WHERE mode=$1 AND workspace=$2',[config.mode,workspace])).rows[0];
    if(binding.account_id!==config.accountId)fail('stripe_account_mismatch',409);
-   const open=await c.query(`SELECT 1 FROM control_stripe_orders WHERE mode=$1 AND project=$2
-    AND state IN ('creating','awaiting_payment') LIMIT 1`,[config.mode,project]);
+   const open=await c.query(`SELECT 1 FROM control_stripe_orders WHERE mode=$1 AND workspace=$2
+    AND state IN ('creating','awaiting_payment') LIMIT 1`,[config.mode,workspace]);
    if(open.rowCount)fail('stripe_checkout_already_open',409);
-   await this.assertNotHeld(project,config,c);
-   return (await c.query(`INSERT INTO control_stripe_orders(id,mode,account_id,project,operation_key,plan,return_origin,api_version)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[randomUUID(),config.mode,config.accountId,project,key,plan,origin,STRIPE_VERSION])).rows[0];
+   await this.assertNotHeld(workspace,config,c);
+   return (await c.query(`INSERT INTO control_stripe_orders(id,mode,account_id,workspace,operation_key,plan,return_origin,api_version)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,[randomUUID(),config.mode,config.accountId,workspace,key,plan,origin,STRIPE_VERSION])).rows[0];
   });
  }
- async customer(project,config){
-  const binding=(await this.store.pool.query('SELECT * FROM control_stripe_customers WHERE mode=$1 AND account_id=$2 AND project=$3',
-   [config.mode,config.accountId,project])).rows[0];
+ async customer(workspace,config){
+  const binding=(await this.store.pool.query('SELECT * FROM control_stripe_customers WHERE mode=$1 AND account_id=$2 AND workspace=$3',
+   [config.mode,config.accountId,workspace])).rows[0];
   if(!binding)fail('stripe_account_mismatch',409);
   if(binding.customer_id)return binding.customer_id;
   resumeBefore(binding,STRIPE_CREATE_WINDOW_MS);
@@ -160,34 +160,34 @@ export class ControlStripe {
   if(!saved.rowCount)fail('stripe_customer_mismatch',502);
   return customer.id;
  }
- async checkout({project,key,planId,origin,country}){
-  const config=this.configuration(project);checkKey(key);checkOrigin(this.config.controlPlane,origin);
+ async checkout({workspace,key,planId,origin,country}){
+  const config=this.configuration(workspace);checkKey(key);checkOrigin(this.config.controlPlane,origin);
   if(config.transport==='broker'&&origin!==config.brokerReturnOrigin)fail('origin_rejected',403);
-  let row=await this.find(project,config,key);
+  let row=await this.find(workspace,config,key);
   if(row&&(row.plan.id!==planId||row.return_origin!==origin))fail('stripe_checkout_conflict',409);
   if(row&&(row.state==='complete'||row.state==='expired'||row.state==='failed'))return checkoutView(row,savedCheckoutState(row));
   if(!row){
    const plan=config.catalog.find(item=>item.id===planId);
    if(!plan||plan.currency!==billingCurrency(country))fail('stripe_plan_invalid',400);
    if(plan.currency==='inr'&&config.inrSalesEnabled!==true)fail('stripe_checkout_disabled',404);
-   await this.assertNotHeld(project,config);
+   await this.assertNotHeld(workspace,config);
    await this.provider.assertAccount(config);
    await this.provider.assertPrice(config,plan);
-   row=await this.prepareOrder(project,config,plan,key,origin);
+   row=await this.prepareOrder(workspace,config,plan,key,origin);
   }
   if(row.plan.id!==planId||row.return_origin!==origin)fail('stripe_checkout_conflict',409);
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
   if(!row.session_id)resumeBefore(row,STRIPE_CREATE_WINDOW_MS);
-  await this.assertNotHeld(project,config);
-  row=await this.find(project,config,key);
+  await this.assertNotHeld(workspace,config);
+  row=await this.find(workspace,config,key);
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
   await this.provider.assertAccount(config);
-  const customer=await this.customer(project,config);
+  const customer=await this.customer(workspace,config);
   if(!row.request_body){
    const body=checkoutForm({orderId:row.id,customerId:customer,priceId:row.plan.priceId,
     expiresAt:Math.floor(row.created_at.getTime()/1000)+3600,returnOrigin:origin,paymentMethod:currencyPaymentMethod(row.plan.currency)});
    row=(await this.store.pool.query(`UPDATE control_stripe_orders SET request_body=COALESCE(request_body,$2)
-    WHERE id=$1 AND state='creating' AND session_id IS NULL RETURNING *`,[row.id,body])).rows[0]??await this.find(project,config,key);
+    WHERE id=$1 AND state='creating' AND session_id IS NULL RETURNING *`,[row.id,body])).rows[0]??await this.find(workspace,config,key);
   }
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
   const session=row.session_id
@@ -200,7 +200,7 @@ export class ControlStripe {
     WHERE id=$1 AND (session_id IS NULL OR session_id=$2) RETURNING *`,[row.id,session.id]);
    if(!result.rowCount)fail('stripe_checkout_unconfirmed',502);
    row=result.rows[0];
-  }else row=await this.find(project,config,key);
+  }else row=await this.find(workspace,config,key);
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
   if(session.status==='expired'){
    await this.store.pool.query("UPDATE control_stripe_orders SET state='expired' WHERE id=$1 AND state='awaiting_payment'",[row.id]);
@@ -245,7 +245,7 @@ export class ControlStripe {
    WHEN state IN ('complete','expired','failed') THEN state WHEN $3='expired' THEN 'expired' ELSE 'awaiting_payment' END
    WHERE id=$1 AND (session_id IS NULL OR session_id=$2) RETURNING *`,[row.id,session.id,session.status]);
   if(!saved.rowCount)fail('stripe_checkout_conflict',409);
-  const recovered=await this.find(row.project,config,row.operation_key);
+  const recovered=await this.find(row.workspace,config,row.operation_key);
   return checkoutView(recovered,session.status==='complete'&&recovered.state==='awaiting_payment'?'awaiting_webhook':savedCheckoutState(recovered));
  }
  async reconcile({eventId}={}){

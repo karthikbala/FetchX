@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {databaseUrl, openStore, platformFor, testConfig, PROJECT, UNMETERED_TOKEN, EVENT_KEY} from './helpers.mjs';
+import {databaseUrl, openStore, platformFor, testConfig, PROJECT, UNMETERED_TOKEN, EVENT_KEY, WORKSPACE} from './helpers.mjs';
 import {Ledger} from '../src/billing/ledger.mjs';
 import {verifyEvent} from '../src/engine/events.mjs';
 
@@ -63,11 +63,11 @@ test('a successful fetch is charged once, at the price of the step the engine re
   const usage = await call('GET', '/v1/usage');
   assert.equal(usage.body.balance.credits, 99);
   // No pack bought: a credit is priced at the smallest pack's USD list price.
-  assert.deepEqual({...(await call('GET', '/v1/balance')).body, request_id: undefined}, {request_id: undefined, credits: 99, reserved: 0, trial: 100, purchased: 0, payment_hold: false,
+  assert.deepEqual({...(await call('GET', '/v1/balance')).body, request_id: undefined}, {request_id: undefined, workspace_id: WORKSPACE, credits: 99, reserved: 0, trial: 100, purchased: 0, payment_hold: false,
     usd_per_credit: 0.0002, currency: 'USD'});
   // After a purchase, the pack bought last prices a credit, whatever currency paid for it.
-  await store.pool.query(`INSERT INTO paid_credit_grants (project, account_id, mode, checkout_session_id, payment_intent_id, credits,
-    amount_minor, currency) VALUES ($1, 'acct_test', 'live', 'cs_live_usd1', 'pi_usd1', 50000, 75000, 'inr')`, [PROJECT]);
+  await store.pool.query(`INSERT INTO paid_credit_grants (workspace, project, account_id, mode, checkout_session_id, payment_intent_id, credits,
+    amount_minor, currency) VALUES ($1, $2, 'acct_test', 'live', 'cs_live_usd1', 'pi_usd1', 50000, 75000, 'inr')`, [WORKSPACE, PROJECT]);
   assert.equal((await call('GET', '/v1/balance')).body.usd_per_credit, 0.00016);
   // Formats decide what comes back: markdown alone leaves the body out (it stays at /content).
   const lean = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/p/3', formats: ['markdown']}});
@@ -98,7 +98,7 @@ test('extract is priced per started 25,000 tokens of page text read, reserved fo
   const outcomes = [{step: 'http'}, {step: 'http', extract: {name: 'Lamp'}, extract_tokens: 30_000}, {step: 'browser', extract_tokens: 900_000},
     {step: 'http', status: 'failed'}, {extract_unavailable: 'budget_exhausted'}, {step: 'http', extract_tokens: 0}];
   const {call, engine} = await platformFor(store, {script: () => outcomes.shift()});
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 1000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 1000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const extract = {schema: {type: 'object', properties: {name: {type: 'string', description: 'Product name'}}}};
   const plain = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/p/0'}});
   const read = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/p/1', extract}});
@@ -160,7 +160,7 @@ test('failures are free; the reservation shapes allowed_steps and refusals say w
   assert.equal((await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/', max_credits: 0}})).body.error.details.field, 'max_credits');
   assert.equal((await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/', max_credits: 100_001}})).status, 400);
   // No balance: insufficient_credits, and nothing is left reserved.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 0 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 0 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   const broke = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/new'}});
   assert.equal(broke.status, 402);
   assert.equal(broke.body.error.code, 'insufficient_credits');
@@ -170,8 +170,8 @@ test('failures are free; the reservation shapes allowed_steps and refusals say w
   assert.equal(replay.status, 200, 'replays are not refused for credits');
   assert.equal(await reservations(store), 0);
   // A payment hold stops new spending.
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 100 WHERE project = $1', [PROJECT]);
-  await store.pool.query(`INSERT INTO paid_credit_payment_holds (project, mode, account_id, hold_id) VALUES ($1, 'live', 'acct_test', 'dispute:1')`, [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 100 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
+  await store.pool.query(`INSERT INTO paid_credit_payment_holds (workspace, mode, account_id, hold_id) VALUES ($1, 'live', 'acct_test', 'dispute:1')`, [WORKSPACE]);
   assert.equal((await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/held'}})).body.error.code, 'payment_hold');
   await store.pool.query('DELETE FROM paid_credit_payment_holds');
   // Unmetered projects (provisioned in config) send every tier and pay nothing.
@@ -270,7 +270,7 @@ test('a deeper page reserves for the traffic it may load; a next page for the de
   t.after(() => store.close());
   const {call} = await platformFor(store, {script: () => ({planned: ['browser_residential'], step: 'browser_residential',
     next_page: {how: 'click'}})});
-  await store.pool.query('UPDATE control_credit_accounts SET granted_credits = 100000 WHERE project = $1', [PROJECT]);
+  await store.pool.query('UPDATE control_workspaces SET trial_credits = 100000 WHERE id = (SELECT workspace FROM control_projects WHERE id = $1)', [PROJECT]);
   // Residential browser 25 + captcha 10 + 5 a MB past the 5 included: 30 MB by default,
   // 2.5 MB more for each screen past 10, at most 150 MB.
   const auto = await call('POST', '/v1/fetch', {body: {url: 'https://list.example.com/a'}});
@@ -382,7 +382,7 @@ test('the reconciler settles jobs whose event was lost and releases jobs the eng
   // A submission whose answer never came back (the engine never saw it).
   await store.pool.query(`INSERT INTO fetch_settlements (request, project, credits_max, deadline) VALUES
     ('00000000-0000-4000-8000-0000000000bb', $1, 20, now() + interval '5 minutes')`, [PROJECT]);
-  await store.pool.query(`INSERT INTO credit_reservations (request, project, credits) VALUES ('00000000-0000-4000-8000-0000000000bb', $1, 20)`, [PROJECT]);
+  await store.pool.query(`INSERT INTO credit_reservations (request, workspace, project, credits) VALUES ('00000000-0000-4000-8000-0000000000bb', $1, $2, 20)`, [WORKSPACE, PROJECT]);
   assert.equal(await platform.front.reconcile(), 0, 'nothing is past its deadline yet');
   await store.pool.query(`UPDATE fetch_settlements SET deadline = now() - interval '5 minutes'`);
   assert.equal(await platform.front.reconcile(), 2);

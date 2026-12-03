@@ -191,7 +191,7 @@ export class FetchFront {
   // claim(client, id), when given, runs in the reservation's transaction; when
   // it returns false the job is dropped before anything is held or sent (null).
   // waitForCredits: rather than start with less than its full reservation while
-  // other requests of the project hold credits, refuse with credits_busy (a
+  // other requests of the workspace hold credits, refuse with credits_busy (a
   // batch item waits for them; it never runs with fewer steps than it could).
   async #start(project, billing, {keyId, requestId = null, claim = null, waitForCredits = false, onReplay = null}, send) {
     const id = randomUUID();
@@ -226,7 +226,8 @@ export class FetchFront {
         return;
       }
       const ceiling = this.#ceiling(billing);
-      if (waitForCredits && running > 0 && balance.available < ceiling) throw CREDITS_WAIT;
+      // Other requests of the workspace (any of its projects) hold credits.
+      if (waitForCredits && balance.reserved > 0 && balance.available < ceiling) throw CREDITS_WAIT;
       // A key with its own credit limit reserves no more than the limit has
       // left; a batch item waits for the key's running requests first.
       const key = await keyLimitState(client, keyId);
@@ -423,12 +424,20 @@ export class FetchFront {
       extractTokens: settlement.extract_tokens === null || settlement.extract_tokens === undefined ? null : Number(settlement.extract_tokens)});
   }
 
-  // The project's credits now, for GET /v1/balance, with what a credit costs in USD.
+  // The credits the project can spend now, for GET /v1/balance: its
+  // workspace's (shared by every project of the workspace), with what a credit
+  // costs in USD. Unmetered projects have no workspace and no balance.
   async balance(project) {
     const balance = await this.ledger.balance(project);
-    const usd = {usd_per_credit: balance ? await this.ledger.usdPerCredit(project) : null, currency: 'USD'};
-    return balance ? {credits: balance.available, reserved: balance.reserved, trial: balance.trial, purchased: balance.purchased,
-      payment_hold: balance.held, ...usd} : {credits: null, reserved: 0, trial: 0, purchased: 0, payment_hold: false, ...usd};
+    const usd = {usd_per_credit: balance ? await this.ledger.usdPerCredit(balance.workspace) : null, currency: 'USD'};
+    return balance ? {workspace_id: balance.workspace, credits: balance.available, reserved: balance.reserved, trial: balance.trial,
+      purchased: balance.purchased, payment_hold: balance.held, ...usd}
+      : {workspace_id: null, credits: null, reserved: 0, trial: 0, purchased: 0, payment_hold: false, ...usd};
+  }
+
+  // The workspace a project spends from (null: unmetered).
+  async workspaceOf(project) {
+    return this.ledger.metered(project) ? this.ledger.workspaceOf(project) : null;
   }
 
   // Requests a project may have running at once, of any kind (browser sessions

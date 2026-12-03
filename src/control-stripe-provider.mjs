@@ -54,11 +54,14 @@ export function stripeSettings(config,{allowDirect=false}={}){
   !stripeMatches(value.secretKey,new RegExp('^(?:sk|rk)_'+value.mode+'_[A-Za-z0-9_]{12,256}$'))||
   !stripeMatches(value.webhookSecret,/^whsec_[A-Za-z0-9_]{16,256}$/))return null;
  if(value.inrSalesEnabled!==undefined&&typeof value.inrSalesEnabled!=='boolean')return null;
- const projects=value.allowedProjects??[];
- if(!Array.isArray(projects)||!projects.every(project=>typeof project==='string'&&project.startsWith('cp_')&&STRIPE_UUID.test(project.slice(3))))return null;
- if(value.mode==='test'&&value.allowAllProjects===true)return null;
+ // Sales open per workspace: the workspaces listed, or (live only) every workspace.
+ // The old per-project keys are refused rather than ignored.
+ if(Object.hasOwn(value,'allowedProjects')||Object.hasOwn(value,'allowAllProjects'))return null;
+ const workspaces=value.allowedWorkspaces??[];
+ if(!Array.isArray(workspaces)||!workspaces.every(workspace=>typeof workspace==='string'&&workspace.startsWith('cw_')&&STRIPE_UUID.test(workspace.slice(3))))return null;
+ if(value.mode==='test'&&value.allowAllWorkspaces===true)return null;
  const salesEnabled=config.controlPlane.enabled===true&&value.enabled===true;
- if(salesEnabled&&(value.mode==='test'&&!projects.length||value.mode==='live'&&(value.commercialReviewed!==true||!projects.length&&value.allowAllProjects!==true)))return null;
+ if(salesEnabled&&(value.mode==='test'&&!workspaces.length||value.mode==='live'&&(value.commercialReviewed!==true||!workspaces.length&&value.allowAllWorkspaces!==true)))return null;
  const plans=value.catalog??[];
  if(!Array.isArray(plans)||salesEnabled&&!plans.length||plans.length>8)return null;
  for(const plan of plans){
@@ -66,7 +69,7 @@ export function stripeSettings(config,{allowDirect=false}={}){
    !approvedPaidCreditPlan(plan))return null;
  }
  if(new Set(plans.map(p=>p.id)).size!==plans.length||new Set(plans.map(p=>p.priceId)).size!==plans.length||new Set(plans.map(p=>p.currency+':'+p.amountMinor)).size!==plans.length)return null;
- return {...value,transport,relayKeys,catalog:plans,allowedProjects:projects,salesEnabled};
+ return {...value,transport,relayKeys,catalog:plans,allowedWorkspaces:workspaces,salesEnabled};
 }
 export function approvedPaidCreditPlan(plan){
  const offer=PACK_OFFERS[plan?.id];
@@ -77,8 +80,8 @@ export function approvedPaidCreditPlan(plan){
 export async function lockStripeSales(client,mode){
  if(mode==='live')await client.query('SELECT pg_advisory_xact_lock(170017,6)');
 }
-export function stripeProjectAllowed(config,project){
- return config.mode==='live'&&config.allowAllProjects===true||config.allowedProjects.includes(project);
+export function stripeWorkspaceAllowed(config,workspace){
+ return config.mode==='live'&&config.allowAllWorkspaces===true||config.allowedWorkspaces.includes(workspace);
 }
 
 export function verifiedStripeEvent(body,header,config){
