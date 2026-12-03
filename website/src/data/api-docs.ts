@@ -57,6 +57,8 @@ const pypi = 'https://pypi.org/project/fetchx-sdk/';
 const sdkGuide = 'https://github.com/karthikbala/FetchX/blob/main/clients/python-sdk/README.md';
 const scopeText = (scope: string | undefined) => scope === 'any' ? 'any valid API key' : scope ? '`' + scope + '`' : 'none';
 const hostedApi = 'https://app.fetchx.ai';
+// FetchX Studio's hosted MCP endpoint. Placeholder until the production host is confirmed.
+export const studioMcpUrl = 'https://studio.fetchx.ai/mcp';
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const openApiLink: DocBlock = { kind: 'link', label: 'OpenAPI contract (JSON)', href: '/openapi.json' };
 
@@ -291,6 +293,55 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'mcp',
+    title: 'FetchX Studio (MCP)',
+    description: 'Connect Claude Code or another MCP client to FetchX Studio, which finds the cheapest route to the data you describe and saves it as a crawler.',
+    group: 'Getting started',
+    sections: [
+      {
+        id: 'overview',
+        title: 'What Studio does',
+        blocks: [
+          { kind: 'text', text: 'FetchX Studio is an MCP server your AI agent talks to. You describe the data you want and give 2 to 4 values you can see on a real page. Studio tries the cheapest route first: the page itself, then the requests the page makes for its data, then a browser. It checks that the records contain your values, then saves the route as a recipe. A saved recipe runs again with no AI model and checks every run for drift: empty results, a changed shape, walls or rising cost.' },
+          { kind: 'text', text: 'Studio is free. Every request it makes goes through FetchX with your key and is charged at FetchX prices, only when it gets the data. Your contracts, recipes, runs and uploads are kept apart from other customers’, per FetchX project.' },
+        ],
+      },
+      {
+        id: 'connect',
+        title: 'Connect your agent',
+        blocks: [
+          { kind: 'text', text: 'Studio is served over streamable HTTP at `' + studioMcpUrl + '`. Your FetchX API key is the bearer token. Use a key with a daily credit limit (set it in the console, or ask for one with Connect), so an agent can’t spend more than you planned.' },
+          { kind: 'code', title: 'Add Studio to Claude Code', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx-studio ' + studioMcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
+          { kind: 'text', text: 'Other MCP clients that support streamable HTTP and a custom header connect the same way. Then ask for data in plain words, for example: “every book’s title and price from books.toscrape.com”.' },
+          { kind: 'link', label: 'Get a key with Connect', href: '/docs/' + codingAgentGuideSlug },
+        ],
+      },
+      {
+        id: 'tools',
+        title: 'Tools',
+        blocks: [
+          { kind: 'table', headers: ['Step', 'Tools'], rows: [
+            ['Start', '`studio_status`, `contract_guide`, `save_contract`, `start_discovery`, `session_status`, `end_discovery`'],
+            ['Read the page', '`http_probe`'],
+            ['Find the data request', '`import_har`, `add_request`, `browser_recon`, `search_captured_traffic`, `inspect_request`'],
+            ['Replay it', '`replay_request`, `minimize_request`, `diff_requests`, `compare_routes`'],
+            ['Save and run', '`recipe_guide`, `verify_recipe`, `submit_recipe`, `run_recipe`, `job_status`'],
+          ] },
+          { kind: 'text', text: 'Studio enforces the method whatever the agent does: cheaper routes before a browser, your credit budget, no fixed cookies or personal sign-ins in a recipe, and only a recipe that passed verification is saved.' },
+        ],
+      },
+      {
+        id: 'limits',
+        title: 'Results, long calls and files',
+        blocks: [
+          { kind: 'text', text: 'Results are short summaries of about 6,000 characters at most, ending with a `next` hint; raw pages never reach the agent. A call that needs more than about 40 seconds (verification, minimizing a request, browser recon) returns a `job_id`, and `job_status` collects the result.' },
+          { kind: 'text', text: 'To use a HAR file from your browser, upload it first (up to 300 MB) and pass the returned id to `import_har` as `upload:<id>`.' },
+          { kind: 'code', title: 'Upload a HAR file', snippets: [{ label: 'Shell', language: 'bash', code: 'curl -s -X POST ' + studioMcpUrl.replace(/\/mcp$/, '/uploads') + ' \\\n  -H "Authorization: Bearer $FETCHX_TOKEN" --data-binary @site.har' }] },
         ],
       },
     ],
