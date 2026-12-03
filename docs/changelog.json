@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.20.0",
+      "date": "2026-12-03",
+      "title": "Sign-ins never run past the request's time; unanswered sign-ins; script errors say where",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "A sign-in with a saved login no longer runs past the request's time. Before, a slow sign-in (a slow site, or a slow route to it) could use up timeout_ms, and the request came back with nothing: no page, no sign-in result, and a sign-in that went through was lost with it. Now the sign-in's waits end 8 seconds before the time is up, and with less than 15 seconds left FetchX does not start one: nothing is typed, the request ends login_required and error.next says retry_later after 5 seconds. A sign-in that went through keeps its session even when the page after it did not load in time, so the next request starts signed in. For a request that may have to sign in, a timeout_ms of 150000 or more leaves room for a slow route and a captcha in the form."
+        },
+        {
+          "type": "fixed",
+          "text": "FetchX clicks a sign-in form's button once. When the site took more than 5 seconds to answer, the form could be sent a second time."
+        },
+        {
+          "type": "added",
+          "text": "attempts[].sign_in has a new value, unanswered: FetchX sent the saved login, but the site had not answered by the end of the request's time. It says nothing about the login and does not count against it: the request ends login_failed and error.next says retry_later after 5 seconds. A failed sign-in (no clear answer after the form was sent) still shows as failed."
+        },
+        {
+          "type": "changed",
+          "text": "A failed evaluate action now says what the script threw and where: data.actions[i].error.message has the script's error with its line and column in your script (with mode function, line 1 is the first line of the function body), and a thrown string or other value is kept (The script threw \"...\"). With action_failed, error.message now names the action and what went wrong, for example Action 2 (evaluate) failed: TypeError: box is null (line 2, column 1). error.details still holds action_index only."
+        }
+      ]
+    },
+    {
       "version": "1.19.2",
       "date": "2026-12-01",
       "title": "Wall and regional pages are never charged; sign-ins a page asks for late",
