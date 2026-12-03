@@ -10,6 +10,8 @@ export const GET: APIRoute = () => new Response([
   ...publicPages.filter(page => !page.path.startsWith('/docs')).map(page => `- [${page.title}](https://fetchx.ai${page.path}): ${page.description}`), '',
   '## API documentation', '',
   '- [FetchX OpenAPI contract](https://fetchx.ai/openapi.json): The /v1 endpoints, schemas and examples.',
+  '- [All docs in one file](https://fetchx.ai/llms-full.txt): Every page below as one Markdown file.',
+  '- [API catalog](https://fetchx.ai/.well-known/api-catalog): Machine-readable links to the API, its contract, docs and status (RFC 9727).',
   ...docPages.map(page => `- [${page.title}](https://fetchx.ai/docs/${page.slug || 'quickstart'}.md): ${page.description}`), '',
-  'Authenticate with a project API key (Bearer fxk_...). Send an idempotency_key so a resend after a lost response returns the first result and is charged once. Methods other than GET and HEAD get exactly one attempt.', '',
+  'Docs pages also answer in Markdown at their own URL when the request sends Accept: text/markdown. Authenticate with a project API key (Bearer fxk_...). Send an idempotency_key so a resend after a lost response returns the first result and is charged once. Methods other than GET and HEAD get exactly one attempt.', '',
 ].join('\n'), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
