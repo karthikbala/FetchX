@@ -11,9 +11,9 @@ export const viewTitles: Record<ConsoleView, { title: string; eyebrow: string; d
 };
 
 export const KEY_SCOPES = [
-  { id: 'fetch:write', label: 'Send requests', detail: 'POST /v1/fetch' },
-  { id: 'fetch:read', label: 'Read and delete results', detail: 'GET and DELETE /v1/fetch' },
-  { id: 'usage:read', label: 'Read usage', detail: 'GET /v1/usage' },
+  { id: 'fetch:write', label: 'Send requests', detail: 'Fetches, batches, saved logins and browser sessions' },
+  { id: 'fetch:read', label: 'Read and delete results', detail: 'GET and DELETE /v1/fetch, batches, logins and sessions' },
+  { id: 'usage:read', label: 'Read usage', detail: 'GET /v1/usage and /v1/balance' },
 ] as const;
 
 export const FORMATS = ['body', 'markdown', 'text', 'links', 'metadata', 'screenshot'] as const;
@@ -26,8 +26,8 @@ export function requestCode(base: string, language: string, body: Record<string,
     return `import {FetchXClient} from './clients/javascript.mjs';\n\nconst fetchx = new FetchXClient({url: ${JSON.stringify(base)}, token: process.env.FETCHX_API_KEY});\nconst result = await fetchx.fetch(${json});\nconsole.log(result.status, result.error?.next ?? result.data);`;
   }
   if (language === 'python') {
-    const args = Object.entries(body).map(([key, value]) => `    ${key}=${pythonValue(value)},`).join('\n');
-    return `import os\nfrom clients.python import FetchXClient\n\nfetchx = FetchXClient(${JSON.stringify(base)}, os.environ['FETCHX_API_KEY'])\nresult = fetchx.fetch(\n${args}\n)\nprint(result['status'], result['error'] or result['data'])`;
+    const fields = Object.entries(body).map(([key, value]) => `    ${JSON.stringify(key)}: ${pythonValue(value)},`).join('\n');
+    return `# pip install fetchx-sdk\nimport os\nfrom fetchx import FetchX\n\nfx = FetchX(${JSON.stringify(base)}, os.environ['FETCHX_API_KEY'])\nresult = fx.fetch({\n${fields}\n})\nprint(result.status, result.error_code or result.data)`;
   }
   const quoted = "'" + JSON.stringify(body).replaceAll("'", "'\\''") + "'";
   return `curl ${endpoint} \\\n  -H "Authorization: Bearer $FETCHX_API_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d ${quoted}`;

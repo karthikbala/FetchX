@@ -122,6 +122,19 @@ for url, result in zip(urls, results):
 
 `run_batch` submits up to 1000 URLs or fetch bodies, waits for the batch and returns one result per item in order (None for an item refused before it started). For more control: `submit_batch()` returns at once, `batch_results(batch_id)` yields each item as it finishes, `wait_batch()`, `batch()`, `batch_items()`, `cancel_batch()` and `list_batches()`. Items must not set `idempotency_key`, `async` or `webhook_url`, since FetchX keys and paces each item itself; the client refuses such a batch before sending it. `max_credits` in `defaults` caps each item.
 
+## Saved logins
+
+Save a site's username and password once, and a request whose page asks for a sign-in on that site signs in by itself (solving a captcha in the form if one shows) and keeps the session for the project's later requests. The password is stored encrypted and never returned; read it from your own secret store, not from code.
+
+```python
+login = fx.save_login(site="login.example.com", username="ops@example.com",
+                      password=os.environ["PORTAL_PASSWORD"], name="Portal")
+result = fx.fetch(url="https://app.example.com/orders", formats=["markdown"], timeout_ms=150000)
+print(login.status, result.page_status, result.error_code)
+```
+
+`list_logins()`, `get_login(id)`, `update_login(id, password=...)` and `delete_login(id)` return `Login`s (`id`, `site`, `name`, masked `username`, `status`: `new`, `signed_in`, `rejected` or `code_required`). A request uses the project's only login for its registrable domain by itself; `login=<id>` picks one and `login=False` never signs in. A failed sign-in is `login_failed` with `next_action` `update_login` (FetchX will not type a rejected login again until you update it) or `retry_later`. See [saved logins](https://fetchx.ai/docs/logins).
+
 ## Browser sessions
 
 A browser session is a Camoufox browser you drive yourself with Playwright (`pip install "playwright==1.62.*"`; no `playwright install` is needed, since the browser runs on FetchX). FetchX holds it to `allow_hosts`, types secrets and saved logins for you, and bills it once, when it ends.
@@ -214,6 +227,11 @@ assert [r["url"] for r in fake.site_requests] == ["https://shop.example.com/p/1"
 | `GET /v1/me` | `me()` |
 | `POST /v1/feedback` | `send_feedback(body, **fields)` |
 | `GET /v1/feedback/{id}` | `get_feedback(id)` |
+| `POST /v1/logins` | `save_login(body, **fields)` |
+| `GET /v1/logins` | `list_logins()` |
+| `GET /v1/logins/{id}` | `get_login(id)` |
+| `PATCH /v1/logins/{id}` | `update_login(id, body, **fields)` |
+| `DELETE /v1/logins/{id}` | `delete_login(id)` |
 | `POST /v1/browser-sessions` | `create_browser_session(body, **fields)` |
 | `GET /v1/browser-sessions/{id}` | `get_browser_session(id)` |
 | `GET /v1/browser-sessions` | `list_browser_sessions(status=)` |

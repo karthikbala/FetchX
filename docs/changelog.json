@@ -7,6 +7,33 @@
   },
   "releases": [
     {
+      "version": "1.19.2",
+      "date": "2026-12-01",
+      "title": "Wall and regional pages are never charged; sign-ins a page asks for late",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "A page that comes back in place of the one you asked for is no longer taken as a success, so it is never charged: a press-and-hold bot check, a visit moved to a /blocked or /captcha page, a browser step whose bot check on the site's home page stayed, and a page that says the site is not offered where the exit IP is (a country chooser, a 'not available in your region' page, HTTP 451). The step counts as blocked and auto mode moves on to the next route. Before, such pages could succeed and be charged."
+        },
+        {
+          "type": "added",
+          "text": "attempts[].challenge has a new value, geo: the step met a page saying the site is not offered where its exit IP is. The next route tries another country, and, as after any wall, FetchX remembers for the host what worked."
+        },
+        {
+          "type": "changed",
+          "text": "Each HTTP step now waits at most 15 seconds to connect and 45 seconds for the site's first answer, instead of the request's whole timeout_ms, so a route that never answers gives way to the next one in seconds."
+        },
+        {
+          "type": "fixed",
+          "text": "With a saved login, FetchX now signs in wherever a page asks for it, also late: after wait_for, while your actions run, or as the page is read (a site whose saved session ended may first try to renew it, then send the browser to its sign-in form). The page you asked for then gets its wait_for, actions and read again. When less than 45 seconds of the request's time is left, nothing is typed: the request fails with login_required and next.action retry_later (5 s), and the next request signs in from the start. Before, such a page ended login_required with next.action provide_credentials, though the project had a login for it."
+        },
+        {
+          "type": "added",
+          "text": "The Python SDK 0.3.0 is on PyPI (pip install fetchx-sdk): browser sessions (create_browser_session, fill_browser_session, close_browser_session and the rest) and saved logins (save_login, update_login and the rest), in the asyncio client and FakeFetchX too. https://fetchx.ai/docs/sdks covers the SDK and the JavaScript client, and the docs now have pages for saved logins and browser sessions."
+        }
+      ]
+    },
+    {
       "version": "1.19.1",
       "date": "2026-11-30",
       "title": "Pages that retry a held-back file settle; captured calls with no body",

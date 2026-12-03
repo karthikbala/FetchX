@@ -3649,7 +3649,7 @@
           },
           "challenge": {
             "type": "string",
-            "description": "On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha when only its captcha says)."
+            "description": "On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha when only its captcha says), or geo when the page said the site is not offered where the step's exit IP is (a country chooser, a 'not available in your region' page, HTTP 451)."
           },
           "missing": {
             "type": "array",
