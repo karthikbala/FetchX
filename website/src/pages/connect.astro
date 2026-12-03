@@ -25,6 +25,7 @@ import '../styles/product-preview.css';
         <div class="connect-details" data-connect-details hidden>
           <dl>
             <div><dt>Requested by</dt><dd data-connect-client></dd></div>
+            <div data-connect-return-row hidden><dt>Returns you to</dt><dd data-connect-return-host></dd></div>
             <div><dt>Expires</dt><dd><time data-connect-expires></time></dd></div>
           </dl>
           <h2>Requested permissions</h2>
@@ -46,7 +47,7 @@ import '../styles/product-preview.css';
               <label class="pp-field">Expires<input type="datetime-local" data-connect-limit-expires disabled/></label>
             </div>
           </fieldset>
-          <div class="pp-field">
+          <div class="pp-field" data-connect-code-field>
             <label for="connect-code">Code shown by your app</label>
             <input type="text" id="connect-code" placeholder="XXXX-XXXX" maxlength="9" spellcheck="false" autocapitalize="characters" autocomplete="off" aria-describedby="connect-code-help" data-connect-code disabled/>
             <small id="connect-code-help" data-connect-code-help>Only approve a request you started in your app or agent. Enter the matching code shown there.</small>

@@ -7,10 +7,11 @@ const base = process.env.TEST_BASE_URL || 'http://127.0.0.1:4328';
 const requestId = '11111111-1111-4111-8111-111111111111';
 const secondId = '22222222-2222-4222-8222-222222222222';
 const thirdId = '55555555-5555-4555-8555-555555555555';
+const returnId = '77777777-7777-4777-8777-777777777777';
 const archived = { id: 'cp_44444444-4444-4444-8444-444444444444', name: 'Archived project', status: 'archived' };
 const defaultProject = { id: 'cp_88888888-8888-4888-8888-888888888888', name: 'Default project', status: 'active' };
 const created = { id: 'cp_66666666-6666-4666-8666-666666666666', name: 'Synthetic coding agent', status: 'active' };
-
+const appCallback = 'https://app.example.test/fetchx/callback?state=s-1&code=' + 'a'.repeat(64);
 const email = 'synthetic@example.test', csrf = 'c'.repeat(43), approvalCode = 'TEST-CODE';
 const requested = { credits_per_day: 100, credits_per_month: null, expires_at: '2030-01-01T00:00:00.000Z' };
 const browser = await chromium.launch();
@@ -19,8 +20,10 @@ try {
   const page = await context.newPage();
   let enabled = false, signedIn = false;
   const projects = [archived], calls = [], decisions = [];
-  const states = new Map([[requestId, 'pending'], [secondId, 'pending'], [thirdId, 'pending']]);
+  const states = new Map([[requestId, 'pending'], [secondId, 'pending'], [thirdId, 'pending'], [returnId, 'pending']]);
   await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
+  // The app's return address, for the request that has one.
+  await page.route('https://app.example.test/**', route => route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Synthetic app</title><h1>Back in the app</h1>' }));
   await page.route('**/api/control/**', async route => {
     const request = route.request(), path = new URL(request.url()).pathname.slice('/api/control'.length);
     const send = (json, status = 200) => route.fulfill({ status, json });
@@ -38,16 +41,17 @@ try {
       assert.deepEqual(Object.keys(body), ['request_id']);
       // The first request asks for limits; the others come from a service that sends none.
       return send({ state: states.get(body.request_id), client_name: 'Synthetic coding agent', scopes: ['fetch:read', 'fetch:write', 'profiles:read'], expires_at: '2030-01-01T00:00:00Z',
-        ...(body.request_id === requestId ? { limits: requested } : {}) });
+        ...(body.request_id === requestId ? { limits: requested } : {}), ...(body.request_id === returnId ? { return_host: 'app.example.test' } : {}) });
     }
     if (path === '/connect/decision') {
       decisions.push(body);
-      if (body.user_code !== approvalCode) return send({ error: { code: 'connect_code_invalid' } }, 400);
+      const returning = body.request_id === returnId;
+      if (returning ? 'user_code' in body : body.user_code !== approvalCode) return send({ error: { code: 'connect_code_invalid' } }, 400);
       const state = body.decision === 'approve' ? 'approved' : 'denied';
       // Approving without a project gives the app its own, named after it.
       if (state === 'approved' && !body.project_id && !projects.includes(created)) projects.push(created);
       states.set(body.request_id, state);
-      return send({ state });
+      return send({ state, ...(returning ? { return_to: appCallback } : {}) });
     }
     throw new Error(`Unexpected fixture request: ${path}`);
   });
@@ -133,6 +137,18 @@ try {
   await expect(page.getByRole('status')).toHaveText(/Connection denied/);
   assert.deepEqual(decisions.at(-1), { request_id: thirdId, user_code: approvalCode, decision: 'deny' });
 
+  // A request with a return address: no code to compare, and approving sends the browser back to the app.
+  await page.goto(`${base}/connect#${returnId}`);
+  await expect(page.getByText('app.example.test', { exact: true })).toBeVisible();
+  await expect(code).toBeHidden();
+  const back = page.getByRole('button', { name: 'Approve and return to app.example.test' });
+  await expect(back).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Deny request' })).toBeEnabled();
+  await back.click();
+  await expect(page).toHaveURL(appCallback);
+  await expect(page.getByRole('heading', { name: 'Back in the app' })).toBeVisible();
+  assert.deepEqual(decisions.at(-1), { request_id: returnId, decision: 'approve', limits: { credits_per_day: null, credits_per_month: null, expires_at: null } });
+  await page.goBack();
   assert.equal(calls.some(path => path === '/connect/start' || path === '/connect/claim'), false);
   const saved = await page.evaluate(() => JSON.stringify({ session: Object.entries(sessionStorage), local: Object.entries(localStorage) }));
   for (const privateValue of [approvalCode, csrf, email]) assert.ok(!saved.includes(privateValue));

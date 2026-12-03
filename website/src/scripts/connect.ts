@@ -76,27 +76,42 @@ function localInput(value: string) {
   return `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}T${pad(at.getHours())}:${pad(at.getMinutes())}`;
 }
 
+// The decision's return address, only when it goes back to the host the page
+// showed: https, or http on a loopback address.
+export function returnTarget(value: unknown, host: string | null): string | null {
+  if (typeof value !== 'string' || !host) return null;
+  try {
+    const url = new URL(value), local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+    return url.host === host && (url.protocol === 'https:' || url.protocol === 'http:' && local) && !url.username && !url.password && !url.hash ? url.href : null;
+  } catch { return null; }
+}
+
 function mountConnect(root: HTMLElement) {
   const q = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-connect-${name}]`)!;
   const status = q('status'), error = q('error'), account = q('account'), signIn = q('signin');
   const details = q('details'), review = q('review'), refresh = q<HTMLButtonElement>('refresh');
-  const select = q<HTMLSelectElement>('project'), code = q<HTMLInputElement>('code');
+  const select = q<HTMLSelectElement>('project'), code = q<HTMLInputElement>('code'), codeField = q('code-field');
+  const returnRow = q('return-row'), returnHost = q('return-host');
   const limitDay = q<HTMLInputElement>('limit-day'), limitMonth = q<HTMLInputElement>('limit-month'), limitExpires = q<HTMLInputElement>('limit-expires');
   const approve = q<HTMLButtonElement>('approve'), deny = q<HTMLButtonElement>('deny'), logout = q<HTMLButtonElement>('logout');
   const codeHelp = q('code-help'), codeHelpText = codeHelp.textContent ?? '';
-  let link: ConnectLink | null = null, csrf = '', projects: Project[] = [], version = 0, busy = false;
+  // returning: the app's address when the request has one. Deciding sends the
+  // browser back there, so there is no code to compare.
+  let link: ConnectLink | null = null, csrf = '', projects: Project[] = [], version = 0, busy = false, returning: string | null = null;
 
   function showError(message = '') {
     error.textContent = message; error.hidden = !message;
   }
 
   function controls() {
-    const hasCode = codePattern.test(code.value.trim().toUpperCase());
+    const hasCode = returning !== null || codePattern.test(code.value.trim().toUpperCase());
     const hasProject = select.value === '' || projects.some(project => project.id === select.value);
     select.disabled = busy;
     for (const input of [limitDay, limitMonth, limitExpires]) input.disabled = busy;
     code.disabled = busy;
+    codeField.hidden = returning !== null;
     approve.disabled = busy || !hasCode || !hasProject;
+    approve.textContent = returning ? `Approve and return to ${returning}` : 'Approve connection';
     deny.disabled = busy || !hasCode;
     logout.disabled = busy;
     refresh.disabled = busy;
@@ -149,8 +164,8 @@ function mountConnect(root: HTMLElement) {
 
   async function load() {
     const current = ++version;
-    link = connectLink(window.location.hash); csrf = ''; projects = [];
-    code.value = ''; select.replaceChildren(); account.hidden = true; signIn.hidden = true;
+    link = connectLink(window.location.hash); csrf = ''; projects = []; returning = null;
+    code.value = ''; select.replaceChildren(); account.hidden = true; signIn.hidden = true; returnRow.hidden = true;
     details.hidden = true; review.hidden = true; refresh.hidden = true; showError();
     q('email').textContent = '';
     if (!link) {
@@ -174,11 +189,14 @@ function mountConnect(root: HTMLElement) {
       const result = await api('/connect/review', { request_id: id }, csrf);
       if (current !== version) return;
       if (typeof result.client_name !== 'string' || !Array.isArray(result.scopes) || !result.scopes.every(scope => typeof scope === 'string') ||
-          typeof result.expires_at !== 'string' || !Number.isFinite(Date.parse(result.expires_at))) throw new Error('Invalid review');
+          typeof result.expires_at !== 'string' || !Number.isFinite(Date.parse(result.expires_at)) ||
+          result.return_host !== undefined && typeof result.return_host !== 'string') throw new Error('Invalid review');
       const state = result.state;
       if (typeof state !== 'string' || state !== 'pending' && !Object.hasOwn(outcomes, state)) throw new Error('Invalid connection state');
       const limits = limitsOf(result.limits);
       q('client').textContent = result.client_name;
+      returning = typeof result.return_host === 'string' ? result.return_host : null;
+      returnHost.textContent = returning ?? ''; returnRow.hidden = !returning;
       const expires = q<HTMLTimeElement>('expires');
       expires.dateTime = result.expires_at; expires.textContent = new Date(result.expires_at).toLocaleString();
       const list = q('scopes'); list.replaceChildren();
@@ -196,7 +214,7 @@ function mountConnect(root: HTMLElement) {
       const own = projects.find(project => project.name === result.client_name);
       select.append(new Option(own ? `${own.name} (the app’s project)` : `${result.client_name} (a new project for the app)`, ''));
       for (const project of projects) if (project !== own) select.append(new Option(project.name, project.id));
-      showCode(link.code);
+      showCode(returning ? null : link.code);
       status.textContent = ''; review.hidden = false;
     } catch (cause) {
       if (current !== version) return;
@@ -213,13 +231,13 @@ function mountConnect(root: HTMLElement) {
   async function decide(decision: Decision) {
     if (busy || !link || !csrf || review.hidden) return;
     const userCode = code.value.trim().toUpperCase(), project = projects.find(item => item.id === select.value);
-    if (!codePattern.test(userCode) || decision === 'approve' && select.value !== '' && !project) return;
+    if (!returning && !codePattern.test(userCode) || decision === 'approve' && select.value !== '' && !project) return;
     let limits: Limits | null = null;
     if (decision === 'approve') {
       try { limits = enteredLimits(); } catch (cause) { showError((cause as Error).message); return; }
     }
     const target = decision === 'approve' && project ? { project_id: project.id } : {};
-    const body = { request_id: link.requestId, user_code: userCode, decision, ...target, ...(limits ? { limits } : {}) };
+    const body = { request_id: link.requestId, ...(returning ? {} : { user_code: userCode }), decision, ...target, ...(limits ? { limits } : {}) };
     const outcome = decision === 'approve' ? 'approved' : 'denied';
     const current = version;
     busy = true; controls(); showError();
@@ -228,6 +246,13 @@ function mountConnect(root: HTMLElement) {
       const result = await api('/connect/decision', body, csrf);
       if (current !== version) return;
       if (result.state !== outcome) throw new Error('Invalid connection decision');
+      const back = returnTarget(result.return_to, returning);
+      if (back) {
+        // Back to the app, which finishes connecting by itself.
+        review.hidden = true; status.textContent = `${outcome === 'approved' ? 'Approved' : 'Denied'}. Taking you back to ${returning}…`;
+        window.location.replace(back);
+        return;
+      }
       showOutcome(outcome); status.focus();
     } catch (cause) {
       if (current !== version) return;
@@ -236,7 +261,7 @@ function mountConnect(root: HTMLElement) {
       else if (cause instanceof ConnectError && cause.code === 'connect_code_invalid') {
         code.value = ''; showCode(null); showError('That code could not be verified. Check the code shown by your agent and try again. If it still fails, start a new request.');
       } else if (cause instanceof ConnectError && cause.code === 'key_limit') {
-        code.value = '';
+        if (!returning) code.value = '';
         showError('This project has reached its key limit. Choose another project or free a key in your workspace.');
       } else if (cause instanceof ConnectError && cause.code === 'project_limit') {
         showError('Your workspace has reached its project limit, so the app cannot get its own. Choose one of your projects.');

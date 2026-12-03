@@ -24,6 +24,10 @@
           "text": "workspace_id in GET /v1/me, GET /v1/balance and the balance in GET /v1/usage: the workspace whose credits the project spends (null for an unmetered project). GET /v1/me features lists workspaces."
         },
         {
+          "type": "added",
+          "text": "FetchX Connect can send the browser back to the app after the user decides: pass return_to (an https URL, or an http URL on localhost, 127.0.0.1 or [::1], any port) and optionally state to the start call. The approval page then shows where the user will go back to and asks for no code; approving sends the browser to return_to with code and state, denying sends error=access_denied and state. The app claims the key with the device code and that code. Without return_to, Connect works as before."
+        },
+        {
           "type": "changed",
           "text": "Connect approves an app for the workspace: its key goes in the app's own project, named after the app (created on the first approval and reused after), unless the user picks another project. The app's key spends the workspace's credits within the limits the user approves. The claim answer adds workspace_id."
         }

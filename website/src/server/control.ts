@@ -62,11 +62,21 @@ function browserConnectPayload(path:string,status:number,payload:Record<string,u
    ?{error:{code,message:CONNECT_ERRORS[code]}}
    :{error:{code:'connect_unavailable',message:'The account service could not complete this connection request.'}};
  }
- const {state,client_name,scopes,expires_at}=payload;
- if(path==='/connect/decision')return state==='approved'||state==='denied'?{state}:null;
+ const {state,client_name,scopes,expires_at,return_to,return_host}=payload;
+ if(path==='/connect/decision'){
+  if(state!=='approved'&&state!=='denied')return null;
+  if(return_to===undefined)return {state};
+  return connectReturnTo(return_to)?{state,return_to}:null;
+ }
  const limits=connectLimits(payload.limits);
- return typeof state==='string'&&CONNECT_STATES.has(state)&&typeof client_name==='string'&&Array.isArray(scopes)&&scopes.every(scope=>typeof scope==='string')&&typeof expires_at==='string'&&limits
-  ?{state,client_name,scopes,expires_at,limits}:null;
+ const host=return_host===undefined||typeof return_host==='string'&&/^[A-Za-z0-9.:[\]-]{1,260}$/.test(return_host);
+ return typeof state==='string'&&CONNECT_STATES.has(state)&&typeof client_name==='string'&&Array.isArray(scopes)&&scopes.every(scope=>typeof scope==='string')&&typeof expires_at==='string'&&limits&&host
+  ?{state,client_name,scopes,expires_at,limits,...(return_host===undefined?{}:{return_host})}:null;
+}
+// The app's return address after a decision: https, or http on a loopback address.
+function connectReturnTo(value:unknown):boolean {
+ if(typeof value!=='string'||value.length>4096)return false;
+ try{const url=new URL(value);return (url.protocol==='https:'||url.protocol==='http:'&&loopback(url)&&!url.hostname.endsWith('.localhost'))&&!url.username&&!url.password&&!url.hash;}catch{return false;}
 }
 // The only query strings the console sends: request-history filters and paging,
 // the usage period, and include_body on one result.

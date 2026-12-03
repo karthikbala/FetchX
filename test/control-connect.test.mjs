@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID} from 'node:crypto';
 import pg from 'pg';
-import {connectApiBase} from '../src/control-connect.mjs';
+import {connectApiBase,returnAddress} from '../src/control-connect.mjs';
 import {Store} from '../src/store.mjs';
 import {createPlatform,server} from '../src/server.mjs';
 import {fakeEngine} from './fake-engine.mjs';
@@ -199,6 +199,59 @@ test('Connect requires account approval, issues once under concurrency, and hono
   const guarded=(await request('/connect/start',{client_name:'Guarded agent'})).body,bad=guarded.user_code==='ZZZZ-ZZZZ'?'AAAA-AAAA':'ZZZZ-ZZZZ';
   await error(approve(guarded,newcomer,undefined,{user_code:bad}),400,'connect_code_invalid');
   assert.equal((await identity.projects(newcomer.id)).length,2);
+ });
+
+ await t.test('a return address: no code to compare, the browser goes back with code and state, and only that code claims the key',async()=>{
+  const traveller=await actor('traveller');
+  const startReturning=more=>request('/connect/start',{client_name:'Studio',...more});
+  for(const return_to of ['http://studio.example/back','https://user:pw@studio.example/back','https://studio.example/back#frag','ftp://studio.example/','studio.example/back',
+   'https://studio.example/ back','http://192.168.1.5/back','http://localhost.evil.example/back',7,'https://'+'a'.repeat(2050)+'.example/'])
+   await error(startReturning({return_to}),400,'return_to_invalid');
+  await error(startReturning({state:'abc'}),400,'return_state_invalid');
+  await error(startReturning({return_to:'https://studio.example/back',state:'has space'}),400,'return_state_invalid');
+  await error(startReturning({return_to:'https://studio.example/back',state:'x'.repeat(513)}),400,'return_state_invalid');
+  for(const return_to of ['http://127.0.0.1:53121/callback','http://localhost:9/cb?x=1','http://[::1]:8080/','https://localhost:3000/cb'])
+   assert.equal(returnAddress(return_to),return_to,return_to);
+  // Starts are rate limited per address; this test's own budget.
+  await store.pool.query("DELETE FROM control_rates WHERE true");
+  const flow=(await startReturning({return_to:'https://studio.example/fetchx/back?session=s1',state:'st_123-abc'})).body;
+  assert.equal(flow.return_to,'https://studio.example/fetchx/back?session=s1');
+  assert.equal(flow.verification_uri_complete,`${ORIGIN}/connect#${flow.request_id}`,'no code in the link');
+  assert.deepEqual((await review(flow,traveller)).body.return_host,'studio.example');
+  // Before approval the claim needs the code too, and nothing else gets in.
+  await error(claim(flow),400,'connect_code_invalid');
+  await error(claim(flow,{code:'0'.repeat(64)}),400,'connect_code_invalid');
+  await error(claim(flow,{code:'not-hex'}),400,'connect_code_invalid');
+  const decided=(await request('/connect/decision',{request_id:flow.request_id,decision:'approve'},traveller)).body;
+  assert.equal(decided.state,'approved');
+  const back=new URL(decided.return_to);
+  assert.equal(back.origin+back.pathname,'https://studio.example/fetchx/back');
+  assert.equal(back.searchParams.get('session'),'s1');assert.equal(back.searchParams.get('state'),'st_123-abc');
+  const code=back.searchParams.get('code');assert.match(code,/^[a-f0-9]{64}$/);
+  assert.deepEqual((await request('/connect/decision',{request_id:flow.request_id,decision:'approve'},traveller)).body,decided,'a retry gets the same address');
+  // The device code alone (whoever started the request) cannot claim it.
+  await error(claim(flow),400,'connect_code_invalid');
+  await error(claim(flow,{code:code.replace(/.$/,c=>c==='0'?'1':'0')}),400,'connect_code_invalid');
+  const other=(await startReturning({return_to:'https://studio.example/fetchx/back'})).body;
+  await error(claim(other,{code}),400,'connect_code_invalid');
+  const receipt=(await claim(flow,{code})).body;
+  assert.equal(receipt.state,'connected');
+  assert.equal((await identity.projects(traveller.id)).find(p=>p.id===receipt.project_id).name,'Studio');
+  assert.equal((await native('/v1/me',deriveKey(flow.device_code))).statusCode,200);
+  assert.deepEqual((await claim(flow,{code})).body,receipt);
+  // A request without a return address takes no code.
+  const plain=await start();
+  await error(claim(plain,{code}),400,'connect_code_invalid');
+  // A user code typed for a return request must still be right; a denial goes back with error=access_denied.
+  const refused=(await startReturning({return_to:'http://127.0.0.1:53121/callback',state:'s2'})).body;
+  const bad=refused.user_code==='ZZZZ-ZZZZ'?'AAAA-AAAA':'ZZZZ-ZZZZ';
+  await error(request('/connect/decision',{request_id:refused.request_id,user_code:bad,decision:'deny'},traveller),400,'connect_code_invalid');
+  const denial=(await request('/connect/decision',{request_id:refused.request_id,decision:'deny'},traveller)).body;
+  assert.equal(denial.state,'denied');
+  assert.equal(denial.return_to,'http://127.0.0.1:53121/callback?error=access_denied&state=s2');
+  const refusedCode=(await request('/connect/decision',{request_id:refused.request_id,decision:'deny'},traveller)).body;
+  assert.deepEqual(refusedCode,denial);
+  assert.deepEqual((await claim(refused,{code:identity.digest('connect-return-code',refused.request_id)})).body,{state:'denied'});
  });
 
  await t.test('expired, denied, and exhausted user-code requests cannot issue a key',async()=>{

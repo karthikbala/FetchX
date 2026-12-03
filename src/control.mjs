@@ -64,6 +64,8 @@ function message(code){
  if(code==='connect_disabled')return 'FetchX Connect is currently unavailable.';
  if(code==='connect_slow_down')return 'Wait before checking this connection again.';
  if(code==='connect_request_closed')return 'This connection request is closed. Start a new one from your agent if needed.';
+ if(code==='return_to_invalid')return 'return_to must be an https URL, or an http URL on localhost, 127.0.0.1 or [::1], without a fragment or user name.';
+ if(code==='return_state_invalid')return 'state must be 1 to 512 printable characters without spaces, and needs return_to.';
  if(code==='connect_code_invalid')return 'The code could not be verified.';
  if(code==='stripe_checkout_disabled')return 'Checkout is unavailable for this workspace.';
  if(code==='stripe_checkout_already_open')return 'This workspace already has an open checkout.';
@@ -159,11 +161,11 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
   });
   const clientIp=req=>typeof req.headers['x-fetchx-client-ip']==='string'&&/^[a-fA-F0-9:.]{3,64}$/.test(req.headers['x-fetchx-client-ip'])?req.headers['x-fetchx-client-ip']:req.ip;
   route('POST','/connect/start',async req=>{
-   requireConnect(req);query(req);const body=input(req,['client_name','limits']);
+   requireConnect(req);query(req);const body=input(req,['client_name','limits','return_to','state']);
    return connect.start({...body,origin:req.headers.origin,ip:clientIp(req)});
   });
   route('POST','/connect/claim',async req=>{
-   const apiBaseUrl=requireConnect(req);query(req);const body=input(req,['request_id','device_code']);
+   const apiBaseUrl=requireConnect(req);query(req);const body=input(req,['request_id','device_code','code']);
    return connect.claim({...body,origin:req.headers.origin,apiBaseUrl,ip:clientIp(req)});
   });
   route('POST','/connect/review',async req=>{

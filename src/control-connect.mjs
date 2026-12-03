@@ -25,6 +25,23 @@ const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 // key's columns (control-identity insertKey).
 const keyColumns=limits=>({credit_limit_day:limits?.credits_per_day??null,credit_limit_month:limits?.credits_per_month??null,expires_at:limits?.expires_at??null});
 const limitsOf=value=>plain(value)?{credits_per_day:value.credits_per_day??null,credits_per_month:value.credits_per_month??null,expires_at:value.expires_at??null}:{...NO_LIMITS};
+const RETURN_CODE=/^[a-f0-9]{64}$/;
+const RETURN_STATE=/^[\x21-\x7e]{1,512}$/;
+
+// A return address (return_to): where the approval page sends the browser
+// after the user decides, so an app with a web page gets the user back without
+// a code to compare or a tab to switch. HTTPS, or HTTP on a loopback address
+// (any port) for an app on the user's computer (RFC 8252 7.3). No user
+// information or fragment, as OAuth redirect URIs (RFC 9700 4.1).
+export function returnAddress(value){
+ if(value===undefined||value===null)return null;
+ if(typeof value!=='string'||value.length>2048||/[\x00-\x20\x7f]/.test(value))fail('return_to_invalid');
+ let url;
+ try{url=new URL(value);}catch{fail('return_to_invalid');}
+ const local=url.protocol==='http:'&&loopback(url);
+ if(!(url.protocol==='https:'||local)||url.username||url.password||url.hash||value.includes('#'))fail('return_to_invalid');
+ return url.href;
+}
 
 export function connectApiBase(config,origin){
  if(config.enabled!==true||config.agentConnectEnabled!==true||!Array.isArray(config.origins)||!config.origins.includes(origin)||typeof config.apiBaseUrl!=='string')return null;
@@ -62,6 +79,8 @@ export async function initControlConnect(pool){
  CREATE INDEX IF NOT EXISTS control_connect_expiry ON control_connect_requests(expires_at);
  ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS requested_limits jsonb;
  ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS key_limits jsonb;
+ ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS return_to text;
+ ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS return_state text;
  `);
 }
 
@@ -84,9 +103,14 @@ export class ControlConnect{
   return {credits_per_day:checked.credit_limit_day,credits_per_month:checked.credit_limit_month,expires_at:checked.expires_at};
  }
 
- async start({client_name,limits,origin,ip}){
+ // return_to (optional): the app's return address, with state echoed back to
+ // it (RFC 6749 4.1.2). Such a request needs no code check on the approval
+ // page; instead its claim needs the code that only the return address gets.
+ async start({client_name,limits,return_to,state:returnState,origin,ip}){
   const input=this.identity.keyInput({name:client_name,scopes:SCOPES});
   const requested=this.limitsInput(limits,{relative:true});
+  const returnTo=returnAddress(return_to);
+  if(returnState!==undefined&&returnState!==null&&(returnTo===null||typeof returnState!=='string'||!RETURN_STATE.test(returnState)))fail('return_state_invalid');
   await this.identity.rate([['connect-start-ip',this.identity.ip(ip),20,RATE_WINDOW]]);
   const request_id=randomUUID(),device_code=randomBytes(32).toString('base64url');
   const characters=Array.from({length:8},()=>ALPHABET[randomInt(ALPHABET.length)]).join('');
@@ -94,29 +118,46 @@ export class ControlConnect{
   await this.store.tx(async c=>{
    await c.query(`DELETE FROM control_connect_requests WHERE id IN (SELECT id FROM control_connect_requests
     WHERE expires_at<statement_timestamp()-interval '1 day' ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED)`);
-   await c.query(`INSERT INTO control_connect_requests(id,origin,client_name,device_hash,user_code_hash,requested_limits,expires_at)
-    VALUES($1,$2,$3,$4,$5,$6,clock_timestamp()+$7*interval '1 second')`,
-    [request_id,origin,input.name,hash(device_code).digest('hex'),this.userCodeHash(request_id,user_code),JSON.stringify(requested),TTL]);
+   await c.query(`INSERT INTO control_connect_requests(id,origin,client_name,device_hash,user_code_hash,requested_limits,return_to,return_state,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,clock_timestamp()+$9*interval '1 second')`,
+    [request_id,origin,input.name,hash(device_code).digest('hex'),this.userCodeHash(request_id,user_code),JSON.stringify(requested),returnTo,returnState??null,TTL]);
   });
   // verification_uri_complete (RFC 8628 3.3.1) carries the user code in the
   // fragment, which browsers never send to a server. The page shows it and asks
   // the user to check that their tool shows the same code.
+  // With a return address the link carries no code: the page has nothing to compare.
   return {request_id,device_code,user_code,verification_uri:`${origin}/connect#${request_id}`,
-   verification_uri_complete:`${origin}/connect#${request_id}&code=${user_code}`,expires_in:TTL,interval:CONNECT_INTERVAL,limits:requested};
+   verification_uri_complete:returnTo?`${origin}/connect#${request_id}`:`${origin}/connect#${request_id}&code=${user_code}`,
+   expires_in:TTL,interval:CONNECT_INTERVAL,limits:requested,...(returnTo?{return_to:returnTo}:{})};
  }
 
  userCodeHash(id,code){return this.identity.digest('connect-user-code',`${id}\0${code}`);}
+ // The code the return address gets on approval, which the claim must show.
+ returnCode(id){return this.identity.digest('connect-return-code',id);}
+
+ // Where the page sends the browser after a decision: the return address with
+ // code and state (approved), or error=access_denied and state (denied).
+ returnUrl(row,decided){
+  if(!row.return_to)return null;
+  const url=new URL(row.return_to);
+  if(decided==='approved')url.searchParams.set('code',this.returnCode(row.id));
+  else url.searchParams.set('error','access_denied');
+  if(row.return_state!==null)url.searchParams.set('state',row.return_state);
+  return url.href;
+ }
 
  // What the user reviews: the client, the scopes, and the limits requested
  // (or, once approved, the limits the user approved).
  async review({request_id,origin,userId,ip}){
   await this.identity.rate([['connect-review-ip',this.identity.ip(ip),120,RATE_WINDOW],['connect-review-user',userId,120,RATE_WINDOW]]);
   if(!idValid(request_id))fail('connect_not_found',404);
-  const row=(await this.store.pool.query(`SELECT client_name,expires_at,COALESCE(key_limits,requested_limits) AS limits,
+  const row=(await this.store.pool.query(`SELECT client_name,expires_at,COALESCE(key_limits,requested_limits) AS limits,return_to,
    CASE WHEN state IN ('pending','approved') AND expires_at<=clock_timestamp() THEN 'expired' ELSE state END AS state
    FROM control_connect_requests WHERE id=$1 AND origin=$2 AND (user_id IS NULL OR user_id=$3)`,[request_id,origin,userId])).rows[0];
   if(!row)fail('connect_not_found',404);
-  return {state:row.state,client_name:row.client_name,scopes:SCOPES,expires_at:row.expires_at,limits:limitsOf(row.limits)};
+  // return_host: where approving sends the user back, shown as the app's address.
+  return {state:row.state,client_name:row.client_name,scopes:SCOPES,expires_at:row.expires_at,limits:limitsOf(row.limits),
+   ...(row.return_to?{return_host:new URL(row.return_to).host}:{})};
  }
 
  // Approve or deny. An approved app is connected to the user's workspace: its
@@ -138,7 +179,10 @@ export class ControlConnect{
     WHERE id=$1 AND origin=$2 AND (user_id IS NULL OR user_id=$3) FOR UPDATE`,[request_id,origin,userId])).rows[0];
    if(!row)fail('connect_not_found',404);
    if(await this.expired(c,row.id))fail('connect_request_closed',409);
-   const codeValid=typeof user_code==='string'&&USER_CODE.test(user_code)&&timingSafeEqual(Buffer.from(row.user_code_hash,'hex'),Buffer.from(this.userCodeHash(row.id,user_code),'hex'));
+   // A request with a return address needs no code here: its key is claimed
+   // only with the code that approving sends to that address.
+   const codeValid=row.return_to&&user_code===undefined||typeof user_code==='string'&&USER_CODE.test(user_code)&&
+    timingSafeEqual(Buffer.from(row.user_code_hash,'hex'),Buffer.from(this.userCodeHash(row.id,user_code),'hex'));
    if(!codeValid||row.attempts>=MAX_ATTEMPTS){
     if(row.state==='pending')await c.query(`UPDATE control_connect_requests SET attempts=attempts+1,
      state=CASE WHEN attempts+1=$2 THEN 'denied' ELSE state END WHERE id=$1`,[row.id,MAX_ATTEMPTS]);
@@ -147,7 +191,7 @@ export class ControlConnect{
    if(row.state!=='pending'){
     // A repeated decision (a retry after a lost answer) gets the same answer.
     const same=project_id===undefined||row.project===project_id;
-    if(row.user_id===userId&&same&&(row.state===chosen||row.state==='connected'&&chosen==='approved'))return state(chosen);
+    if(row.user_id===userId&&same&&(row.state===chosen||row.state==='connected'&&chosen==='approved'))return this.decided(row,chosen);
     fail('connect_request_closed',409);
    }
    let project=project_id??null;
@@ -164,25 +208,34 @@ export class ControlConnect{
    const updated=await c.query(`UPDATE control_connect_requests SET state=$2,project=$3,user_id=$4,key_limits=$5
     WHERE id=$1 AND expires_at>clock_timestamp()`,[row.id,chosen,project,userId,keyLimits]);
    if(!updated.rowCount)fail('connect_request_closed',409);
-   return state(chosen);
+   return this.decided(row,chosen);
   });
   if(!result)fail('connect_code_invalid');
   if(created)await this.identity.hydrateProject(created.id);
   return result;
  }
 
+ decided(row,chosen){
+  const returnTo=this.returnUrl(row,chosen);
+  return returnTo?{state:chosen,return_to:returnTo}:state(chosen);
+ }
+
  async expired(c,id){
   return (await c.query('SELECT expires_at<=clock_timestamp() AS expired FROM control_connect_requests WHERE id=$1',[id])).rows[0].expired;
  }
 
- async claim({request_id,device_code,origin,apiBaseUrl,ip}){
+ // code: for a request with a return address, the code approving sent there
+ // (required, whatever the state); other requests take none.
+ async claim({request_id,device_code,code,origin,apiBaseUrl,ip}){
   await this.identity.rate([['connect-claim-ip',this.identity.ip(ip),600,RATE_WINDOW]]);
   if(!idValid(request_id)||typeof device_code!=='string'||!DEVICE_CODE.test(device_code))fail('connect_not_found',404);
+  if(code!==undefined&&(typeof code!=='string'||!RETURN_CODE.test(code)))fail('connect_code_invalid');
   try{
    return await this.store.tx(async c=>{
     const row=(await c.query(`SELECT * FROM control_connect_requests
      WHERE id=$1 AND origin=$2 AND device_hash=$3 FOR UPDATE`,[request_id,origin,hash(device_code).digest('hex')])).rows[0];
     if(!row)fail('connect_not_found',404);
+    if(row.return_to?code===undefined||!timingSafeEqual(Buffer.from(code,'hex'),Buffer.from(this.returnCode(row.id),'hex')):code!==undefined)fail('connect_code_invalid');
     if(await this.expired(c,row.id))return state('expired');
     if(row.state==='denied')return state('denied');
     if(row.state==='pending'){
