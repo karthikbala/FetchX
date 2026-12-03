@@ -30,7 +30,7 @@ export type DocPage = {
   title: string;
   description: string;
   group: 'Getting started' | 'API reference' | 'Guides';
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   endpoint?: string;
   sections: DocSection[];
 };
@@ -47,6 +47,14 @@ const getPrices = contractOperation('getPrices');
 const getMe = contractOperation('getMe');
 const sendFeedback = contractOperation('sendFeedback');
 const getFeedback = contractOperation('getFeedback');
+const createLogin = contractOperation('createLogin');
+const loginOperations = contractOperations.filter(operation => operation.path.startsWith('/v1/logins'));
+const createBrowserSession = contractOperation('createBrowserSession');
+const sessionOperations = contractOperations.filter(operation => operation.path.startsWith('/v1/browser-sessions'));
+// Operations whose JSON body is documented field by field in their own section.
+const bodyTables = new Set(['createLogin', 'updateLogin', 'createBrowserSession', 'fillBrowserSession', 'sendFeedback']);
+const pypi = 'https://pypi.org/project/fetchx-sdk/';
+const sdkGuide = 'https://github.com/karthikbala/FetchX/blob/main/clients/python-sdk/README.md';
 const scopeText = (scope: string | undefined) => scope === 'any' ? 'any valid API key' : scope ? '`' + scope + '`' : 'none';
 const hostedApi = 'https://app.fetchx.ai';
 const json = (value: unknown) => JSON.stringify(value, null, 2);
@@ -60,6 +68,16 @@ const pending = responseExample(createFetch, 'pending', '202');
 const batchRequest = requestExample(createBatch, 'urls');
 const batchQueued = responseExample(createBatch, 'queued', '202');
 
+// A JSON value written as a Python literal, for the SDK examples.
+function python(value: unknown): string {
+  if (value === null) return 'None';
+  if (value === true) return 'True';
+  if (value === false) return 'False';
+  if (Array.isArray(value)) return '[' + value.map(python).join(', ') + ']';
+  if (typeof value === 'object') return '{' + Object.entries(value as Record<string, unknown>).map(([key, item]) => JSON.stringify(key) + ': ' + python(item)).join(', ') + '}';
+  return JSON.stringify(value);
+}
+
 function fetchSnippets(body: Record<string, unknown>): DocSnippet[] {
   return [
     { label: 'cURL', language: 'bash', code: `curl "$FETCHX_URL/v1/fetch" \\
@@ -72,12 +90,14 @@ const fetchx = new FetchXClient({url: process.env.FETCHX_URL, token: process.env
 const result = await fetchx.fetch(${JSON.stringify(body)});
 if (result.status === 'succeeded') console.log(result.data);
 else console.log(result.error.code, result.error.next);` },
-    { label: 'Python', language: 'python', code: `import os
-from clients.python import FetchXClient
+    { label: 'Python', language: 'python', code: `from fetchx import FetchX
 
-fetchx = FetchXClient(os.environ['FETCHX_URL'], os.environ['FETCHX_TOKEN'])
-result = fetchx.fetch(**${JSON.stringify(body)})
-print(result['status'], result['error'] or result['data'])` },
+fx = FetchX()
+result = fx.fetch(${python(body)})
+if result.ok:
+    print(result.data)
+else:
+    print(result.error_code, result.next_action)` },
   ];
 }
 
@@ -90,6 +110,7 @@ function operationSection(operation: (typeof contractOperations)[number]): DocSe
   if (operation.description) blocks.push({ kind: 'text', text: operation.description });
   const parameters = parameterRows(operation);
   if (parameters.length) blocks.push({ kind: 'table', headers: ['Parameter', 'In', 'Type', 'Required', 'Description'], rows: parameters });
+  if (bodyTables.has(operation.operationId)) blocks.push({ kind: 'table', headers: ['Body field', 'Type', 'Required', 'Description'], rows: requestRows(operation) });
   if (operation.method !== 'DELETE' && isJson(operation) && operation.responses['200'] && 'content' in operation.responses['200']
     && operation.responses['200'].content?.['application/json']) {
     blocks.push({ kind: 'table', headers: ['Response field', 'Type', 'Description'], rows: responseRows(operation) });
@@ -131,16 +152,32 @@ const requestErrorRows = [
   ['410', '`route_retired`', 'The route was retired. `error.details.replacement` says what to use, and `retired_in` the version that removed it.'],
   ['410', '`content_expired`', 'The request\'s content expired (7 days) or was deleted, so its body or its next page can no longer be read. Fetch it again.'],
   ['413', '`request_too_large`', 'The request body is over 1 MB.'],
-  ['429', '`too_many_requests`', 'The project has too many requests running. Wait `retry_after_seconds`.'],
+  ['429', '`too_many_requests`', 'The project has too many requests running, or as many browser sessions open as it may: `error.details.limit` is `requests` or `browser_sessions`, with `max` and `running` (see `concurrency` in `GET /v1/me`). Wait `retry_after_seconds`.'],
   ['503', '`unavailable`', 'FetchX cannot take work right now. Wait for `Retry-After` (also `retry_after_seconds`) and resend with the same key.'],
   ['503', '`extract_unavailable`', 'The request asks for `extract`, and FetchX cannot read pages into JSON right now. Nothing was fetched or charged. Wait `retry_after_seconds`, or send it without `extract`.'],
   ['503', '`maintenance`', 'Planned maintenance has paused the API. Nothing was run or charged. Wait for `Retry-After` and resend with the same key; `error.details.status_url` shows progress.'],
-];
+  ['400', '`secret_not_allowed_here`', 'The request carries `secrets` together with an option that cannot take them: a screenshot, `extract`, `capture.unmask`, `webhook_url`, or a batch. `error.details.field` names it.'],
+  ['409', '`login_exists`', 'The project already has a saved login for that username on that site. `error.details.id` names it: change it with `PATCH /v1/logins/{id}` instead.'],
+  ['409', '`login_limit`', 'The project has as many saved logins as it may (`error.details.max`).'],
+  ['410', '`not_stored`', 'The request was made with `store: false` (or with `secrets`), so its content was returned once and not kept: it was read already, or 15 minutes went by.'],
+  ['404', '`browser_session_not_found`', 'No browser session with that id in this project.'],
+  ['410', '`browser_session_closed`', 'The browser session has ended. `GET /v1/browser-sessions/{id}` returns its receipt.'],
+  ['404', '`secret_not_found`', 'A fill named a secret the session does not have (`error.details.secret`).'],
+  ['403', '`secret_origin_mismatch`', 'The frame a fill would type into is not at one of the origins the secret may be typed into.'],
+  ['403', '`secret_insecure`', 'Secrets are typed only into https pages.'],
+  ['400', '`secret_request_invalid`', 'The fill was refused; `error.details` says why.'],
+  ['400', '`fill_invalid`', 'A fill field is missing or wrong; `error.details.field` names it.'],
+  ['409', '`fill_frame_not_found`', 'No frame of the session matches `frame_url`.'],
+  ['409', '`fill_failed`', 'The field could not be filled; `error.details.reason` says why.'],
+  ['503', '`command_timeout`', 'The session’s browser did not answer in time, so it may not have typed. Retry the fill, or check the page.'],
+  ['503', '`browser_worker_unavailable`', 'The machine running the session’s browser cannot be reached, so it may not have typed. Retry the fill, or check the page.'],
+].sort((a, b) => Number(a[0]) - Number(b[0]));
 const fetchErrorRows = [
   ['`blocked`', 'The site refused every route FetchX was allowed to try: a 403, a challenge page, or a captcha that could not be solved.', '`retry_later` (900 s, or the site’s own wait). With `route` set: `use_auto`.', 'Yes, after the wait. With `use_auto`: no, remove `route` first.'],
   ['`rate_limited`', 'The site returned 429, even after fresh residential IPs.', '`retry_after`, with the site’s own wait (60 s when it gives none)', 'Yes, after the wait'],
   ['`content_missing`', 'The page loaded on every route tried, but without what `expect` asked for, or without a required `extract` field. `data` shows what came back; `data.extract_report` names the fields.', '`check_expect` (300 s)', 'Yes, after the wait, if `expect` and `required` are right for this page. Otherwise fix them first.'],
-  ['`login_required`', 'The site returned 401.', '`provide_credentials`: send its cookie or Authorization header', 'No: add the credentials first'],
+  ['`login_required`', 'The site asked for a sign-in (a sign-in form, or a 401), and the project has no saved login for it. When it asked late, with too little of the request’s time left to sign in, nothing was typed and the action is `retry_later` (5 s).', '`provide_credentials`: save a login with `POST /v1/logins`, or send the site’s cookie or Authorization header. Asked late: `retry_later`.', 'No: add a login or credentials first. Asked late: yes, with a higher `timeout_ms` (150000 or more).'],
+  ['`login_failed`', 'FetchX sent the saved login and the site did not accept it: its sign-in form came back (`attempts[].sign_in` `rejected`) or it asked for a one-time code (`code_required`). Or the sign-in got no clear answer (`failed`), or the form’s button never enabled so the password was never sent (`not_sent`).', '`update_login` (rejected or code required: FetchX will not type it again until you update it), or `retry_later`', 'With `update_login`: no, check the login by signing in yourself, then `PATCH /v1/logins/{id}`. With `retry_later`: yes, after the wait.'],
   ['`site_error`', 'The site returned a 5xx error.', '`retry_later` (300 s)', 'Yes, after the wait'],
   ['`unreachable`', 'DNS, connection or TLS failed on every route.', '`check_url` (300 s)', 'Yes, once the URL is right, after the wait'],
   ['`url_not_allowed`', 'The site resolves, or redirects, to a private or reserved address.', '`check_url`', 'No: FetchX only fetches public sites'],
@@ -150,6 +187,8 @@ const fetchErrorRows = [
   ['`too_large`', 'The response is over 10 MB, or the rendered page is over 5 MB.', '`render_never` for large files', 'No: send it with `render: never`'],
   ['`uncertain`', 'The outcome is unknown: FetchX restarted while it ran, or the connection dropped after a POST was sent.', 'GET and HEAD: `retry_later` (5 s). Other methods: `recover`.', 'GET and HEAD: yes. Other methods: no, check the site first, because it may have acted on the request.'],
   ['`next_page_missing`', 'A next page reached by clicking or scrolling could not be reached again: when FetchX opened the list, its Next control was gone. The list may have changed.', '`refetch_previous`: fetch the earlier page again, then ask for its next page', 'No: fetch the earlier page again first'],
+  ['`extract_unavailable`', 'FetchX could not read the page into JSON: its extraction models or spend allowance were unavailable for now. Not charged.', '`retry_later` (300 s)', 'Yes, after the wait, or without `extract`'],
+  ['`secret_egress_blocked`', 'A script, form or redirect would have carried one of the request’s `secrets` to an origin outside its `origins`, so FetchX stopped it and made no further attempt. Not charged.', '`check_origins`', 'No: if that origin should get the secret, add it to the secret’s `origins` (and `allow_hosts`) first'],
   ['`action_failed`', 'One of the request’s `actions` failed (`error.details.action_index`; `data.actions[i].error` says why, such as `selector_not_found` or `timeout`), or the page did not answer 2xx, so none ran (`page_not_ok`). `data` holds the page as it was then. Not charged.', '`fix_actions`', 'No: fix the action first'],
 ];
 
@@ -167,6 +206,8 @@ export const docPages: DocPage[] = [
           { kind: 'text', text: 'Sign up, create a project (your first project gets trial credits), and create an API key under API keys. The key is shown once: keep it in your server environment.' },
           { kind: 'link', label: 'Create an account', href: '/signup' },
           { kind: 'code', title: 'Environment', snippets: [{ label: 'Shell', language: 'bash', code: `export FETCHX_URL='${hostedApi}'\nexport FETCHX_TOKEN='fxk_...'` }] },
+          { kind: 'text', text: 'Any HTTP client works. In Python, the SDK (`pip install fetchx-sdk`) waits for slow pages, resends safely and caps what you spend; in JavaScript, a one-file client does the waiting and resending.' },
+          { kind: 'link', label: 'SDKs and clients', href: '/docs/sdks' },
         ],
       },
       {
@@ -184,7 +225,7 @@ export const docPages: DocPage[] = [
         title: 'Read the result',
         blocks: [
           { kind: 'text', text: 'A fetch that ran answers HTTP 200 with `status: succeeded` or `status: failed`. `data` holds what the site answered, `attempts` lists every route tried, and `credits.charged` is what it cost: 0 unless it succeeded. `credits.balance` is what the project has left, and `credits.breakdown` shows how the charge was made up.' },
-          { kind: 'text', text: '`page_status` says what the page was: `content`, `not_found` (the site’s real 404), `empty`, `challenge` or `error`. `challenge` names any bot wall FetchX met on the way, such as `cloudflare` or `datadome`, and whether it got past it by rotating IPs, solving a captcha or waiting.' },
+          { kind: 'text', text: '`page_status` says what the page was: `content`, `not_found` (the site’s real 404), `empty`, `challenge`, `login_required` (the site asked for a sign-in) or `error`. `challenge` names any bot wall FetchX met on the way, such as `cloudflare` or `datadome`, and whether it got past it by rotating IPs, solving a captcha or waiting.' },
           { kind: 'code', title: 'Succeeded', snippets: [{ label: 'JSON', language: 'json', code: json(succeeded) }] },
           { kind: 'text', text: 'A failed fetch says what happened and what to do next, in `error.next`. It is never charged.' },
           { kind: 'code', title: 'Failed', snippets: [{ label: 'JSON', language: 'json', code: json(failed) }] },
@@ -250,6 +291,76 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'sdks',
+    title: 'SDKs and clients',
+    description: 'The Python SDK on PyPI, the one-file JavaScript client, and what they handle for you.',
+    group: 'Getting started',
+    sections: [
+      {
+        id: 'python',
+        title: 'Python SDK',
+        blocks: [
+          { kind: 'text', text: '`fetchx-sdk` is on PyPI for Python 3.9 and newer: a synchronous and an asyncio client (`AsyncFetchX`), typed results, and an in-memory `FakeFetchX` for tests that run without the network. `FetchX()` reads `FETCHX_TOKEN` (and `FETCHX_URL` when set) from the environment, or the key Connect saved.' },
+          { kind: 'code', title: 'Install', snippets: [{ label: 'Shell', language: 'bash', code: 'pip install fetchx-sdk' }] },
+          { kind: 'code', title: 'Fetch a page', snippets: [
+            { label: 'Python', language: 'python', code: `from fetchx import FetchX
+
+fx = FetchX()
+result = fx.fetch(url="https://shop.example.com/p/42", formats=["markdown"])
+if result.ok:
+    print(result.markdown, result.credits, result.step)
+else:
+    print(result.error_code, result.next_action, result.retry_with_new_key)` },
+          ] },
+          { kind: 'table', headers: ['What it handles', 'How'], rows: [
+            ['Waiting', '`fetch()` and `next()` wait through 202 answers, polling until the result is in (up to 10 minutes unless you set `max_wait`).'],
+            ['Safe resends', 'Every request carries an `idempotency_key`, made for you when you give none. After a lost answer, a 429 or a 503, the same body is sent again with the same key, so it runs and is charged once.'],
+            ['Failures', 'A refused call raises `FetchXError` with its `code`. A fetch that ran and failed is returned, with `error_code` and `next_action`; `FetchX(retry_failed=2)` retries it with a new key when `retry_with_new_key` says that can help.'],
+            ['Pacing', 'Single fetches to the same site take turns, across threads and tasks (`per_site`), while other sites run alongside. Batches are paced by FetchX.'],
+            ['Spending', '`FetchX(max_credits=60)` caps each request; `spend_limit` caps what the client may spend in all, and raises `SpendLimitReached` before anything is sent.'],
+            ['The rest of the API', 'Next pages, batches (`run_batch`), network capture, estimates, balance, `me()`, prices, feedback, saved logins and browser sessions, with an `on_call` hook after every call.'],
+          ] },
+          { kind: 'link', label: 'fetchx-sdk on PyPI', href: pypi },
+          { kind: 'link', label: 'The Python SDK guide', href: sdkGuide },
+        ],
+      },
+      {
+        id: 'connect',
+        title: 'Get a key with Connect',
+        blocks: [
+          { kind: 'text', text: '`connect()` asks the user to approve your tool on fetchx.ai, with the credit limits you ask for, and saves the key in an owner-only file (`~/.config/fetchx/credentials`) that `FetchX()` reads when `FETCHX_TOKEN` is not set. An agent whose tool calls must return quickly uses `connect_start()` and then `connect_finish()`; from a shell, `python -m fetchx connect`.' },
+          { kind: 'code', title: 'Connect from Python', snippets: [{ label: 'Python', language: 'python', code: `from fetchx import FetchX, connect
+
+connect(client_name="My crawler", limits={"credits_per_day": 500, "expires_in_days": 30}, save=True)
+fx = FetchX()
+print(fx.me().project_id)` }] },
+          { kind: 'link', label: 'How Connect works', href: '/docs/authentication#connect' },
+        ],
+      },
+      {
+        id: 'javascript',
+        title: 'JavaScript client',
+        blocks: [
+          { kind: 'text', text: '`clients/javascript.mjs` is one file with no dependencies, for Node.js and other runtimes with `fetch`: copy it into your project. It waits through 202 answers, resends with the same key after a lost answer, a 429 or a 503, and has a method for every endpoint, batches, saved logins and browser sessions included. `connect-client.mjs` runs a command with a key the user approved (see the coding agent guide).' },
+          { kind: 'code', title: 'Fetch with the JavaScript client', snippets: [{ label: 'JavaScript', language: 'javascript', code: `import {FetchXClient} from './clients/javascript.mjs';
+
+const fetchx = new FetchXClient({url: process.env.FETCHX_URL, token: process.env.FETCHX_TOKEN});
+const result = await fetchx.fetch({url: 'https://shop.example.com/p/42', formats: ['markdown']});
+console.log(result.status, result.error?.next ?? result.data.markdown);` }] },
+          { kind: 'link', label: 'The clients on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/clients' },
+        ],
+      },
+      {
+        id: 'http',
+        title: 'Any HTTP client',
+        blocks: [
+          { kind: 'text', text: 'The API is JSON over HTTPS, so any language works without an SDK. Send `Authorization: Bearer fxk_...`, keep the `idempotency_key` you send so a lost answer can be resent safely, and act on `error.next` when a fetch fails. The OpenAPI contract describes every route and can generate a client.' },
+          openApiLink,
         ],
       },
     ],
@@ -325,7 +436,7 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         blocks: [
           { kind: 'text', text: 'Without `route`, FetchX climbs this ladder one step at a time until the site gives its real answer. It starts at the step that worked for this site in the last few days, skips steps that are resting after failures, and never goes past `max_attempts`, `max_credits` or `timeout_ms`. Only the step that got the data is charged, at the price shown.' },
           { kind: 'table', headers: ['Step', 'Route', 'Credits'], rows: ladderRows },
-          { kind: 'text', text: 'A page whose content is drawn by JavaScript (next to no text, a page that says it needs JavaScript, or content that arrives as script data) moves straight to a browser. A 429 moves to a fresh residential IP. In a browser, Turnstile, reCAPTCHA, hCaptcha and MTCaptcha challenges (and DataDome, where enabled) are solved when they stand in the way, for 10 credits more. A captcha on a form that still needs your details (a sign-in) is not solved, since a token alone cannot get past it. `render: always` (or `wait_for`, or a screenshot) starts at step 4; `render: never` stops at step 3.' },
+          { kind: 'text', text: 'A page whose content is drawn by JavaScript (next to no text, a page that says it needs JavaScript, or content that arrives as script data) moves straight to a browser. A 429 moves to a fresh residential IP. In a browser, Turnstile, reCAPTCHA, hCaptcha and MTCaptcha challenges (and DataDome, where enabled) are solved when they stand in the way, for 10 credits more. A captcha in a form that still needs your details, such as a sign-in, is solved only when that form gets filled in: by FetchX with a saved login, or by your own `actions` with `solve_captcha`, since a token alone cannot get past it. `render: always` (or `wait_for`, or a screenshot) starts at step 4; `render: never` stops at step 3.' },
           { kind: 'text', text: 'Only GET and HEAD climb. Any other method gets one attempt on the first allowed route and is never resent, because it may change data on the site.' },
           { kind: 'text', text: '`fix_headers` (on by default) replaces automation User-Agents such as curl or python-requests with a browser one and adds a missing Accept and Accept-Language. Your own cookies and Authorization header are sent as given.' },
         ],
@@ -401,6 +512,15 @@ curl -G "$FETCHX_URL/v1/fetch/$ID/network" -H "Authorization: Bearer $FETCHX_TOK
         ],
       },
       {
+        id: 'sign-in',
+        title: 'Pages behind a sign-in',
+        blocks: [
+          { kind: 'text', text: 'Save a site’s username and password once with `POST /v1/logins`, and a request whose page asks for a sign-in on that site signs in by itself, solving a captcha in the form if one shows, and keeps the session for the project’s later requests. `login` picks a saved login (or `false` for none). For a password you do not want FetchX to keep, send it in `secrets` and type it with a `fill_secret` action. For a flow your own code steers step by step, drive a browser session with Playwright.' },
+          { kind: 'link', label: 'Saved logins', href: '/docs/logins' },
+          { kind: 'link', label: 'Browser sessions', href: '/docs/browser-sessions' },
+        ],
+      },
+      {
         id: 'response',
         title: 'The response',
         blocks: [
@@ -449,13 +569,12 @@ const batch = await fetchx.submitBatch(${JSON.stringify(batchRequest)});
 for await (const item of fetchx.batchResults(batch.id)) {
   console.log(item.index, item.status, item.result?.data?.markdown?.slice(0, 200));
 }` },
-            { label: 'Python', language: 'python', code: `import os
-from clients.python import FetchXClient
+            { label: 'Python', language: 'python', code: `from fetchx import FetchX
 
-fetchx = FetchXClient(os.environ['FETCHX_URL'], os.environ['FETCHX_TOKEN'])
-batch = fetchx.submit_batch(${JSON.stringify(batchRequest.items)}, defaults=${JSON.stringify(batchRequest.defaults)})
-for item in fetchx.batch_results(batch['id']):
-    print(item['index'], item['status'])` },
+fx = FetchX()
+batch = fx.submit_batch(${python(batchRequest.items)}, defaults=${python(batchRequest.defaults)})
+for item in fx.batch_results(batch.id):
+    print(item.index, item.status)` },
           ] },
           { kind: 'code', title: 'Queued', snippets: [{ label: 'JSON', language: 'json', code: json(batchQueued) }] },
         ],
@@ -473,13 +592,155 @@ for item in fetchx.batch_results(batch['id']):
     ],
   },
   {
+    slug: 'logins',
+    title: 'Saved logins',
+    description: 'Save a site’s username and password once; FetchX signs in when a page asks and keeps the session.',
+    group: 'API reference',
+    method: createLogin.method,
+    endpoint: createLogin.path,
+    sections: [
+      {
+        id: 'how-it-works',
+        title: 'How FetchX signs in',
+        blocks: [
+          { kind: 'text', text: 'Save a login with the `site` whose sign-in form gets it (a host such as `login.example.com`), the `username` and the `password`, and an optional `name`. When a page a request reads asks for a sign-in on that site (its host or a subdomain, over https), FetchX fills in the sign-in form in a browser, solves a captcha in the form if one shows, sends it, and keeps the signed-in session for the project’s later requests. Requests use that session first and sign in again only when the site asks, even when it asks late, after `wait_for` or your actions.' },
+          { kind: 'text', text: 'The password is stored encrypted. It is never returned or logged, never typed on another host, and taken out of stored pages and network captures. A site that asks for a one-time code after the password cannot be signed in to. Logins are free, up to 50 per project.' },
+          { kind: 'code', title: 'Save a login', snippets: [
+            { label: 'Python', language: 'python', code: `import os
+from fetchx import FetchX
+
+fx = FetchX()
+login = fx.save_login(site="login.example.com", username="ops@example.com",
+                      password=os.environ["PORTAL_PASSWORD"], name="Portal")
+print(login.id, login.status)` },
+            { label: 'JSON', language: 'json', code: json(requestExample(createLogin, 'login')) },
+          ] },
+          { kind: 'note', title: 'Keep the password out of your code', text: 'Read it from your own secret store when you save the login, and never put it in a request’s URL, a command line or a log. Repeated wrong passwords can lock an account: check a login by signing in yourself before you update it.' },
+        ],
+      },
+      {
+        id: 'requests',
+        title: 'Requests that sign in',
+        blocks: [
+          { kind: 'text', text: 'A request needs nothing extra: when the project has exactly one login for the request’s registrable domain, it is used (a login for `login.example.com` serves requests to `app.example.com`). Set `login` to a login’s id to pick one, for example when the sign-in is on another domain such as a single sign-on provider, or to `false` to never sign in. A request that sends its own Cookie or Authorization header uses no saved login. Give a request that may have to sign in room: a `timeout_ms` of 150000 or more leaves time for the form and a captcha in it.' },
+          { kind: 'code', title: 'Read a page behind a sign-in', snippets: [{ label: 'JSON', language: 'json', code: json({ url: 'https://app.example.com/orders', login: '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b', formats: ['markdown'], timeout_ms: 150000 }) }] },
+          { kind: 'text', text: 'Each browser attempt that met a sign-in reports `attempts[].sign_in`: `passed`, `rejected` (the sign-in form came back), `code_required` (the site asked for a one-time code), `failed` (no clear answer), `not_sent` (FetchX filled in the form, but its button never enabled, so the password never reached the site) or `no_login`. Once FetchX has sent a login on a page, the request makes no further attempts.' },
+        ],
+      },
+      {
+        id: 'failures',
+        title: 'When a sign-in does not work',
+        blocks: [
+          { kind: 'table', headers: ['Error', 'What happened', 'next.action'], rows: [
+            ['`login_required`', 'The site asked for a sign-in and the project has no saved login for it.', '`provide_credentials`: save a login, or send the site’s cookie'],
+            ['`login_required`', 'The site asked late, with less than 45 seconds of the request’s time left. Nothing was typed; the saved session was dropped, so the next request signs in from the start.', '`retry_later` (5 s), with a higher `timeout_ms`'],
+            ['`login_failed`', 'The site rejected the login, or asked for a one-time code. FetchX will not type it again until you change it with `PATCH /v1/logins/{id}`.', '`update_login`'],
+            ['`login_failed`', 'The sign-in got no clear answer, or its button never enabled (`not_sent`, the login’s standing is unchanged). After a few unclear sign-ins in a row the login is set aside until you update it.', '`retry_later`'],
+          ] },
+          { kind: 'text', text: 'Neither error is charged, and `page_status` is `login_required` for both. A login’s `status` (`new`, `signed_in`, `rejected` or `code_required`) and `last_sign_in` say how it last went. With `allow_hosts`, a form whose button waits for a script or a call on another host shows that host in `data.blocked_requests`; captcha widgets load whatever the list says.' },
+          { kind: 'link', label: 'Errors and next steps', href: '/docs/errors#fetch-errors' },
+        ],
+      },
+      {
+        id: 'secrets',
+        title: 'A password FetchX does not keep',
+        blocks: [
+          { kind: 'text', text: 'To use a password without saving it, send it in the request’s `secrets`, by name and with the `origins` it may be typed into, and type it with a `fill_secret` action; over HTTP, `{{secret.<name>}}` in the body or a header is replaced as it is sent. FetchX holds it in memory while the request runs and keeps nothing of the page: the result is returned once and then deleted, as with `store: false`. A request with secrets needs `allow_hosts`, and if a page tries to send a secret to another origin, FetchX stops it and the request fails with `secret_egress_blocked`.' },
+          { kind: 'link', label: 'Sign in through a captcha with actions', href: '/docs/fetch#actions' },
+        ],
+      },
+      ...loginOperations.map(operationSection),
+    ],
+  },
+  {
+    slug: 'browser-sessions',
+    title: 'Browser sessions',
+    description: 'A Camoufox browser you drive yourself with Playwright, held to your hosts and billed once per session.',
+    group: 'API reference',
+    method: createBrowserSession.method,
+    endpoint: createBrowserSession.path,
+    sections: [
+      {
+        id: 'overview',
+        title: 'Drive a browser yourself',
+        blocks: [
+          { kind: 'text', text: 'When a flow needs more than a request’s `actions` (many steps, decisions in your own code, uploads or downloads), start a browser session. FetchX starts Camoufox, a hardened Firefox, on its own servers and answers with a `ws_url` that Playwright connects to. You drive `browser.contexts[0]` as if the browser ran on your machine, and it reaches sites through FetchX’s exit: a datacenter IP by default, or a residential one with `route`.' },
+          { kind: 'text', text: '`allow_hosts` is required. Every request a page or a frame makes, cross-origin frames included, reaches FetchX’s own handler before any route you add, and one to a host off the list is refused before it leaves FetchX; workers’ requests and WebSockets are held to the list by FetchX’s proxy. What was refused is listed in `blocked_requests`. List a captcha vendor’s hosts too if a page you drive shows one. FetchX never records what the pages show or what is typed.' },
+        ],
+      },
+      {
+        id: 'connect',
+        title: 'Connect with Playwright',
+        blocks: [
+          { kind: 'code', title: 'Install the SDK and Playwright 1.62', snippets: [
+            { label: 'Python', language: 'bash', code: 'pip install fetchx-sdk "playwright==1.62.*"' },
+            { label: 'Node.js', language: 'bash', code: 'npm install playwright@1.62' },
+          ] },
+          { kind: 'code', title: 'Start a session and drive it', snippets: [
+            { label: 'Python', language: 'python', code: `import os
+from fetchx import FetchX
+from playwright.sync_api import sync_playwright
+
+fx = FetchX()
+session = fx.create_browser_session(allow_hosts=["portal.example.com"], ttl_s=300)
+with sync_playwright() as p:
+    browser = p.firefox.connect(session.ws_url, headers={"Authorization": "Bearer " + os.environ["FETCHX_TOKEN"]})
+    page = browser.contexts[0].new_page()
+    page.goto("https://portal.example.com/search")
+    print(page.title())
+receipt = fx.close_browser_session(session)
+print(receipt.close_reason, receipt.credits_charged)` },
+            { label: 'Node.js', language: 'javascript', code: `import {firefox} from 'playwright';
+import {FetchXClient} from './clients/javascript.mjs';
+
+const fetchx = new FetchXClient({url: process.env.FETCHX_URL, token: process.env.FETCHX_TOKEN});
+const session = await fetchx.createBrowserSession({allow_hosts: ['portal.example.com'], ttl_s: 300});
+const browser = await firefox.connect(session.ws_url, {headers: {Authorization: 'Bearer ' + process.env.FETCHX_TOKEN}});
+const page = await browser.contexts()[0].newPage();
+await page.goto('https://portal.example.com/search');
+console.log(await page.title());
+const receipt = await fetchx.closeBrowserSession(session.id);
+console.log(receipt.close_reason, receipt.credits.charged);` },
+          ] },
+          { kind: 'text', text: 'Use the Playwright release in `playwright.version` (any patch of `playwright.client`, 1.62 today); another one is refused with HTTP 428 when it connects. No `playwright install` is needed, since the browser runs on FetchX. Send an API key of the project with `fetch:write` when you connect: the URL alone is useless without it. Up to 4 clients may be connected at once, and a client may disconnect and connect again while the session is open. New contexts, closing the browser, launching browsers, tracing, screencasts, CDP and files on FetchX’s side are refused; upload files from your side and save downloads on your side.' },
+        ],
+      },
+      {
+        id: 'secrets',
+        title: 'Passwords and saved logins',
+        blocks: [
+          { kind: 'text', text: 'Give the session `secrets` (by name, with the `origins` each may be typed into) or a saved `login` whose site is on `allow_hosts`; a login’s signed-in cookies are in the browser from the start. Type them with `POST /v1/browser-sessions/{id}/fill`: FetchX types the value into the field itself, so it never reaches your client, and takes it out of everything the session sends you. A page that tries to send a secret to another origin is stopped, and the receipt lists it in `secret_egress`.' },
+          { kind: 'code', title: 'Type a password', snippets: [{ label: 'Python', language: 'python', code: `session = fx.create_browser_session(
+    allow_hosts=["portal.example.com", "login.example.com"],
+    secrets={"password": {"value": os.environ["PORTAL_PASSWORD"], "origins": ["https://login.example.com"]}})
+with sync_playwright() as p:
+    browser = p.firefox.connect(session.ws_url, headers={"Authorization": "Bearer " + os.environ["FETCHX_TOKEN"]})
+    page = browser.contexts[0].new_page()
+    page.goto("https://login.example.com/sign-in")
+    page.fill("#user", "ops@example.com")
+    fx.fill_browser_session(session, secret="password", selector="#password", frame_url="https://login.example.com/")
+    page.click("button[type=submit]")` }] },
+        ],
+      },
+      {
+        id: 'lifetime',
+        title: 'How long it runs and what it costs',
+        blocks: [
+          { kind: 'text', text: 'A session runs up to `ttl_s` (30 to 900 seconds, 300 by default) and closes sooner when you DELETE it, when your client sends nothing or no client is connected for `idle_ttl_s` (10 to 120 seconds, 60 by default), or when it reaches its traffic limit. `close_reason` says which. `GET /v1/browser-sessions/{id}` returns the session while it is open and its receipt once it has closed, kept for 90 days.' },
+          { kind: 'text', text: 'A session costs a flat 10 credits over a datacenter IP, or 25 over a residential IP with 5 MB included and 5 credits per MB after that (`browser_sessions` in `GET /v1/prices`). The price is held when it starts and charged once when it ends, up to `max_credits`, whatever the reason it closed, except when its browser failed (`close_reason` `error`), which costs nothing. A project may have a few sessions open at once (`concurrency.browser_sessions` in `GET /v1/me`), and each also counts as a running request.' },
+        ],
+      },
+      ...sessionOperations.map(operationSection),
+    ],
+  },
+  {
     slug: 'results',
     title: 'Results, files and history',
     description: 'Read a result, download its body or screenshot, list requests and delete stored content.',
     group: 'API reference',
     sections: [
-      ...contractOperations.filter(operation => ![createFetch, createNextPage, getUsage, getBalance, createEstimate, getStatus, getMe, sendFeedback, getFeedback, ...batchOperations]
-        .includes(operation)).map(operationSection),
+      ...contractOperations.filter(operation => ![createFetch, createNextPage, getUsage, getBalance, createEstimate, getStatus, getPrices, getMe, sendFeedback,
+        getFeedback, ...batchOperations, ...loginOperations, ...sessionOperations].includes(operation)).map(operationSection),
       {
         id: 'retention',
         title: 'Retention',
@@ -540,6 +801,7 @@ for item in fetchx.batch_results(batch['id']):
           { kind: 'text', text: 'When a request is admitted, FetchX reserves up to `max_credits` or the price of the most expensive step it might use. If the balance cannot cover the cheapest step, the request is refused with 402 before anything is sent. On success it charges the price of the step that got the data, plus 10 for a solved captcha, plus 5 per MB of residential transfer beyond the first 1 MB (HTTP) or 5 MB (browser), plus 10 per started 25,000 tokens of page text read for `extract`, and releases the rest. Failed requests, uncertain ones, pages without what `expect` asked for and every earlier failed step cost nothing.' },
           { kind: 'text', text: 'Every answer carries `credits`: `charged`, `max` (what was reserved), `balance` (what the project has left) and, on success, a `breakdown` of the step price, captcha credits, traffic in MB, the MB included and the traffic credits. A browser page that costs far more than its step is paying for traffic: `block_resources` (on by default) cuts the images, video and fonts out of it.' },
           { kind: 'text', text: 'Scrolling within a page has no fee, but what it loads counts as transfer. Each next page (`POST /v1/fetch/{id}/next`) and each item of a batch is a request of its own, charged the same way: only when it succeeds, at the price of the step that got it.' },
+          { kind: 'text', text: 'A browser session (`POST /v1/browser-sessions`) is priced per session instead: 10 credits over a datacenter IP or 25 over a residential one (5 MB included, then 5 per MB), held when it starts and charged once when it ends. A session whose browser failed costs nothing. Saved logins, feedback reports, estimates and reading results are free.' },
           { kind: 'text', text: 'Trial credits and purchased credits share one balance. Purchased credits do not expire.' },
         ],
       },
@@ -640,7 +902,7 @@ export function verify(rawBody, headers, secret) {
           { kind: 'table', headers: ['Method and path', 'Key scope', 'Purpose'], rows: contractOperations.map(operation => [
             '`' + operation.method + ' ' + operation.path + '`', scopeText(operation.scope), operation.summary]) },
           openApiLink,
-          { kind: 'link', label: 'JavaScript and Python clients', href: 'https://github.com/karthikbala/FetchX/tree/main/clients' },
+          { kind: 'link', label: 'Python SDK and JavaScript client', href: '/docs/sdks' },
         ],
       },
     ],

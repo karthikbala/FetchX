@@ -18,11 +18,13 @@ const problems = [
  {number:'05',icon:'route',title:'Paying for failures',text:'Only a successful request is charged, at the price of the step that got the data.'},
 ];
 const faqs = [
- ['What is FetchX?', 'FetchX is a Web Scraping API and Web Unblocker for developers, data teams and AI agents. Send a URL; FetchX picks the cheapest route that works, uses a browser and solves captchas when it must, and returns HTML, markdown or a screenshot.'],
+ ['What is FetchX?', 'FetchX is a Web Scraping API and Web Unblocker for developers, data teams and AI agents. Send a URL; FetchX picks the cheapest route that works, uses a browser and solves captchas when it must, and returns HTML, markdown, a screenshot or JSON in the shape you ask for.'],
  ['Can I send any URL to the API?', 'Any public http or https URL. Private, local and cloud-metadata addresses are refused, checked after DNS and on every redirect.'],
  ['How do HTTP fetching and browser rendering work?', 'One endpoint, POST /v1/fetch, does both. Auto mode tries HTTP first and moves to a browser when the page is an empty JavaScript shell or HTTP is blocked. render: always starts in a browser; render: never stays on HTTP.'],
  ['What happens if a connection drops?', 'Send an idempotency_key with each request. Resending the same body with the same key returns the first result and is never charged twice.'],
  ['Am I charged for failed requests?', 'No. Blocks, timeouts and every earlier failed attempt cost nothing. A failed request returns a clear reason and a next step instead.'],
+ ['What else can a request do?', 'Read a page into JSON with a schema you give (extract), click and type before the page is read (actions), sign in with a saved site login, record the API calls the page makes, and follow its next pages. Batches run up to 1,000 URLs at the pace each site can take, and browser sessions give you a remote browser to drive with Playwright.'],
+ ['Is there an SDK?', 'Yes: pip install fetchx-sdk for Python, with waiting, safe resends, spend caps and an asyncio client. There is also a one-file JavaScript client, and any HTTP client works.'],
  ['How do I buy credits?', 'Sign in and open Credits & usage. Choose a credit pack and pay once with Stripe: card in USD or UPI in INR. Purchased credits do not expire.'],
 ];
 ---
@@ -32,7 +34,7 @@ const faqs = [
    <div class="mkt-hero-copy"><p class="mkt-eyebrow"><span class="mkt-dot"></span> WEB SCRAPING API & WEB UNBLOCKER</p><h1>Unlock the web.<br/><span>With one API.</span></h1><p class="mkt-hero-description">FetchX brings proxy routing, browser rendering and challenge handling into one API for developers, data teams and AI agents.</p><div class="mkt-actions"><a class="mkt-button mkt-button-primary" href="/signup">Start building <Icon name="arrow" size={18}/></a><a class="mkt-button mkt-button-secondary" href="/docs">Explore the API <Icon name="code" size={18}/></a></div><a class="mkt-text-link mkt-hero-agent-link" href="#agent-quickstart"><Icon name="code" size={15}/> Quickstart for coding agents <Icon name="down" size={14}/></a></div>
    <div class="mkt-hero-visual"><HeroPipeline/></div>
   </section>
-  <div class="mkt-capabilities mkt-container"><span class="mkt-micro">ONE ACCESS LAYER</span><span><Icon name="route" size={16}/> Auto routing</span><span><Icon name="code" size={16}/> Browser rendering</span><span><Icon name="lock" size={16}/> Captcha solving</span><span><Icon name="file" size={16}/> Markdown output</span></div>
+  <div class="mkt-capabilities mkt-container"><span class="mkt-micro">ONE ACCESS LAYER</span><span><Icon name="route" size={16}/> Auto routing</span><span><Icon name="code" size={16}/> Browser rendering</span><span><Icon name="lock" size={16}/> Captcha solving</span><span><Icon name="file" size={16}/> Markdown and JSON output</span></div>
 
   <AgentQuickstart/>
 

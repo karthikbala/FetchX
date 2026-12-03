@@ -1089,7 +1089,7 @@ export interface components {
             result: "success" | "answered" | "blocked" | "rate_limited" | "login_required" | "login_failed" | "site_error" | "needs_browser" | "content_missing" | "unreachable" | "failed" | "too_large" | "uncertain" | "not_admitted" | "url_not_allowed";
             /** @description The underlying error, when result is not_admitted or failed. */
             code?: string;
-            /** @description On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha when only its captcha says). */
+            /** @description On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha when only its captcha says), or geo when the page said the site is not offered where the step's exit IP is (a country chooser, a 'not available in your region' page, HTTP 451). */
             challenge?: string;
             /** @description On a content_missing step, the expect conditions the page did not meet, and extract:<field> for each required extract field it did not show. */
             missing?: (string | ("selector" | "text" | "min_markdown_length") | unknown)[];

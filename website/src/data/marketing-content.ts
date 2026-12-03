@@ -81,7 +81,7 @@ export const productPages: ProductPage[] = [
       note: 'Reserved example domain. Only url is required.',
     },
     outputs: [
-      { title: 'The content', text: 'formats picks what comes back: data.body has the page or file as received (base64 for binary, and the default), or ask for markdown, plain text, links, page metadata, parsed JSON or a screenshot.' },
+      { title: 'The content', text: 'formats picks what comes back: data.body has the page or file as received (base64 for binary, and the default), or ask for markdown, plain text, links, page metadata, parsed JSON or a screenshot. extract reads the page into JSON in your own shape.' },
       { title: 'Every attempt', text: 'attempts lists each route tried, with its result and the site’s status. skipped explains steps that were not tried.' },
       { title: 'Safe retries', text: 'Send an idempotency_key. If a response is lost, the same key and body return the first result and are never charged twice.' },
     ],
@@ -90,9 +90,15 @@ export const productPages: ProductPage[] = [
       { question: 'Can I get markdown or a screenshot?', answer: 'Yes. Ask for formats: markdown, text, links, metadata, json or screenshot. A screenshot needs a browser, so FetchX uses one.' },
       { question: 'Does an HTTP 200 mean the data is ready?', answer: 'Check status. A fetch that ran answers HTTP 200 with status succeeded or failed; a 404 page is the site’s real answer and counts as succeeded. Validate the content against what your application expects.' },
       { question: 'What happens with POST requests?', answer: 'Methods other than GET and HEAD get exactly one attempt and are never resent, because they may change data on the site.' },
+      { question: 'Can I get JSON fields instead of a page?', answer: 'Yes. Pass extract with a small JSON Schema, one record or every record on a list page. Each value is checked against the page and comes back null rather than guessed. It adds 10 credits per started 25,000 tokens of page text; most pages are one unit.' },
+      { question: 'Can I send many URLs at once?', answer: 'Yes. A batch takes up to 1,000 URLs or request bodies in one call and runs them at the pace each site can take, with results by webhook or page by page. Each item is charged only if it succeeds.' },
+      { question: 'Is there an SDK?', answer: 'Yes. pip install fetchx-sdk for Python, with waiting, safe resends, spend caps and an asyncio client, or copy the one-file JavaScript client. Any HTTP client works too.' },
     ],
     docs: [
       { label: 'POST /v1/fetch', href: '/docs/fetch' },
+      { label: 'Get JSON in your own shape', href: '/docs/fetch#extract' },
+      { label: 'Batches', href: '/docs/batches' },
+      { label: 'SDKs and clients', href: '/docs/sdks' },
       { label: 'Errors and next steps', href: '/docs/errors' },
       { label: 'Credits and usage', href: '/docs/billing' },
     ],
@@ -140,18 +146,20 @@ export const productPages: ProductPage[] = [
       note: 'A failed request is never charged.',
     },
     outputs: [
-      { title: 'A stable error code', text: 'blocked, rate_limited, login_required, site_error, unreachable, timeout and more, each with a next action.' },
+      { title: 'A stable error code', text: 'blocked, rate_limited, login_required, login_failed, site_error, unreachable, timeout and more, each with a next action.' },
       { title: 'The site’s last answer', text: 'data holds the last response, such as the block page, so you can see what the site said.' },
       { title: 'Learning per site', text: 'Routes that worked go first next time; routes that keep failing rest for a while instead of being retried.' },
     ],
     faq: [
       { question: 'Does FetchX get past every block?', answer: 'No service can promise that. FetchX tries every route you allow and stops with a clear reason when the site still refuses.' },
       { question: 'Can I cap the cost?', answer: 'Yes. max_credits skips steps that would cost more, and max_attempts and timeout_ms bound the work.' },
-      { question: 'Are blocked requests charged?', answer: 'No. Only a successful request is charged, at the price of the step that got the data.' },
+      { question: 'Are blocked requests charged?', answer: 'No. Only a successful request is charged, at the price of the step that got the data. A page that came back with a wall, a challenge or a not-available-in-your-region notice in place of the content counts as blocked, not as a success.' },
+      { question: 'Can FetchX get pages behind a sign-in?', answer: 'Yes. Save the site’s username and password once and FetchX signs in when a page asks, solving a captcha in the form if one shows, and keeps the session for later requests. The password is stored encrypted and never returned.' },
       { question: 'Which sites are off limits?', answer: 'FetchX fetches public sites only: private, local and cloud-metadata addresses are refused, and some providers are never used for some hosts, for example datacenter proxies for .gov.' },
     ],
     docs: [
       { label: 'How auto mode picks a route', href: '/docs/fetch#auto-mode' },
+      { label: 'Saved logins', href: '/docs/logins' },
       { label: 'Errors and next steps', href: '/docs/errors' },
       { label: 'Credits and usage', href: '/docs/billing' },
     ],
@@ -195,11 +203,14 @@ export const productPages: ProductPage[] = [
     ],
     faq: [
       { question: 'Do I have to choose when to render?', answer: 'No. Auto mode renders when it has to. Use render: always to start in a browser, or render: never to stay on HTTP.' },
-      { question: 'Can I click or type before capture?', answer: 'Not yet. Browser actions are planned; today a request loads the page, waits and captures.' },
+      { question: 'Can I click or type before capture?', answer: 'Yes. Pass actions and the browser clicks, fills, types, presses keys, selects, scrolls, waits for a selector or a response, runs your script, or solves a captcha in a form, in one tab before the page is read. For a longer flow your own code steers, start a browser session and drive Camoufox with Playwright.' },
+      { question: 'Can I read the API calls a page makes?', answer: 'Yes. With capture: true the browser records the page’s own XHR and fetch calls with their bodies, so you can read the JSON a page was built from, or download them as a HAR file.' },
       { question: 'Can a browser send POST requests?', answer: 'The page itself can. The request you send with a browser is always a GET.' },
     ],
     docs: [
       { label: 'POST /v1/fetch', href: '/docs/fetch' },
+      { label: 'Click, type and run scripts', href: '/docs/fetch#actions' },
+      { label: 'Browser sessions', href: '/docs/browser-sessions' },
       { label: 'Results and screenshots', href: '/docs/results' },
     ],
     relatedGuide: 'javascript-rendering',
@@ -241,7 +252,7 @@ export const productPages: ProductPage[] = [
       { title: 'Why steps were skipped', text: 'skipped lists steps that were not tried: over max_credits, resting after failures, or excluded for that host.' },
     ],
     faq: [
-      { question: 'Can I bring my own proxies?', answer: 'Not in the hosted service. Self-hosted FetchX takes your own datacenter and residential proxy credentials.' },
+      { question: 'Can I bring my own proxies?', answer: 'No. FetchX runs its own datacenter and residential networks and chooses between them per site, and you pay only for the step that got the data.' },
       { question: 'Does a residential IP guarantee access?', answer: 'No. It is one step of the ladder. If the site still refuses, auto mode moves to a browser or stops with a clear reason.' },
       { question: 'Are failed requests free?', answer: 'Yes. Only successful requests are charged.' },
     ],
@@ -271,7 +282,7 @@ export const useCasePages: UseCasePage[] = [
     workflow: [
       { title: 'Define the source boundary', text: 'Your application decides which URLs an agent may fetch and how much it may spend, with max_credits per request and a key per agent.' },
       { title: 'Inspect before extraction', text: 'Check status, final URL and content type, and use markdown for the model. A failed result says why and what to do next, so the agent can act on it.' },
-      { title: 'Build attributed context', text: 'Parse or summarize in your application. Store source_url, collected_at and the operation reference with each accepted record, then pass the relevant context to your model.' },
+      { title: 'Build attributed context', text: 'Ask for the fields you need with extract, or parse and summarize the markdown in your application. Store source_url, collected_at and the operation reference with each accepted record, then pass the relevant context to your model.' },
     ],
     acceptance: [
       { title: 'Identity', text: 'Confirm the expected product, document or entity appears in the response. A 200 status is only one input.' },
@@ -279,7 +290,7 @@ export const useCasePages: UseCasePage[] = [
       { title: 'Evidence', text: 'Keep the source reference and capture lineage. Test whether the generated answer is supported by the accepted content.' },
     ],
     sampleTitle: 'Context prepared by your application',
-    sampleDescription: 'Synthetic example built from the existing commerce sample. The agent answer and validation fields are illustrative application output, not FetchX extraction or model features.',
+    sampleDescription: 'Synthetic example built from the existing commerce sample. The agent answer and validation fields are illustrative application output, not a FetchX response.',
     sample: {
       entity: sampleSets.commerce.records[0].title,
       facts: { price: sampleSets.commerce.records[0].price, currency: sampleSets.commerce.records[0].currency, availability: sampleSets.commerce.records[0].availability },
@@ -306,7 +317,7 @@ export const useCasePages: UseCasePage[] = [
     diagram: workflowDiagram('Turn a page observation into a useful comparison.', ['Observe', 'Normalize', 'Compare'], ['Product + route + timestamp', 'Variant · currency · stock', 'Accepted observations only']),
     workflow: [
       { title: 'Choose a repeatable observation', text: 'Your scheduler selects a product URL, market context and cadence. Create and persist one idempotency key for each intended observation.' },
-      { title: 'Validate the offer', text: 'Your parser checks product identity, variant, price, currency and availability. Keep shipping, taxes and member-only pricing separate when present.' },
+      { title: 'Validate the offer', text: 'Read price, currency and availability with extract or your own parser, then check product identity and variant. Keep shipping, taxes and member-only pricing separate when present.' },
       { title: 'Compare equivalent records', text: 'Store accepted observations with timestamps and source URLs. Your application decides change thresholds and sends alerts through its own integrations.' },
     ],
     acceptance: [
@@ -315,12 +326,12 @@ export const useCasePages: UseCasePage[] = [
       { title: 'Same evidence trail', text: 'Retain the observation key and source URL so a price change can be traced to a particular capture.' },
     ],
     sampleTitle: 'A normalized price observation',
-    sampleDescription: 'Fictional commerce data from the FetchX sample set. This shows your application’s record shape; it is not a live price or an automatically extracted API response.',
+    sampleDescription: 'Fictional commerce data from the FetchX sample set. This shows your application’s record shape; it is not a live price.',
     sample: { ...sampleSets.commerce.records[0] },
     code: {
       title: 'Create one price observation',
       language: 'bash',
-      code: fetchCurl({ url: 'https://store.example/products/tote', country: 'US', idempotency_key: 'price-tote-20261102-0900', tags: ['prices'] }),
+      code: fetchCurl({ url: 'https://store.example/products/tote', country: 'US', extract: { schema: { type: 'object', required: ['price'], properties: { price: { type: 'number', description: 'Current price' }, currency: { type: 'string', description: 'ISO currency code' }, in_stock: { type: 'boolean', description: 'Can be ordered now' } } } }, idempotency_key: 'price-tote-20261102-0900', tags: ['prices'] }),
       note: 'One key per observation: resending the same key after a lost response returns the first result and is charged once.',
     },
     docs: [{ label: 'POST /v1/fetch', href: '/docs/fetch' }, { label: 'Results and history', href: '/docs/results' }, { label: 'Webhooks', href: '/docs/webhooks' }],
@@ -351,7 +362,7 @@ export const useCasePages: UseCasePage[] = [
       title: 'Fetch a listing as markdown',
       language: 'bash',
       code: fetchCurl({ url: 'https://property.example/listings/101', formats: ['markdown'], idempotency_key: 'property-demo-101-001' }),
-      note: 'Reserved example domain. Listing extraction and record matching belong to your application.',
+      note: 'Reserved example domain. Add extract with a JSON Schema to get listing fields as JSON; record matching belongs to your application.',
     },
     docs: [{ label: 'POST /v1/fetch', href: '/docs/fetch' }, { label: 'How auto mode picks a route', href: '/docs/fetch#auto-mode' }, { label: 'Results and history', href: '/docs/results' }],
     relatedGuide: 'javascript-rendering',
@@ -512,7 +523,7 @@ export const guides: GuidePage[] = [
         id: 'recipe', title: 'Describe the workflow, including its boundary.',
         paragraphs: [
           'A useful render declares the URL and a readiness condition: wait_for a selector that only appears when the data has loaded, so the capture does not race the page.',
-          'FetchX renders in Camoufox, a hardened Firefox, and returns the rendered HTML, markdown or a screenshot. Clicking and typing before capture are planned, not yet available.',
+          'FetchX renders in Camoufox, a hardened Firefox, and returns the rendered HTML, markdown or a screenshot. When the result needs an interaction first, actions click, type, select, scroll, run a script or solve a captcha in one tab before the page is read, and a flow your own code steers step by step can run in a browser session you drive with Playwright.',
         ],
         code: {
           title: 'Render and wait for results',
@@ -600,8 +611,8 @@ export const guides: GuidePage[] = [
       {
         id: 'fetchx', title: 'Where FetchX fits.',
         paragraphs: [
-          'FetchX provides source access: auto mode across routes and a browser, markdown output, every attempt reported, and safe retries. Your application owns extraction, chunking, embeddings, retrieval, model selection and answer evaluation.',
-          'Structured extraction by a JSON schema is planned. Today, extraction runs in your application on the markdown or HTML FetchX returns.',
+          'FetchX provides source access: auto mode across routes and a browser, markdown output, every attempt reported, and safe retries. Your application owns chunking, embeddings, retrieval, model selection and answer evaluation.',
+          'For structured records, pass extract with a small JSON Schema and FetchX reads the page into it. Every value is checked against the page: one the page does not show comes back null, never guessed, and data.extract_report says why. A required field works like a content check, so a page without it fails and is not charged. You can still run your own extraction on the markdown or HTML instead.',
           'Start with a small set of known sources and test questions whose supporting evidence you can inspect. Expand the dataset only when source acceptance, freshness and answer support can be evaluated independently.',
         ],
       },

@@ -33,7 +33,7 @@ type Parameter = {
   required?: boolean;
   schema: Schema | Reference;
 };
-type Method = 'get' | 'post' | 'delete';
+type Method = 'get' | 'post' | 'patch' | 'delete';
 type Operation = {
   operationId: string;
   summary: string;
@@ -64,7 +64,7 @@ function resolve<T extends object>(value: T | Reference): T {
 }
 
 export const contractOperations = Object.entries(contract.paths).flatMap(([path, methods]) =>
-  (['post', 'get', 'delete'] as const).flatMap(method => {
+  (['post', 'get', 'patch', 'delete'] as const).flatMap(method => {
     const operation = methods[method];
     return operation ? [{
       ...operation,

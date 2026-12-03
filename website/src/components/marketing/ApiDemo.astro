@@ -19,12 +19,12 @@ const fetchx = new FetchXClient({
 });
 const result = await fetchx.fetch(${request.replaceAll('\n', '\n  ')});
 console.log(result.status, result.data?.markdown);` },
-  { label: 'Python', code: `import os
-from clients.python import FetchXClient
+  { label: 'Python', code: `# pip install fetchx-sdk
+from fetchx import FetchX
 
-fetchx = FetchXClient(os.environ["FETCHX_URL"], os.environ["FETCHX_TOKEN"])
-result = fetchx.fetch(url="https://shop.example.com/p/42", formats=["markdown"])
-print(result["status"], result["data"]["markdown"])` },
+fx = FetchX()  # reads FETCHX_TOKEN and FETCHX_URL
+result = fx.fetch(url="https://shop.example.com/p/42", formats=["markdown"])
+print(result.status, result.markdown)` },
 ];
 const views = [
   {label:'Result', code:`{
