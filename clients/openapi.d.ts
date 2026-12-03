@@ -1115,10 +1115,10 @@ export interface components {
              */
             content?: "settled" | "still_loading";
             /**
-             * @description A sign-in on the page with a saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), no_login (the page asked for a sign-in on a host no usable saved login covers).
+             * @description A sign-in on the page with a saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: a slow site or a slow route to it; this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers).
              * @enum {string}
              */
-            sign_in?: "passed" | "rejected" | "code_required" | "failed" | "not_sent" | "no_login";
+            sign_in?: "passed" | "rejected" | "code_required" | "failed" | "not_sent" | "unanswered" | "no_login";
             /** @description true on the attempt that typed or sent one of the request's secrets. No attempt follows it. */
             secrets_used?: boolean;
         };
@@ -2052,7 +2052,7 @@ export interface components {
             error?: {
                 /** @enum {string} */
                 code: "selector_not_found" | "not_actionable" | "timeout" | "evaluate_error" | "navigation_blocked" | "frame_not_found" | "host_not_allowed" | "secret_not_found" | "secret_origin_mismatch" | "secret_insecure" | "page_not_ok" | "captcha_not_solved" | "captcha_unavailable";
-                /** @description What went wrong, with the failing selector at most; for evaluate_error, the script's own error. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged). */
+                /** @description What went wrong, with the failing selector at most; for evaluate_error, what the script threw and where, with the line and column in your script (with mode function, line 1 is the first line of the function body), for example TypeError: box is null (line 2, column 1); a thrown string or other value reads The script threw followed by it. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged). */
                 message: string;
             };
             response?: components["schemas"]["ActionResponse"];
