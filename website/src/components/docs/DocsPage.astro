@@ -32,6 +32,7 @@ const searchEntries = docPages.flatMap(item => [
 ]);
 ---
 <Layout title={`${page.title} — FetchX API docs`} description={page.description} active="docs" breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'API docs', path: '/docs' }, ...(page.slug ? [{ name: page.title, path: pageHref(page.slug) }] : [])]}>
+  <link slot="head" rel="alternate" type="text/markdown" href={`/docs/${page.slug || 'quickstart'}.md`} title={`${page.title} as Markdown`}/>
   <div class="docs-shell container">
     <div class="docs-masthead">
       <a href="/docs" class="docs-wordmark"><Icon name="code" size={18}/> Documentation <span>HTTP API</span></a>

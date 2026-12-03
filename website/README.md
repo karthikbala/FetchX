@@ -68,7 +68,6 @@ Build variables:
 | Variable | Preview | Production |
 | --- | --- | --- |
 | `PUBLIC_SITE_ENV` | `preview` | `production` |
-| `PUBLIC_PRODUCT_LAUNCH_READY` | `false` | `true` only after approved launch gates |
 | `PUBLIC_TURNSTILE_SITEKEY` | Real preview widget site key | Real production widget site key |
 
 Cloudflare Pages **secrets**, configured separately in each deployment environment:
@@ -81,7 +80,7 @@ Runtime variables: `SITE_ENV`, `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAMES`, `MAIL_F
 
 Notifications go to `hello@fetchx.ai`, from `FetchX <hello@fetchx.ai>`, with the visitor's address in Reply-To. Verify the sales mailbox and Gmail sender authorization before opening intake. Root-domain Google mail records must remain unchanged.
 
-An absent site key leaves the enquiry form disabled. Missing server secrets fail closed. Indexing requires both `PUBLIC_SITE_ENV=production` and `PUBLIC_PRODUCT_LAUNCH_READY=true`. Otherwise pages emit noindex metadata and robots disallow crawling. All Pages-hosted domains additionally receive an `X-Robots-Tag` noindex header. Signup and workspace pages stay non-indexed even in a launch build. Confirm actual hosting crawler controls separately before publication.
+An absent site key leaves the enquiry form disabled. Missing server secrets fail closed. Production builds (`PUBLIC_SITE_ENV=production`) are open to search engines and AI crawlers while `openToCrawlers` in `src/lib/site-launch.ts` is true (it has been since 2026-12-03); they then drop the design preview banner. Any other build emits noindex metadata, robots disallow crawling and the banner shows. All Pages-hosted domains additionally receive an `X-Robots-Tag` noindex header. Signup and workspace pages stay non-indexed even in a launch build. Confirm actual hosting crawler controls separately before publication.
 
 ## Intake and failure handling
 
@@ -141,7 +140,7 @@ npx wrangler pages deploy dist --project-name fetchx-marketing --branch staging
 
 The Pages project already exists. Do not create a replacement project via a CLI migration to Workers. Keep the approved Pages/external-DNS architecture.
 
-Public launch additionally requires working self-service signup, verified advertised capabilities, approved commercial terms and all P0 checks in the launch backlog. Only then build with `PUBLIC_SITE_ENV=production`, `PUBLIC_PRODUCT_LAUNCH_READY=true` and the production site key, and deploy with `--branch main` under release authorization. Keep the launch flag false for design review. Use Pages secrets for private runtime values. Public site keys are intentionally embedded in the client build.
+Production deploys build with `PUBLIC_SITE_ENV=production` and the production site key, and deploy with `--branch main` under release authorization. To take the site out of search again, set `openToCrawlers` to false and release. Use Pages secrets for private runtime values. Public site keys are intentionally embedded in the client build.
 
 Associate `fetchx.ai` in Pages and configure the apex DNS record in its Cloudflare zone using the exact target returned by Cloudflare. Preserve existing records and unrelated domains.
 

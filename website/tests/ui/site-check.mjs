@@ -90,7 +90,21 @@ for(const doc of docPages){
  assert.ok(markdown.startsWith('# '+doc.title));
  for(const section of doc.sections) assert.ok(markdown.includes('## '+section.title));
 }
-checks.push('Non-indexed preview, valid structured data, llms.txt and eight Markdown docs exports');
+const llmsFull = await (await page.request.get(base+'/llms-full.txt')).text();
+for(const doc of docPages) assert.ok(llmsFull.includes('# '+doc.title+'\n'), 'llms-full.txt must include '+doc.title);
+assert.match(llms, /llms-full\.txt/);
+const negotiated = await page.request.get(base+'/docs/fetch',{headers:{Accept:'text/markdown'}});
+assert.equal(negotiated.status(),200);
+assert.match(negotiated.headers()['content-type'],/^text\/markdown/);
+assert.ok((await negotiated.text()).startsWith('# '+docPages.find(doc=>doc.slug==='fetch').title));
+const htmlDocs = await page.request.get(base+'/docs/fetch');
+assert.match(htmlDocs.headers()['content-type'],/^text\/html/);
+assert.match(htmlDocs.headers()['link']||'',/<\/docs\/fetch\.md>; rel="alternate"; type="text\/markdown"/);
+const catalog = await page.request.get(base+'/.well-known/api-catalog');
+assert.equal(catalog.status(),200);
+assert.match(catalog.headers()['content-type'],/^application\/linkset\+json/);
+assert.equal(JSON.parse(await catalog.text()).linkset[0]['service-desc'][0].href,'https://fetchx.ai/openapi.json');
+checks.push('Non-indexed preview, valid structured data, llms.txt, llms-full.txt, Markdown docs exports and answers, and the API catalog');
 assert.equal(requests.length,0,'Marketing pages and samples made external requests');assert.equal(errors.length,0);
 await fs.writeFile(out+'/site-checks.json',JSON.stringify({checks,layouts,accessibility,metadata,errors,externalRequests:requests},null,2));
 console.log(JSON.stringify({checks,layoutChecks:layouts.length,overflow:layouts.filter(l=>l.overflow),accessibility:accessibility.map(a=>({route:a.route,violations:a.violations})),errors,externalRequests:requests}));

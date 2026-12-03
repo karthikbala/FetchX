@@ -1,0 +1,20 @@
+{
+  "linkset": [
+    {
+      "anchor": "https://app.fetchx.ai/v1",
+      "service-desc": [
+        {"href": "https://fetchx.ai/openapi.json", "type": "application/vnd.oai.openapi+json"}
+      ],
+      "service-doc": [
+        {"href": "https://fetchx.ai/docs", "type": "text/html"},
+        {"href": "https://fetchx.ai/llms-full.txt", "type": "text/markdown"}
+      ],
+      "service-meta": [
+        {"href": "https://fetchx.ai/changelog.json", "type": "application/json"}
+      ],
+      "status": [
+        {"href": "https://app.fetchx.ai/v1/status", "type": "application/json"}
+      ]
+    }
+  ]
+}
