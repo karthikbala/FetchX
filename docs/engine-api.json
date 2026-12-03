@@ -3782,9 +3782,10 @@
               "code_required",
               "failed",
               "not_sent",
+              "unanswered",
               "no_login"
             ],
-            "description": "A sign-in on the page with the saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), no_login (the page asked for a sign-in on a host no usable saved login covers)."
+            "description": "A sign-in on the page with the saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers)."
           },
           "secrets_used": {
             "type": "boolean",
