@@ -57,6 +57,8 @@ const pypi = 'https://pypi.org/project/fetchx-sdk/';
 const sdkGuide = 'https://github.com/karthikbala/FetchX/blob/main/clients/python-sdk/README.md';
 const scopeText = (scope: string | undefined) => scope === 'any' ? 'any valid API key' : scope ? '`' + scope + '`' : 'none';
 const hostedApi = 'https://app.fetchx.ai';
+// FetchX's MCP server (src/mcp/server.mjs), signed in to with FetchX's own OAuth.
+export const mcpUrl = 'https://mcp.fetchx.ai/mcp';
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const openApiLink: DocBlock = { kind: 'link', label: 'OpenAPI contract (JSON)', href: '/openapi.json' };
 
@@ -291,6 +293,52 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'mcp',
+    title: 'MCP server',
+    description: 'Connect Claude, Claude Code or another MCP client to FetchX: sign in once, then read pages, read pages into JSON and fetch many pages from your agent.',
+    group: 'Getting started',
+    sections: [
+      {
+        id: 'overview',
+        title: 'What it does',
+        blocks: [
+          { kind: 'text', text: 'FetchX serves an MCP server at `' + mcpUrl + '` (streamable HTTP). Your agent signs in to FetchX with OAuth: you approve it once on FetchX’s Connect page, and it gets its own project in your workspace, spending your workspace’s credits within any daily or monthly limit you set there. Nothing to copy or paste.' },
+          { kind: 'text', text: 'Every tool call is a normal FetchX request: charged only when it gets the page, at the price of the step that got it, and listed in the app’s project in the console. Revoke the app’s key in the console to disconnect it.' },
+        ],
+      },
+      {
+        id: 'connect',
+        title: 'Connect your agent',
+        blocks: [
+          { kind: 'code', title: 'Claude Code', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
+          { kind: 'text', text: 'Claude Code opens FetchX in your browser the first time a tool needs it (or run `/mcp` and choose fetchx). In Claude, add a custom connector with the same URL. Other clients that support MCP authorization (OAuth 2.1 with PKCE, Client ID Metadata Documents or dynamic registration) connect the same way.' },
+          { kind: 'text', text: 'A client without OAuth can send an API key instead: `Authorization: Bearer fxk_...`. Give it a key with a daily credit limit, so an agent can’t spend more than you planned.' },
+          { kind: 'code', title: 'With an API key', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
+        ],
+      },
+      {
+        id: 'tools',
+        title: 'Tools',
+        blocks: [
+          { kind: 'table', headers: ['Tool', 'What it does', 'Cost'], rows: [
+            ['`fetch_page`', 'One page as markdown, text, html, links or a screenshot. A long page comes in parts (`fetch_id` and `offset`); one still loading comes back pending with its `fetch_id`.', 'As POST /v1/fetch; reading a result again is free'],
+            ['`extract_data`', 'A page read into JSON: field names, `{name: description}`, or a JSON schema; `many` reads every record on a list page. Values the page does not show are null, never guessed.', 'The step plus extraction (10 credits per started 25,000 tokens)'],
+            ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
+            ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
+          ] },
+          { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once; `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
+        ],
+      },
+      {
+        id: 'protocol',
+        title: 'Protocol details',
+        blocks: [
+          { kind: 'text', text: 'Protocol versions 2026-07-28 (with `server/discover`) and 2025-03-26 to 2025-11-25 (with `initialize`). Answers are JSON; there are no sessions or event streams. Without a valid token, `/mcp` answers `401` with `WWW-Authenticate` naming `https://mcp.fetchx.ai/.well-known/oauth-protected-resource/mcp`, and the authorization server’s metadata is at `https://mcp.fetchx.ai/.well-known/oauth-authorization-server`. Access tokens last an hour and work only at `/mcp`; refresh tokens rotate on each use.' },
         ],
       },
     ],

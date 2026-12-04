@@ -1,0 +1,220 @@
+// FetchX's MCP server (/mcp): both protocol eras, the header checks, the
+// 401 that starts sign-in, and the four tools on the fake engine.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {databaseUrl, html, openStore, platformFor, setCredits, testConfig, TOKEN, PROJECT} from './helpers.mjs';
+import {headerValue} from '../src/mcp/server.mjs';
+import {idempotencyKey, schemaFromFields, TOOL_LIST} from '../src/mcp/tools.mjs';
+
+const RESOURCE = 'https://mcp.fetchx.test/mcp';
+const MODERN = '2026-07-28';
+const mcpConfig = (more = {}) => testConfig({mcp: {enabled: true, resource: RESOURCE, issuer: 'https://mcp.fetchx.test', ...more}});
+const meta = {'io.modelcontextprotocol/protocolVersion': MODERN, 'io.modelcontextprotocol/clientCapabilities': {}};
+
+function client(app) {
+  let next = 1;
+  const post = async (body, {token = TOKEN, headers = {}} = {}) => {
+    const response = await app.inject({method: 'POST', url: '/mcp', payload: body,
+      headers: {'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? {authorization: `Bearer ${token}`} : {}), ...headers}});
+    let json = null;
+    try { json = response.json(); } catch { /* empty */ }
+    return {status: response.statusCode, body: json, headers: response.headers};
+  };
+  // A modern request with matching headers.
+  const modern = (method, params = {}, options = {}) => post({jsonrpc: '2.0', id: next++, method, params: {...params, _meta: {...meta, ...params._meta}}},
+    {...options, headers: {'mcp-protocol-version': MODERN, 'mcp-method': method, ...(method === 'tools/call' ? {'mcp-name': params.name} : {}), ...options.headers}});
+  const legacy = (method, params, options = {}) => post({jsonrpc: '2.0', id: next++, method, ...(params ? {params} : {})}, options);
+  const call = async (name, args) => {
+    const response = await modern('tools/call', {name, arguments: args});
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    return response.body.result;
+  };
+  return {post, modern, legacy, call};
+}
+
+test('headers in the Base64 sentinel form are decoded; malformed ones are refused', () => {
+  assert.equal(headerValue('fetch_page'), 'fetch_page');
+  assert.equal(headerValue(`=?base64?${Buffer.from('café').toString('base64')}?=`), 'café');
+  assert.equal(headerValue('café'), null);
+  assert.equal(headerValue(undefined), null);
+});
+
+test('the idempotency key is the same within 10 minutes for the same arguments, and fresh makes a new one', () => {
+  const at = Date.UTC(2026, 11, 4, 5, 0, 0);
+  const one = idempotencyKey('k', 'fetch_page', {url: 'https://a.test'}, {now: at});
+  assert.equal(idempotencyKey('k', 'fetch_page', {url: 'https://a.test'}, {now: at + 60_000}), one);
+  assert.notEqual(idempotencyKey('k', 'fetch_page', {url: 'https://b.test'}, {now: at}), one);
+  assert.notEqual(idempotencyKey('other', 'fetch_page', {url: 'https://a.test'}, {now: at}), one);
+  assert.notEqual(idempotencyKey('k', 'fetch_page', {url: 'https://a.test'}, {now: at + 600_000}), one);
+  assert.notEqual(idempotencyKey('k', 'fetch_page', {url: 'https://a.test'}, {now: at, fresh: true}), one);
+  assert.match(one, /^[A-Za-z0-9_.:-]{1,160}$/);
+});
+
+test('fields become an extract schema: one record, every record, required fields', () => {
+  assert.deepEqual(schemaFromFields(['title', 'price']), {type: 'object', properties: {title: {type: 'string', description: 'title'},
+    price: {type: 'string', description: 'price'}}});
+  const many = schemaFromFields({name: 'The hotel name'}, {many: true, required: ['name']});
+  assert.equal(many.type, 'array');
+  assert.deepEqual(many.items.required, ['name']);
+  assert.throws(() => schemaFromFields(['bad name']), /letters, digits/);
+  assert.throws(() => schemaFromFields([]), /pass fields/);
+  assert.throws(() => schemaFromFields(['a'], {required: ['b']}), /required/);
+  for (const tool of TOOL_LIST) {
+    assert.equal(tool.inputSchema.type, 'object');
+    assert.ok(tool.description.length > 40 && tool.title && tool.annotations, tool.name);
+  }
+});
+
+test('MCP: sign-in challenge, both eras, header checks and the four tools', {skip: !databaseUrl}, async t => {
+  const store = await openStore();
+  await setCredits(store, 100_000);
+  const {app, engine} = await platformFor(store, {config: mcpConfig(), script: request => {
+    if (request.url.includes('blocked')) return {status: 'failed', error_code: 'blocked', page_status: 'challenge'};
+    if (request.url.includes('slow')) return {hold: new Promise(() => {})};
+    if (request.extract) return {extract: {title: 'Data', price: null}, extract_tokens: 1200};
+    return {body: html('x'.repeat(30_000))};
+  }});
+  t.after(async () => { await app.close(); await store.close(); });
+  const mcp = client(app);
+
+  // No token: 401 with the protected-resource metadata, which starts OAuth.
+  const anonymous = await mcp.post({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18'}}, {token: null});
+  assert.equal(anonymous.status, 401);
+  assert.match(anonymous.headers['www-authenticate'], /^Bearer resource_metadata="https:\/\/mcp\.fetchx\.test\/\.well-known\/oauth-protected-resource\/mcp", scope="fetch:write fetch:read usage:read"$/);
+  const wrong = await mcp.post({jsonrpc: '2.0', id: 1, method: 'tools/list'}, {token: 'fxa_' + 'a'.repeat(43)});
+  assert.equal(wrong.status, 401);
+  assert.match(wrong.headers['www-authenticate'], /error="invalid_token"/);
+  const get = await app.inject({method: 'GET', url: '/mcp'});
+  assert.equal(get.statusCode, 401);
+  assert.equal((await app.inject({method: 'GET', url: '/mcp', headers: {authorization: `Bearer ${TOKEN}`}})).statusCode, 405);
+  assert.equal((await app.inject({method: 'DELETE', url: '/mcp'})).statusCode, 405);
+  // A browser origin that is not allowed.
+  assert.equal((await mcp.post({jsonrpc: '2.0', id: 1, method: 'tools/list'}, {headers: {origin: 'https://evil.test'}})).status, 403);
+
+  // Legacy: initialize negotiates, no session id is minted, then requests.
+  const init = await mcp.legacy('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 't', version: '1'}});
+  assert.equal(init.status, 200);
+  assert.equal(init.body.result.protocolVersion, '2025-06-18');
+  assert.deepEqual(init.body.result.capabilities, {tools: {listChanged: false}});
+  assert.equal(init.body.result.serverInfo.name, 'fetchx');
+  assert.equal(init.headers['mcp-session-id'], undefined);
+  assert.equal((await mcp.legacy('initialize', {protocolVersion: '2024-01-01'})).body.result.protocolVersion, '2025-11-25');
+  assert.equal((await mcp.post({jsonrpc: '2.0', method: 'notifications/initialized'})).status, 202);
+  const legacyList = await mcp.legacy('tools/list', undefined, {headers: {'mcp-protocol-version': '2025-06-18'}});
+  assert.deepEqual(legacyList.body.result.tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account']);
+  assert.equal(legacyList.body.result.resultType, undefined);
+  assert.deepEqual((await mcp.legacy('ping')).body.result, {});
+  assert.equal((await mcp.legacy('resources/list')).body.error.code, -32601);
+  assert.equal((await mcp.legacy('tools/list', undefined, {headers: {'mcp-protocol-version': '2099-01-01'}})).status, 400);
+
+  // Modern: server/discover, tools/list with caching hints, per-request checks.
+  const discover = await mcp.modern('server/discover');
+  assert.equal(discover.status, 200);
+  assert.equal(discover.body.result.resultType, 'complete');
+  assert.deepEqual(discover.body.result.supportedVersions, ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']);
+  assert.equal(discover.body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'fetchx');
+  assert.ok(discover.body.result.ttlMs > 0 && discover.body.result.cacheScope === 'public');
+  const list = await mcp.modern('tools/list');
+  assert.equal(list.body.result.tools.length, 4);
+  assert.equal(list.body.result.cacheScope, 'public');
+  const unsupported = await mcp.post({jsonrpc: '2.0', id: 9, method: 'tools/list', params: {_meta: {...meta, 'io.modelcontextprotocol/protocolVersion': '2027-01-01'}}},
+    {headers: {'mcp-protocol-version': '2027-01-01', 'mcp-method': 'tools/list'}});
+  assert.equal(unsupported.status, 400);
+  assert.equal(unsupported.body.error.code, -32022);
+  assert.deepEqual(unsupported.body.error.data, {supported: ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26'], requested: '2027-01-01'});
+  const mismatch = await mcp.modern('tools/list', {}, {headers: {'mcp-method': 'tools/call'}});
+  assert.equal(mismatch.status, 400);
+  assert.equal(mismatch.body.error.code, -32020);
+  assert.equal((await mcp.modern('tools/list', {}, {headers: {'mcp-protocol-version': '2025-06-18'}})).body.error.code, -32020);
+  const name = await mcp.modern('tools/call', {name: 'account', arguments: {}}, {headers: {'mcp-name': 'fetch_page'}});
+  assert.equal(name.body.error.code, -32020);
+  const encoded = await mcp.modern('tools/call', {name: 'account', arguments: {}}, {headers: {'mcp-name': `=?base64?${Buffer.from('account').toString('base64')}?=`}});
+  assert.equal(encoded.status, 200);
+  const noCapabilities = await mcp.post({jsonrpc: '2.0', id: 3, method: 'tools/list', params: {_meta: {'io.modelcontextprotocol/protocolVersion': MODERN}}},
+    {headers: {'mcp-protocol-version': MODERN, 'mcp-method': 'tools/list'}});
+  assert.equal(noCapabilities.status, 400);
+  assert.equal(noCapabilities.body.error.code, -32602);
+  assert.equal((await mcp.post({jsonrpc: '2.0', id: 3, method: 'tools/list'}, {headers: {'mcp-protocol-version': MODERN}})).body.error.code, -32602);
+  const unknownMethod = await mcp.modern('prompts/list');
+  assert.equal(unknownMethod.status, 404);
+  assert.equal(unknownMethod.body.error.code, -32601);
+  assert.equal((await mcp.modern('tools/call', {name: 'nope', arguments: {}})).body.error.code, -32602);
+  assert.equal((await mcp.post([{jsonrpc: '2.0', id: 1, method: 'tools/list'}])).status, 400);
+  const garbage = await app.inject({method: 'POST', url: '/mcp', payload: '{nope', headers: {'content-type': 'application/json', authorization: `Bearer ${TOKEN}`}});
+  assert.equal(garbage.statusCode, 400);
+  assert.equal(garbage.json().error.code, -32700);
+
+  // fetch_page: a long page in parts, the rest read free from the stored copy.
+  const first = await mcp.call('fetch_page', {url: 'https://example.com/page', max_chars: 1000});
+  assert.equal(first.isError, false);
+  const page = first.structuredContent;
+  assert.equal(page.status, 'succeeded');
+  assert.equal(page.content.length, 1000);
+  assert.equal(page.more, true);
+  assert.ok(page.credits >= 1);
+  assert.match(page.next, /offset=1000/);
+  assert.deepEqual(JSON.parse(first.content[0].text), page);
+  assert.ok(first.content[0].text.endsWith(`"next":${JSON.stringify(page.next)}}`), 'next comes last');
+  const job = engine.jobs.get(page.fetch_id);
+  assert.match(job.request.idempotency_key, /^mcp\.fetch_page\.[a-f0-9]{32}$/);
+  assert.deepEqual(job.request.tags, ['mcp']);
+  assert.deepEqual(job.request.formats, ['markdown']);
+  // The same call within 10 minutes is the same request, charged once.
+  const again = (await mcp.call('fetch_page', {url: 'https://example.com/page', max_chars: 1000})).structuredContent;
+  assert.equal(again.fetch_id, page.fetch_id);
+  assert.notEqual((await mcp.call('fetch_page', {url: 'https://example.com/page', fresh: true})).structuredContent.fetch_id, page.fetch_id);
+  const rest = (await mcp.call('fetch_page', {fetch_id: page.fetch_id, offset: 1000, max_chars: 100_000})).structuredContent;
+  assert.equal(rest.stored_copy, true);
+  assert.equal(rest.credits, 0);
+  assert.equal(rest.offset, 1000);
+  assert.equal(rest.more, undefined);
+  assert.equal(rest.offset + rest.content.length, rest.total_chars);
+
+  // A failure is a normal answer with FetchX's advice; nothing charged.
+  const blocked = (await mcp.call('fetch_page', {url: 'https://blocked.example.com/'})).structuredContent;
+  assert.equal(blocked.status, 'failed');
+  assert.equal(blocked.credits, 0);
+  assert.match(blocked.next, /nothing was charged/);
+
+  // A page that takes longer than the wait comes back pending with its id.
+  const {app: quick, engine: quickEngine} = await platformFor(store, {config: mcpConfig({waitSeconds: 0}), script: () => ({hold: new Promise(() => {})})});
+  t.after(() => quick.close());
+  const slow = (await client(quick).call('fetch_page', {url: 'https://slow.example.com/'})).structuredContent;
+  assert.equal(slow.status, 'pending');
+  assert.match(slow.next, /fetch_id/);
+  assert.ok(quickEngine.jobs.has(slow.fetch_id));
+
+  // Bad arguments: an isError result the model can fix.
+  for (const args of [{}, {url: 'ftp://x'}, {url: 'https://a.test', format: 'pdf'}, {url: 'https://a.test', bogus: 1},
+    {url: 'https://a.test', format: 'screenshot', render: 'never'}, {fetch_id: 'nope'}, {url: 'https://a.test', country: 'USA'}]) {
+    const result = await mcp.call('fetch_page', args);
+    assert.equal(result.isError, true, JSON.stringify(args));
+    assert.equal(result.structuredContent.error.code, 'invalid_arguments');
+  }
+  const unknownId = await mcp.call('fetch_page', {fetch_id: '00000000-0000-4000-8000-000000000000'});
+  assert.equal(unknownId.isError, true);
+  assert.equal(unknownId.structuredContent.error.code, 'not_found');
+
+  // extract_data: fields to a schema; fields the page does not show are listed.
+  const extracted = (await mcp.call('extract_data', {url: 'https://example.com/product', fields: {title: 'The title', price: 'The price'}})).structuredContent;
+  assert.deepEqual(extracted.data, {title: "Data", price: null}, JSON.stringify(extracted));
+  assert.deepEqual(extracted.not_on_page, ['price']);
+  const extractJob = engine.jobs.get(extracted.fetch_id);
+  assert.deepEqual(extractJob.request.extract.schema.properties.title, {type: 'string', description: 'The title'});
+  assert.deepEqual(extractJob.request.formats, ['metadata']);
+
+  // fetch_many: a batch, then its finished pages with a cursor.
+  const started = (await mcp.call('fetch_many', {urls: ['https://example.com/a', 'https://example.com/b']})).structuredContent;
+  assert.match(started.batch_id, /^[0-9a-f-]{36}$/);
+  assert.equal(started.counts.total, 2);
+  assert.equal((await mcp.call('fetch_many', {urls: Array.from({length: 101}, (_, i) => `https://example.com/${i}`)})).isError, true);
+  const read = (await mcp.call('fetch_many', {batch_id: started.batch_id})).structuredContent;
+  assert.equal(read.batch_id, started.batch_id);
+  assert.ok(Array.isArray(read.items));
+
+  // account: the project, the key and prices.
+  const account = (await mcp.call('account', {})).structuredContent;
+  assert.equal(account.project_id, PROJECT);
+  assert.equal(account.balance.credits >= 0, true);
+  assert.ok(account.prices.per_page.http >= 1);
+});

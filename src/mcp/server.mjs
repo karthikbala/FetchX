@@ -1,0 +1,239 @@
+// FetchX's MCP server at /mcp (Streamable HTTP, JSON answers, no sessions):
+// the tools in src/mcp/tools.mjs, for an agent signed in with FetchX's own
+// OAuth (src/control-oauth.mjs, an fxa_ token) or holding an API key (fxk_).
+// It serves both eras of the protocol on one endpoint:
+//   - modern (2026-07-28): every request carries its version and the client's
+//     capabilities in params._meta, and the MCP-Protocol-Version, Mcp-Method
+//     and Mcp-Name headers must match the body; server/discover says what the
+//     server supports. Stateless.
+//   - legacy (2025-03-26 to 2025-11-25): initialize, then requests. No
+//     Mcp-Session-Id is minted, which those versions allow.
+// A request without a valid token gets 401 with WWW-Authenticate naming the
+// protected-resource metadata, which starts the client's OAuth sign-in.
+import {GatewayError} from '../policy.mjs';
+import {API_SCOPES, ANY_SCOPE} from '../api/v1.mjs';
+import {API_VERSION} from '../api/version.mjs';
+import {createTools, toolError, ToolInputError, TOOL_LIST} from './tools.mjs';
+
+export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
+export const LEGACY_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26']);
+const SUPPORTED = Object.freeze([...MODERN_VERSIONS, ...LEGACY_VERSIONS]);
+const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
+const META_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
+const META_SERVER = 'io.modelcontextprotocol/serverInfo';
+const SERVER_INFO = Object.freeze({name: 'fetchx', title: 'FetchX', version: API_VERSION, websiteUrl: 'https://fetchx.ai'});
+const TTL_MS = 3_600_000;
+const BODY_LIMIT = 1024 * 1024;
+const INSTRUCTIONS = 'FetchX reads web pages that block ordinary clients (bot walls, captchas, JavaScript pages), billed in credits from the user\'s FetchX workspace. '
+  + 'Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, and account for the balance and prices. '
+  + 'Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
+  + 'Only fetch pages the user asked for or that their task needs.';
+
+const rpcError = (code, message, data) => ({code, message, ...(data === undefined ? {} : {data})});
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const validId = id => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
+
+// A header value in the Base64 sentinel form (=?base64?...?=) decoded; null when malformed.
+export function headerValue(raw) {
+  if (typeof raw !== 'string') return null;
+  const encoded = /^=\?base64\?([A-Za-z0-9+/]*={0,2})\?=$/.exec(raw);
+  if (encoded) return Buffer.from(encoded[1], 'base64').toString('utf8');
+  return /^[\x20-\x7e]*$/.test(raw) ? raw.trim() : null;
+}
+
+// What a challenge says: where the client finds how to sign in.
+export function challenge(config, {error, description} = {}) {
+  const parts = [`resource_metadata="${resourceMetadataUrl(config)}"`, `scope="${Object.values(API_SCOPES).join(' ')}"`];
+  if (error) parts.push(`error="${error}"`);
+  if (description) parts.push(`error_description="${description.replaceAll('"', "'")}"`);
+  return `Bearer ${parts.join(', ')}`;
+}
+
+export function resourceMetadataUrl(config) {
+  const resource = new URL(config.mcp.resource);
+  return `${resource.origin}/.well-known/oauth-protected-resource${resource.pathname === '/' ? '' : resource.pathname}`;
+}
+
+// The browser origins allowed to call /mcp (DNS-rebinding and cross-site
+// protection): none by default; a request without Origin (a server or CLI
+// client) is fine.
+function originAllowed(config, origin) {
+  if (origin === undefined) return true;
+  const own = new URL(config.mcp.resource).origin;
+  return origin === own || (Array.isArray(config.mcp.allowedOrigins) && config.mcp.allowedOrigins.includes(origin));
+}
+
+export function registerMcp(app, platform, {oauth}) {
+  const {config} = platform;
+  const tools = createTools({front: platform.front, batches: platform.batches, ledger: platform.ledger,
+    waitMs: Number.isSafeInteger(config.mcp.waitSeconds) ? config.mcp.waitSeconds * 1000 : 45_000});
+  const path = new URL(config.mcp.resource).pathname;
+
+  // The caller: an OAuth access token (fxa_, only good here) or an API key.
+  async function caller(req) {
+    const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? '')?.[1];
+    if (!token) return null;
+    if (token.startsWith('fxa_')) {
+      const principal = await oauth.authenticateAccess(token);
+      return {project: principal.project, keyId: principal.key_id, scopes: principal.scopes, keyName: principal.name, keyPrefix: null};
+    }
+    await app.authenticate(req, ANY_SCOPE);
+    return {project: req.project, keyId: req.keyId, scopes: req.key?.scopes ?? Object.values(API_SCOPES), keyName: req.key?.name ?? null,
+      keyPrefix: req.key?.prefix ?? null};
+  }
+
+  const send = (reply, status, body, headers = {}) => {
+    reply.code(status).header('cache-control', 'no-store');
+    for (const [name, value] of Object.entries(headers)) reply.header(name, value);
+    return body === undefined ? reply.send() : reply.type('application/json').send(body);
+  };
+  const failure = (reply, status, id, error, headers) => send(reply, status, {jsonrpc: '2.0', id: id ?? null, error}, headers);
+  const unauthorized = (reply, error) => send(reply, 401, {error: {code: 'unauthorized', message: error
+    ? 'The token is not valid here. Sign in to FetchX again, or send a valid API key: Authorization: Bearer fxk_...'
+    : 'Sign in to FetchX (OAuth), or send an API key: Authorization: Bearer fxk_...'}},
+  {'www-authenticate': challenge(config, error ? {error: 'invalid_token', description: error} : {})});
+
+  async function signedIn(req, reply) {
+    try {
+      const who = await caller(req);
+      if (!who) {
+        unauthorized(reply);
+        return null;
+      }
+      req.project = who.project;
+      req.keyId = who.keyId;
+      return who;
+    } catch (error) {
+      if (error instanceof GatewayError && error.status === 401) {
+        unauthorized(reply, error.code === 'api_key_expired' ? 'The sign-in or key has expired' : 'The token was not accepted');
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  app.register(async mcp => {
+    // A body that is not JSON: a JSON-RPC parse error, not the API's error shape.
+    mcp.setErrorHandler((error, req, reply) => {
+      if (error?.statusCode === 413) return failure(reply, 413, null, rpcError(-32600, 'The request is over 1 MB.'));
+      if (error?.statusCode === 415) return failure(reply, 415, null, rpcError(-32700, 'Send JSON (Content-Type: application/json).'));
+      if (error?.statusCode === 400) return failure(reply, 400, null, rpcError(-32700, 'The body is not valid JSON.'));
+      process.stderr.write(JSON.stringify({event: 'mcp_failed', name: error?.name ?? null}) + '\n');
+      return failure(reply, 500, null, rpcError(-32603, 'FetchX had an internal problem; nothing was charged.'));
+    });
+
+    mcp.route({method: ['GET', 'DELETE'], url: path, handler: async (req, reply) => {
+      if (!originAllowed(config, req.headers.origin)) return failure(reply, 403, null, rpcError(-32600, 'This origin may not call FetchX MCP.'));
+      if (req.method === 'GET' && !(await signedIn(req, reply))) return reply;
+      return send(reply, 405, {error: {code: 'method_not_allowed', message: 'Send JSON-RPC messages with POST. FetchX MCP has no event stream or sessions.'}},
+        {allow: 'POST'});
+    }});
+
+    mcp.post(path, {bodyLimit: BODY_LIMIT}, async (req, reply) => {
+      if (!originAllowed(config, req.headers.origin)) return failure(reply, 403, null, rpcError(-32600, 'This origin may not call FetchX MCP.'));
+      const who = await signedIn(req, reply);
+      if (!who) return reply;
+      const message = req.body;
+      if (Array.isArray(message)) return failure(reply, 400, null, rpcError(-32600, 'Send one JSON-RPC message per request; batches are not supported.'));
+      if (!plain(message) || message.jsonrpc !== '2.0') return failure(reply, 400, null, rpcError(-32600, 'The body must be a JSON-RPC 2.0 message.'));
+      // A notification, or a response to a request we never send: accepted, nothing to answer.
+      if (message.id === undefined || message.method === undefined) {
+        if (typeof message.method !== 'string' && !('result' in message || 'error' in message)) {
+          return failure(reply, 400, null, rpcError(-32600, 'The body must be a JSON-RPC 2.0 message.'));
+        }
+        return send(reply, 202);
+      }
+      const {id, method} = message;
+      if (!validId(id) || typeof method !== 'string') return failure(reply, 400, validId(id) ? id : null, rpcError(-32600, 'The message needs a string or number id and a method.'));
+      if (message.params !== undefined && !plain(message.params)) return failure(reply, 400, id, rpcError(-32602, 'params must be an object.'));
+      const params = message.params ?? {};
+      const meta = plain(params._meta) ? params._meta : {};
+      const header = headerValue(req.headers['mcp-protocol-version']);
+      const requested = meta[META_VERSION];
+      const modern = method !== 'initialize' && (requested !== undefined ? !LEGACY_VERSIONS.includes(requested) : MODERN_VERSIONS.includes(header));
+      return modern ? modernRequest(req, reply, {id, method, params, meta, header, who})
+        : legacyRequest(req, reply, {id, method, params, header, who});
+    });
+  });
+
+  // 2026-07-28: version, capabilities and header checks on every request.
+  async function modernRequest(req, reply, {id, method, params, meta, header, who}) {
+    const version = meta[META_VERSION];
+    if (typeof version !== 'string') return failure(reply, 400, id, rpcError(-32602, `params._meta["${META_VERSION}"] is required.`));
+    if (!MODERN_VERSIONS.includes(version)) {
+      return failure(reply, 400, id, rpcError(-32022, 'Unsupported protocol version', {supported: [...SUPPORTED], requested: version}));
+    }
+    if (!plain(meta[META_CAPABILITIES])) return failure(reply, 400, id, rpcError(-32602, `params._meta["${META_CAPABILITIES}"] is required.`));
+    const mismatch = text => failure(reply, 400, id, rpcError(-32020, `Header mismatch: ${text}`));
+    if (header === null || header === undefined) return mismatch('the MCP-Protocol-Version header is required');
+    if (header !== version) return mismatch(`MCP-Protocol-Version header value '${header}' does not match body value '${version}'`);
+    const methodHeader = headerValue(req.headers['mcp-method']);
+    if (methodHeader === null || methodHeader === undefined) return mismatch('the Mcp-Method header is required');
+    if (methodHeader !== method) return mismatch(`Mcp-Method header value '${methodHeader}' does not match body value '${method}'`);
+    if (method === 'tools/call') {
+      const name = headerValue(req.headers['mcp-name']);
+      if (name === null || name === undefined) return mismatch('the Mcp-Name header is required for tools/call');
+      if (name !== params.name) return mismatch(`Mcp-Name header value '${name}' does not match body value '${params.name}'`);
+    }
+    const result = complete => ({jsonrpc: '2.0', id, result: {resultType: 'complete', ...complete, _meta: {[META_SERVER]: SERVER_INFO}}});
+    if (method === 'server/discover') {
+      return send(reply, 200, result({supportedVersions: [...SUPPORTED], capabilities: {tools: {listChanged: false}}, instructions: INSTRUCTIONS,
+        ttlMs: TTL_MS, cacheScope: 'public'}));
+    }
+    if (method === 'tools/list') return send(reply, 200, result({tools: TOOL_LIST, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'tools/call') {
+      const answer = await callTool(req, params, who, {modern: true});
+      return answer.error ? failure(reply, 200, id, answer.error) : send(reply, 200, result(answer.result));
+    }
+    return failure(reply, 404, id, rpcError(-32601, `Method not found: ${method}`));
+  }
+
+  // 2025-03-26 to 2025-11-25: initialize negotiates; no sessions are minted.
+  async function legacyRequest(req, reply, {id, method, params, header, who}) {
+    if (method !== 'initialize' && header !== undefined && header !== null && !LEGACY_VERSIONS.includes(header)) {
+      return failure(reply, 400, id, rpcError(-32600, `Unsupported MCP-Protocol-Version: ${header}`, {supported: [...SUPPORTED]}));
+    }
+    const answer = result => send(reply, 200, {jsonrpc: '2.0', id, result});
+    if (method === 'initialize') {
+      const asked = params.protocolVersion;
+      return answer({protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: {tools: {listChanged: false}},
+        serverInfo: SERVER_INFO, instructions: INSTRUCTIONS});
+    }
+    if (method === 'ping') return answer({});
+    if (method === 'tools/list') return answer({tools: TOOL_LIST});
+    if (method === 'tools/call') {
+      const result = await callTool(req, params, who, {modern: false});
+      return result.error ? send(reply, 200, {jsonrpc: '2.0', id, error: result.error}) : answer(result.result);
+    }
+    return send(reply, 200, {jsonrpc: '2.0', id, error: rpcError(-32601, `Method not found: ${method}`)});
+  }
+
+  // A tool's answer: its fields as text (next last) and as structured
+  // content, a screenshot as an image; a refusal as an isError result.
+  async function callTool(req, params, who, {modern}) {
+    const name = params.name;
+    const handler = typeof name === 'string' && Object.hasOwn(tools, name) ? tools[name] : null;
+    if (!handler) return {error: rpcError(-32602, `Unknown tool: ${typeof name === 'string' ? name.slice(0, 100) : name}`)};
+    if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
+    const started = Date.now();
+    let fields;
+    let image = null;
+    let isError = false;
+    try {
+      ({result: fields, image = null} = await handler(params.arguments ?? {}, {...who, requestId: req.id}));
+    } catch (error) {
+      if (!(error instanceof GatewayError) && !(error instanceof ToolInputError)) {
+        process.stderr.write(JSON.stringify({event: 'mcp_tool_failed', tool: name, name: error?.name ?? null}) + '\n');
+      }
+      fields = toolError(error);
+      isError = true;
+    }
+    const ordered = Object.hasOwn(fields, 'next') ? {...Object.fromEntries(Object.entries(fields).filter(([key]) => key !== 'next')), next: fields.next} : fields;
+    const content = [{type: 'text', text: JSON.stringify(ordered)}];
+    if (image) content.push({type: 'image', data: image, mimeType: 'image/jpeg'});
+    process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: name, project: who.project, key_id: who.keyId,
+      error: isError ? fields.error?.code ?? null : null, fetch_id: fields.fetch_id ?? null, batch_id: fields.batch_id ?? null,
+      modern, ms: Date.now() - started}) + '\n');
+    return {result: {content, structuredContent: ordered, isError}};
+  }
+}

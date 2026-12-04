@@ -7,6 +7,21 @@
   },
   "releases": [
     {
+      "version": "1.22.0",
+      "date": "2026-12-04",
+      "title": "FetchX's own MCP server, with sign-in",
+      "changes": [
+        {
+          "type": "added",
+          "text": "An MCP server at https://mcp.fetchx.ai/mcp (streamable HTTP) with four tools: fetch_page (a page as markdown, text, html, links or a screenshot, long pages in parts), extract_data (a page read into JSON from field names or a schema), fetch_many (up to 100 URLs as a batch) and account (balance, limits and prices). Each call is the same request the API makes, billed and limited the same way; a call resent within 10 minutes with the same arguments is charged once, and reading a result again is free. Protocol versions 2026-07-28 and 2025-03-26 to 2025-11-25."
+        },
+        {
+          "type": "added",
+          "text": "Sign in to FetchX from an MCP client with OAuth 2.1: the client finds FetchX's authorization server from the 401 at /mcp, the user approves on FetchX's Connect page (the same one Connect uses, with its project choice and credit limits), and the client gets a one-hour access token for /mcp and a refresh token that rotates. Clients identify themselves with a Client ID Metadata Document or register at /oauth/register. A sign-in is a key in the app's own project: revoking that key in the console ends it. An API key works at /mcp too: Authorization: Bearer fxk_..."
+        }
+      ]
+    },
+    {
       "version": "1.21.0",
       "date": "2026-12-04",
       "title": "Credits belong to your workspace, shared by all its projects",

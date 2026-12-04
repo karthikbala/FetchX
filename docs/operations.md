@@ -52,6 +52,18 @@ The rule lives in [`ops/cloudflare/zone-rules.json`](../ops/cloudflare/zone-rule
 
 After any change in front of the API, run `python3 -I ops/cloudflare/check_api_clients.py` from anywhere. It needs no API key and charges nothing: each common client (urllib, requests, httpx, curl, Node, Go, Java, Perl, no user agent at all) calls `GET /healthz` and a keyless `POST /v1/fetch`, and it exits 1 if Cloudflare answers any of them instead of FetchX.
 
+## MCP host
+
+FetchX's MCP server and its OAuth sign-in run in the gateway and answer on `mcp.fetchx.ai` (config `mcp`, see [configuration](configuration.md#mcp)). Turning it on for the first time:
+
+1. DNS: a proxied record for `mcp.fetchx.ai` pointing where `app.fetchx.ai` points.
+2. nginx: [`ops/nginx/fetchx-mcp.conf`](../ops/nginx/fetchx-mcp.conf) as `/etc/nginx/sites-available/fetchx-mcp`, with its placeholders set, linked into `sites-enabled`, then `sudo nginx -t && sudo systemctl reload nginx`.
+3. Cloudflare: apply [`ops/cloudflare/zone-rules.json`](../ops/cloudflare/zone-rules.json) (below), which turns Browser Integrity Check off for `mcp.fetchx.ai` too. Claude connects from 160.79.104.0/21 and must reach discovery, registration and the token endpoint within 10 seconds.
+4. Config: add the `mcp` block to `secrets/platform.json` and restart the gateway.
+5. Check: `curl -si https://mcp.fetchx.ai/mcp -X POST` answers `401` with `WWW-Authenticate: Bearer resource_metadata=...`, and `https://mcp.fetchx.ai/.well-known/oauth-authorization-server` answers the metadata. Then `claude mcp add --transport http fetchx https://mcp.fetchx.ai/mcp` and sign in.
+
+A sign-in is a key in the app's own project (named after the app), so the console lists it with the project's keys; revoking that key ends the sign-in. Tokens are stored hashed (`control_oauth_grants`); registered clients are in `control_oauth_clients` and go after 90 unused days.
+
 ## Incidents
 
 - **Every call answers 503 `maintenance`:** a maintenance notice that pauses the API is active. Resolve it in the admin portal's Status tab, or wait for its planned end.

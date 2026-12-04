@@ -26,7 +26,14 @@ const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const keyColumns=limits=>({credit_limit_day:limits?.credits_per_day??null,credit_limit_month:limits?.credits_per_month??null,expires_at:limits?.expires_at??null});
 const limitsOf=value=>plain(value)?{credits_per_day:value.credits_per_day??null,credits_per_month:value.credits_per_month??null,expires_at:value.expires_at??null}:{...NO_LIMITS};
 const RETURN_CODE=/^[a-f0-9]{64}$/;
-const RETURN_STATE=/^[\x21-\x7e]{1,512}$/;
+export const RETURN_STATE=/^[\x21-\x7e]{1,512}$/;
+export const CONNECT_SCOPES=SCOPES;
+// How long an OAuth authorization code works once the user approves.
+export const OAUTH_CODE_TTL=300;
+// The key a Connect or OAuth approval creates: named after the app, with the
+// scopes and the limits the user approved.
+export const connectKeyInput=(row,scopes=SCOPES)=>({name:row.client_name,scopes:[...scopes],...keyColumns(row.key_limits)});
+export {limitsOf as connectLimits};
 
 // A return address (return_to): where the approval page sends the browser
 // after the user decides, so an app with a web page gets the user back without
@@ -81,6 +88,7 @@ export async function initControlConnect(pool){
  ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS key_limits jsonb;
  ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS return_to text;
  ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS return_state text;
+ ALTER TABLE control_connect_requests ADD COLUMN IF NOT EXISTS oauth jsonb;
  `);
 }
 
@@ -131,6 +139,31 @@ export class ControlConnect{
    expires_in:TTL,interval:CONNECT_INTERVAL,limits:requested,...(returnTo?{return_to:returnTo}:{})};
  }
 
+ // An OAuth sign-in (src/control-oauth.mjs, GET /oauth/authorize) goes
+ // through the same approval page: a request with the client's redirect URI as
+ // its return address and `oauth` ({client_id, redirect_uri, code_challenge,
+ // resource, scopes, issuer, consent_origin}). It has no device code or user
+ // code anyone holds, so /connect/claim can never take it; approving sends the
+ // browser back with an authorization code that only POST /oauth/token redeems.
+ async startOAuth({client_name,redirect_uri,state:returnState,oauth}){
+  const input=this.identity.keyInput({name:client_name,scopes:SCOPES});
+  const returnTo=returnAddress(redirect_uri);
+  if(returnState!==null&&(typeof returnState!=='string'||!RETURN_STATE.test(returnState)))fail('return_state_invalid');
+  const origin=oauth.consent_origin;
+  const request_id=randomUUID(),unheld=()=>hash(randomBytes(32).toString('base64url')).digest('hex');
+  await this.store.tx(async c=>{
+   await c.query(`DELETE FROM control_connect_requests WHERE id IN (SELECT id FROM control_connect_requests
+    WHERE expires_at<statement_timestamp()-interval '1 day' ORDER BY expires_at LIMIT 64 FOR UPDATE SKIP LOCKED)`);
+   await c.query(`INSERT INTO control_connect_requests(id,origin,client_name,device_hash,user_code_hash,requested_limits,return_to,return_state,oauth,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+$10*interval '1 second')`,
+    [request_id,origin,input.name,unheld(),unheld(),JSON.stringify(NO_LIMITS),returnTo,returnState,JSON.stringify(oauth),TTL]);
+  });
+  return {request_id,approval_url:`${origin}/connect#${request_id}`};
+ }
+
+ // An OAuth request's authorization code: its id and a MAC only this server makes.
+ oauthCode(id){return `${id}.${this.identity.digest('oauth-code',id)}`;}
+
  userCodeHash(id,code){return this.identity.digest('connect-user-code',`${id}\0${code}`);}
  // The code the return address gets on approval, which the claim must show.
  returnCode(id){return this.identity.digest('connect-return-code',id);}
@@ -140,9 +173,11 @@ export class ControlConnect{
  returnUrl(row,decided){
   if(!row.return_to)return null;
   const url=new URL(row.return_to);
-  if(decided==='approved')url.searchParams.set('code',this.returnCode(row.id));
+  if(decided==='approved')url.searchParams.set('code',row.oauth?this.oauthCode(row.id):this.returnCode(row.id));
   else url.searchParams.set('error','access_denied');
   if(row.return_state!==null)url.searchParams.set('state',row.return_state);
+  // OAuth: which server answered (RFC 9207), so the client can tell.
+  if(row.oauth?.issuer)url.searchParams.set('iss',row.oauth.issuer);
   return url.href;
  }
 
@@ -151,12 +186,12 @@ export class ControlConnect{
  async review({request_id,origin,userId,ip}){
   await this.identity.rate([['connect-review-ip',this.identity.ip(ip),120,RATE_WINDOW],['connect-review-user',userId,120,RATE_WINDOW]]);
   if(!idValid(request_id))fail('connect_not_found',404);
-  const row=(await this.store.pool.query(`SELECT client_name,expires_at,COALESCE(key_limits,requested_limits) AS limits,return_to,
+  const row=(await this.store.pool.query(`SELECT client_name,expires_at,COALESCE(key_limits,requested_limits) AS limits,return_to,oauth,
    CASE WHEN state IN ('pending','approved') AND expires_at<=clock_timestamp() THEN 'expired' ELSE state END AS state
    FROM control_connect_requests WHERE id=$1 AND origin=$2 AND (user_id IS NULL OR user_id=$3)`,[request_id,origin,userId])).rows[0];
   if(!row)fail('connect_not_found',404);
   // return_host: where approving sends the user back, shown as the app's address.
-  return {state:row.state,client_name:row.client_name,scopes:SCOPES,expires_at:row.expires_at,limits:limitsOf(row.limits),
+  return {state:row.state,client_name:row.client_name,scopes:row.oauth?.scopes??SCOPES,expires_at:row.expires_at,limits:limitsOf(row.limits),
    ...(row.return_to?{return_host:new URL(row.return_to).host}:{})};
  }
 
@@ -205,8 +240,10 @@ export class ControlConnect{
    }
    if(chosen==='approved')await this.identity.assertCanCreateKey(c,userId,project);
    const keyLimits=chosen==='approved'?JSON.stringify(approved??limitsOf(row.requested_limits)):null;
-   const updated=await c.query(`UPDATE control_connect_requests SET state=$2,project=$3,user_id=$4,key_limits=$5
-    WHERE id=$1 AND expires_at>clock_timestamp()`,[row.id,chosen,project,userId,keyLimits]);
+   // An approved OAuth request's code works for OAUTH_CODE_TTL seconds from now.
+   const updated=await c.query(`UPDATE control_connect_requests SET state=$2,project=$3,user_id=$4,key_limits=$5,
+    expires_at=CASE WHEN oauth IS NOT NULL AND $2='approved' THEN clock_timestamp()+$6*interval '1 second' ELSE expires_at END
+    WHERE id=$1 AND expires_at>clock_timestamp()`,[row.id,chosen,project,userId,keyLimits,OAUTH_CODE_TTL]);
    if(!updated.rowCount)fail('connect_request_closed',409);
    return this.decided(row,chosen);
   });
@@ -234,7 +271,7 @@ export class ControlConnect{
    return await this.store.tx(async c=>{
     const row=(await c.query(`SELECT * FROM control_connect_requests
      WHERE id=$1 AND origin=$2 AND device_hash=$3 FOR UPDATE`,[request_id,origin,hash(device_code).digest('hex')])).rows[0];
-    if(!row)fail('connect_not_found',404);
+    if(!row||row.oauth)fail('connect_not_found',404);
     if(row.return_to?code===undefined||!timingSafeEqual(Buffer.from(code,'hex'),Buffer.from(this.returnCode(row.id),'hex')):code!==undefined)fail('connect_code_invalid');
     if(await this.expired(c,row.id))return state('expired');
     if(row.state==='denied')return state('denied');
