@@ -7,6 +7,33 @@
   },
   "releases": [
     {
+      "version": "1.24.0",
+      "date": "2026-12-04",
+      "title": "Empty pages are never a billed success, and a per-site choice of the home-page warm-up",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "A page that came back empty (no bytes, only whitespace, or an HTML body with nothing in it) with a 2xx status counted as a success and was charged. It is now content_missing: never charged, the attempt shows missing [\"body\"], FetchX tries a browser or a fresh IP, and a request whose every route came back empty fails with error content_missing, page_status empty and next.action retry_later."
+        },
+        {
+          "type": "fixed",
+          "text": "A form whose POST answered with a document that is not HTML (plain text, for example) came back with an empty body. It now comes back as that document."
+        },
+        {
+          "type": "changed",
+          "text": "An evaluate action whose script is a whole function (an arrow function or a function expression) is refused with 400 invalid_request and error.details.field actions[i].script: such a function was never called, so the request ran nothing. In mode function the script is the body of a function whose parameter is args (for example: return document.querySelector(args.selector).textContent)."
+        },
+        {
+          "type": "added",
+          "text": "warmup on POST /v1/fetch: auto (the default), always or never. It decides whether the browser visits the site's home page before your page. With auto, FetchX learns per site whether the warm-up helps: once visits that went straight to the page get through at least as often there, that site's visits skip it. A browser that comes back on a session that got through, with the cookie the site's bot check gave it, goes straight to the page, also after a request with actions (only the bot check's own cookies are kept from such a request)."
+        },
+        {
+          "type": "changed",
+          "text": "The docs now say which fields to read: a wall is read from page_status and challenge, never from the HTTP status (a wall a site shows after a form is sent often answers 200), and traffic from credits.breakdown.traffic_mb on a success and attempts[].wire_bytes for each attempt."
+        }
+      ]
+    },
+    {
       "version": "1.23.0",
       "date": "2026-12-04",
       "title": "FetchX's own MCP server, with sign-in",
