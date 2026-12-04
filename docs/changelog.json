@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.22.0",
+      "date": "2026-12-04",
+      "title": "A request that runs out of time says where its time went and what timeout_ms to send",
+      "changes": [
+        {
+          "type": "added",
+          "text": "A request that ran out of time (error timeout) now says where its time went, in error.details.time_spent_ms (waiting, browser_start, home_page, page, captcha, sign_in, actions, http, other, in milliseconds), with error.details.timeout_ms and elapsed_ms, and what to send instead in error.next.suggested_timeout_ms. The suggestion comes from how long this site's recent successful requests like yours took (with actions or a sign-in, or without), and is always above the timeout_ms that ran out; error.message says the same in words."
+        },
+        {
+          "type": "added",
+          "text": "warnings on every fetch result: things worth changing about a request that still worked, empty when there are none. The first is timeout_tight: the request succeeded but used at least 80% of its timeout_ms, or this site's requests like it usually do, with suggested_timeout_ms to send next time."
+        },
+        {
+          "type": "changed",
+          "text": "When the request's own timeout_ms runs out while an action waits (for an element, a frame, a page or a captcha), the request now fails with error timeout and next.action raise_timeout, not action_failed with fix_actions: the action was not wrong, the request needed more time. The action's error code is the new request_timeout, and error.details.action_index still names it. An action that fails within the request's time, its own timeout_ms included, still fails with action_failed."
+        },
+        {
+          "type": "added",
+          "text": "action_failed is now listed among attempts[].result values: the page loaded and an action failed on it, or the request's time ran out during them. Results already reported it; the reference now documents it."
+        }
+      ]
+    },
+    {
       "version": "1.21.0",
       "date": "2026-12-04",
       "title": "Credits belong to your workspace, shared by all its projects",

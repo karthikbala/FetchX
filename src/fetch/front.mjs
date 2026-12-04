@@ -409,10 +409,10 @@ export class FetchFront {
       balance: (await this.ledger.balance(project))?.available ?? null,
       breakdown: this.#breakdownOf(settlement)};
     const {id, status, page_status: pageStatus = null, idempotency_key: key, url, created_at: createdAt, finished_at: finishedAt, tags, data,
-      challenge = null, attempts, skipped, fixes, error, ...extra} = job;
+      challenge = null, attempts, skipped, fixes, error, warnings = [], ...extra} = job;
     const batch = settlement?.batch_id ? {id: settlement.batch_id, index: settlement.batch_index} : null;
     return {id, status, page_status: pageStatus, idempotency_key: key, url, created_at: createdAt, finished_at: finishedAt, tags, data,
-      credits, challenge, attempts, skipped, fixes, error, batch, ...extra};
+      credits, challenge, attempts, skipped, fixes, error, warnings, batch, ...extra};
   }
 
   // How the price of the step that got the data adds up (shown for unmetered

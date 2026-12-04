@@ -24,7 +24,7 @@ test('a successful fetch is charged once, at the price of the step the engine re
   assert.deepEqual(first.body.credits, {charged: 1, max: 100, balance: 99, breakdown: {step: 'http', step_credits: 1, captcha_credits: 0,
     traffic_mb: 0, included_mb: null, traffic_credits: 0, extract_tokens: null, extract_credits: 0}});
   assert.deepEqual(Object.keys(first.body), ['id', 'status', 'page_status', 'idempotency_key', 'url', 'created_at', 'finished_at', 'tags', 'data',
-    'credits', 'challenge', 'attempts', 'skipped', 'fixes', 'error', 'batch', 'request_id']);
+    'credits', 'challenge', 'attempts', 'skipped', 'fixes', 'error', 'warnings', 'batch', 'request_id']);
   // The call's own id: in the body and the header, and kept with the fetch it started.
   assert.match(first.body.request_id, /^req_[0-9a-f]{24}$/);
   assert.equal(first.headers['x-request-id'], first.body.request_id);

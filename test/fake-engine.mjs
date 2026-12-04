@@ -126,13 +126,14 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     const base = {id: job.id, status: job.status, page_status: job.page_status ?? null, idempotency_key: job.key, url: job.request.url,
       created_at: job.created_at, finished_at: job.finished_at, tags: job.request.tags ?? []};
     if (job.status === 'pending') {
-      return {...base, data: null, challenge: null, attempts: [], skipped: [], fixes: [], error: null, ...(captured(job) ? {network: null} : {})};
+      return {...base, data: null, challenge: null, attempts: [], skipped: [], fixes: [], error: null, warnings: [],
+        ...(captured(job) ? {network: null} : {})};
     }
     const data = job.data ? {...job.data} : null;
     if (data && job.deleted) data.content_expired = true;
     else if (data && includeBody && (job.request.formats ?? ['body']).includes('body')) Object.assign(data, {body: job.body, body_encoding: 'utf-8'});
     return {...base, data, challenge: job.challenge, attempts: job.attempts, skipped: job.skipped, fixes: [], error: job.error,
-      ...(captured(job) ? {network: networkView(job)} : {}), ...(job.request.secrets ? {secrets_used: job.secrets_used ?? []} : {})};
+      warnings: job.warnings ?? [], ...(captured(job) ? {network: networkView(job)} : {}), ...(job.request.secrets ? {secrets_used: job.secrets_used ?? []} : {})};
   };
   const envelope = (job, options) => ({job: view(job, options), tenant: job.tenant, usage: job.usage, webhook_url: job.webhook_url,
     deadline: job.deadline});
