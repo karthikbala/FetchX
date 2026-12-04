@@ -6,6 +6,7 @@ import {grantTrial,initTrialAccounts,trialCredits,workspaceFor} from './billing/
 import {createControlGoogle,googleConfiguration} from './control-google.mjs';
 import {createControlGithub,githubConfiguration,githubSettings,githubAuthorizationUrl} from './control-github.mjs';
 import {initControlConnect} from './control-connect.mjs';
+import {initControlOAuth} from './control-oauth.mjs';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const PROJECT=/^cp_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -79,6 +80,7 @@ export async function initControlIdentity(pool){await pool.query(`
  `);
  await initTrialAccounts(pool);
  await initControlConnect(pool);
+ await initControlOAuth(pool);
 }
 
 export class ControlIdentity{

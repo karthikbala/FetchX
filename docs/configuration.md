@@ -57,3 +57,19 @@ Service token: add the new token's SHA-256 to the engine's `platform.tokenHashes
 | `agentConnectEnabled` | The Connect device flow for agents. |
 | `stripe` | Checkout; see [Stripe payments](stripe-payments.md) and [INR UPI](inr-upi-backend.md). |
 | `admin.enabled` | The operator portal at `/app/admin`. Its rules, probes and site pages are forwarded to the engine's admin API, with the operator's email as the actor. Its Budgets tab lists the engine's budgets and the platform's together. |
+
+## MCP
+
+`mcp` turns on FetchX's MCP server at `/mcp` and the OAuth sign-in for it ([src/mcp/server.mjs](../src/mcp/server.mjs), [src/control-oauth.mjs](../src/control-oauth.mjs)). Without it, those routes are 404.
+
+| Key | Meaning |
+| --- | --- |
+| `enabled` | `true` to serve `/mcp`. |
+| `resource` | The MCP server's URL, `https://mcp.fetchx.ai/mcp`: the audience of every access token and the base of the protected-resource metadata. |
+| `issuer` | The authorization server's URL, no path: `https://mcp.fetchx.ai`. |
+| `consentOrigin` | The website that shows the approval page (`https://fetchx.ai`), one of `controlPlane.origins`. OAuth sign-in also needs `controlPlane.agentConnectEnabled`; without both, `/mcp` takes API keys only. |
+| `dynamicRegistration` | `false` closes `POST /oauth/register`; clients then need a Client ID Metadata Document. Default open. |
+| `allowedOrigins` | Browser origins allowed to call `/mcp` (a request without `Origin` always is). Default none. |
+| `clientIpHeader` | The header with the caller's address, for the OAuth rate limits. Default `cf-connecting-ip`. |
+| `waitSeconds` | How long a tool waits for a page before answering pending with its `fetch_id`. Default 45. |
+

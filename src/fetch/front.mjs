@@ -151,13 +151,15 @@ export class FetchFront {
   // (POST /v1/estimate shows it as credits.hold). Throws like submit on a bad max_credits.
   holdFor(raw) { return this.#ceiling(this.#billingInput(raw)); }
 
-  async submit(project, raw, {keyId = null, requestId = null} = {}) {
+  // waitMs: how long a synchronous request waits before it answers pending
+  // (the engine's 60 s when left out; the MCP tools wait less, src/mcp/tools.mjs).
+  async submit(project, raw, {keyId = null, requestId = null, waitMs} = {}) {
     const billing = this.#billingInput(raw);
     if (typeof raw.idempotency_key === 'string' && raw.idempotency_key.startsWith(ITEM_KEY_PREFIX)) {
       throw invalid('idempotency_key', `keys starting with ${ITEM_KEY_PREFIX} belong to batch items`);
     }
     return this.#start(project, billing, {keyId, requestId},
-      (id, allowed) => this.engine.startJob({id, tenant: project, request: raw, allowed_steps: allowed}));
+      (id, allowed) => this.engine.startJob({id, tenant: project, request: raw, allowed_steps: allowed, ...(waitMs === undefined ? {} : {wait_ms: waitMs})}));
   }
 
   // One batch item: a fetch like submit's, but claimed (marked running) in

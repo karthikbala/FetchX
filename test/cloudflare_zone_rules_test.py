@@ -21,12 +21,12 @@ DASHBOARD = {'id': 'd1', 'ref': 'd1', 'version': '3', 'last_updated': '2026-11-0
 
 
 class RulesFileTests(unittest.TestCase):
-    def test_the_api_host_only_loses_browser_integrity_check(self):
+    def test_the_api_and_mcp_hosts_only_lose_browser_integrity_check(self):
         config = zone_rules.load_rules()
         self.assertEqual(config['zone'], 'fetchx.ai')
         self.assertEqual(list(config['phases']), ['http_config_settings'])
         [rule] = config['phases']['http_config_settings']
-        self.assertEqual(rule['expression'], '(http.host eq "app.fetchx.ai")')
+        self.assertEqual(rule['expression'], '(http.host in {"app.fetchx.ai" "mcp.fetchx.ai"})')
         self.assertEqual(rule['action'], 'set_config')
         self.assertEqual(rule['action_parameters'], {'bic': False})
         self.assertTrue(rule['enabled'])
@@ -136,7 +136,7 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(FakeCloudflare.puts, [])
         self.assertIn('saved', self.run_command('apply'))
         [rule] = FakeCloudflare.puts[0]['rules']
-        self.assertEqual((rule['expression'], rule['action_parameters']), ('(http.host eq "app.fetchx.ai")', {'bic': False}))
+        self.assertEqual((rule['expression'], rule['action_parameters']), ('(http.host in {"app.fetchx.ai" "mcp.fetchx.ai"})', {'bic': False}))
         self.assertIn('unchanged fetchx_api_no_browser_integrity_check', self.run_command('apply'))
         self.assertEqual(len(FakeCloudflare.puts), 1)
         self.assertIn('remove fetchx_api_no_browser_integrity_check', self.run_command('remove'))

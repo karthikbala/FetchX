@@ -26,6 +26,8 @@ import {ControlIdentity} from './control-identity.mjs';
 import {isControlRequest, registerControl} from './control.mjs';
 import {ControlStripe, isStripeWebhookRequest, registerStripeWebhook} from './control-stripe.mjs';
 import {loadBudgets} from './budgets.mjs';
+import {registerMcp} from './mcp/server.mjs';
+import {ControlOAuth, mcpSettings, registerOAuth} from './control-oauth.mjs';
 
 // Wires the services for one platform. Tests pass their own fakes in `deps`.
 export function createPlatform({store, config, deps = {}}) {
@@ -46,6 +48,10 @@ export function createPlatform({store, config, deps = {}}) {
   // Browser sessions callers drive with Playwright: billed once when they end; their WebSocket is carried below.
   platform.browserSessions = new BrowserSessionFront({store, config, ledger: platform.ledger, engine: platform.engine, front: platform.front});
   if (deps.sessionConnect) platform.browserSessions.connect = deps.sessionConnect;
+  // FetchX's MCP server and its OAuth sign-in (config.mcp; tests pass their own metadata fetcher).
+  if (mcpSettings(config)?.consentOrigin && platform.controlIdentity) {
+    platform.oauth = new ControlOAuth({identity: platform.controlIdentity, config, ...(deps.oauthFetchMetadata ? {fetchMetadata: deps.oauthFetchMetadata} : {})});
+  }
   platform.batchRunner = new BatchRunner({batches: platform.batches, engine: platform.engine, intervalMs: deps.batchIntervalMs});
   platform.batches.kickRunner = () => { if (platform.batchRunner.timer) void platform.batchRunner.kick(); };
   platform.webhooks = new WebhookSender({store, front: platform.front, batches: platform.batches, config, intervalMs: deps.webhookIntervalMs,
@@ -150,6 +156,16 @@ export function server(platform, {stripeFetch, stripeAutoProcess = true} = {}) {
       await platform.browserSessions.upgrade(req.project, match[1], req, socket, head, refuse);
     })().catch(() => socket.destroy());
   });
+  // /mcp, and the OAuth server that signs agents in to it (config.mcp).
+  if (mcpSettings(config)) {
+    const header = typeof config.mcp.clientIpHeader === 'string' ? config.mcp.clientIpHeader.toLowerCase() : 'cf-connecting-ip';
+    const clientIp = req => {
+      const value = req.headers[header];
+      return typeof value === 'string' && /^[a-fA-F0-9:.]{3,64}$/.test(value) ? value : req.ip;
+    };
+    if (platform.oauth) registerOAuth(app, platform.oauth, {clientIp});
+    registerMcp(app, platform, {oauth: platform.oauth ?? {authenticateAccess: async () => { throw new GatewayError('unauthorized', 401); }}});
+  }
   registerControl(app, platform, {identity: platform.controlIdentity, ledger: platform.ledger, service: platform.front, stripe});
   registerStripeWebhook(app, stripe, {autoProcess: stripeAutoProcess});
   app.addHook('onClose', async () => {
