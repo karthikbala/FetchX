@@ -920,6 +920,8 @@ export interface components {
             /** @description Headers FetchX corrected. */
             fixes: ("user-agent" | "accept" | "accept-language")[];
             error: components["schemas"]["FetchError"] | null;
+            /** @description Things worth changing about a request that still worked, such as a timeout_ms it nearly ran out of (timeout_tight). Empty when there are none, and while pending. */
+            warnings: components["schemas"]["Warning"][];
             /** @description The batch this request is an item of (POST /v1/batches), or null. */
             batch: {
                 /** Format: uuid */
@@ -1083,10 +1085,10 @@ export interface components {
             /** @description A fresh residential IP for the same step. */
             rotation?: number;
             /**
-             * @description not_admitted means nothing reached the site on this step (for example the provider refused the host); it does not count as an attempt. content_missing means the page loaded without what expect asked for.
+             * @description not_admitted means nothing reached the site on this step (for example the provider refused the host); it does not count as an attempt. content_missing means the page loaded without what expect asked for. action_failed means the page loaded and one of the caller's actions failed on it, or the request's time ran out during them (data.actions says which).
              * @enum {string}
              */
-            result: "success" | "answered" | "blocked" | "rate_limited" | "login_required" | "login_failed" | "site_error" | "needs_browser" | "content_missing" | "unreachable" | "failed" | "too_large" | "uncertain" | "not_admitted" | "url_not_allowed";
+            result: "success" | "answered" | "blocked" | "rate_limited" | "login_required" | "login_failed" | "site_error" | "needs_browser" | "content_missing" | "unreachable" | "failed" | "too_large" | "uncertain" | "not_admitted" | "url_not_allowed" | "action_failed";
             /** @description The underlying error, when result is not_admitted or failed. */
             code?: string;
             /** @description On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha when only its captcha says), or geo when the page said the site is not offered where the step's exit IP is (a country chooser, a 'not available in your region' page, HTTP 451). */
@@ -1137,8 +1139,13 @@ export interface components {
             message: string;
             retry_after_seconds?: number;
             details?: {
-                /** @description action_failed: the action that failed (data.actions[i].error says why). */
+                /** @description action_failed: the action that failed (data.actions[i].error says why). timeout: the action the request's time stopped, if any. */
                 action_index?: number;
+                /** @description timeout: the request's timeout_ms. */
+                timeout_ms?: number;
+                /** @description timeout: how long the request ran. */
+                elapsed_ms?: number;
+                time_spent_ms?: components["schemas"]["TimeSpent"];
             };
             /** @description What to do next. A request key replays its first result, failures included, so a retry always needs a new idempotency_key. */
             next: {
@@ -1148,8 +1155,35 @@ export interface components {
                 retry_after_seconds?: number;
                 /** @description true: the same request may succeed if sent again with a new idempotency_key (after retry_after_seconds when given). false: sent again unchanged it would fail the same way; change it as action says. */
                 retry_with_new_key: boolean;
+                /** @description raise_timeout: the timeout_ms to send instead, from what this site's recent successful requests like this one took (9 in 10 of them, with room to spare), and always above the timeout_ms that ran out; the default timeout_ms when the site has too little history. Left out when timeout_ms is already at its limit. */
+                suggested_timeout_ms?: number;
                 detail: string;
             };
+        };
+        /** @description Where a request's time went, in milliseconds; parts that took no time are left out. waiting: pacing, exit IP checks and waiting for a free browser. browser_start: launching the browser and opening the page. home_page: the visit to the site's home page before the page, which FetchX makes on sites that have walled it. page: loading the page, waiting out walls and reading it. captcha, sign_in and actions: those. http: plain HTTP attempts. other: everything else, such as queueing and attempts that failed before reporting. */
+        TimeSpent: {
+            waiting?: number;
+            browser_start?: number;
+            home_page?: number;
+            page?: number;
+            captcha?: number;
+            sign_in?: number;
+            actions?: number;
+            http?: number;
+            other?: number;
+        };
+        /** @description Something worth changing about a request that still worked. */
+        Warning: {
+            /**
+             * @description timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out.
+             * @enum {string}
+             */
+            code: "timeout_tight";
+            message: string;
+            timeout_ms?: number;
+            elapsed_ms?: number;
+            suggested_timeout_ms?: number;
+            time_spent_ms?: components["schemas"]["TimeSpent"];
         };
         FetchList: {
             items: {
@@ -2058,8 +2092,8 @@ export interface components {
             value?: unknown;
             error?: {
                 /** @enum {string} */
-                code: "selector_not_found" | "not_actionable" | "timeout" | "evaluate_error" | "navigation_blocked" | "frame_not_found" | "host_not_allowed" | "secret_not_found" | "secret_origin_mismatch" | "secret_insecure" | "page_not_ok" | "captcha_not_solved" | "captcha_unavailable";
-                /** @description What went wrong, with the failing selector at most; for evaluate_error, what the script threw and where, with the line and column in your script (with mode function, line 1 is the first line of the function body), for example TypeError: box is null (line 2, column 1); a thrown string or other value reads The script threw followed by it. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged). */
+                code: "selector_not_found" | "not_actionable" | "timeout" | "evaluate_error" | "navigation_blocked" | "frame_not_found" | "host_not_allowed" | "secret_not_found" | "secret_origin_mismatch" | "secret_insecure" | "page_not_ok" | "captcha_not_solved" | "captcha_unavailable" | "request_timeout";
+                /** @description What went wrong, with the failing selector at most; for evaluate_error, what the script threw and where, with the line and column in your script (with mode function, line 1 is the first line of the function body), for example TypeError: box is null (line 2, column 1); a thrown string or other value reads The script threw followed by it. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged). request_timeout: the request's timeout_ms ran out while the action waited, so the request failed with error timeout; raise timeout_ms (error.next.suggested_timeout_ms). */
                 message: string;
             };
             response?: components["schemas"]["ActionResponse"];

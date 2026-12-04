@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FetchX API",
-  "version": "1.22.0",
+  "version": "1.23.0",
   "description": "FetchX gets any public URL and returns its data. POST /v1/fetch does the work, and POST /v1/fetch/{id}/next gets the page after one. POST /v1/batches takes up to 1000 URLs in one job and runs them at the pace each site can take, with results sent to a webhook or read page by page. POST /v1/estimate says what a request or a batch would cost and take before you send it; the other endpoints read results, download files, list, delete and report credits. A browser request with capture records the page's own network calls, read with GET /v1/fetch/{id}/network or as a HAR file. POST /v1/logins saves a site’s username and password (encrypted, never returned): when a page asks for a sign-in on that site, FetchX signs in by itself and keeps the session for later requests. POST /v1/browser-sessions starts a browser you drive yourself with Playwright, held to the hosts you allow: FetchX sees every request its pages and frames make first and refuses what is off the list. GET /v1/me says which project and key are calling, and the key's own credit limits per day and month and expiry, set in the console. POST /v1/feedback tells FetchX how it handled a page, for example blocked through FetchX but fine from your own connection, so routes can be tuned with real cases. GET /v1/status and GET /v1/prices need no key: the service's state, and what each step costs with the trial credits a new account gets.\n\nTwo status layers: the HTTP code says whether FetchX accepted the call; the `status` field says what happened to the fetch. A fetch that ran and failed is HTTP 200 with `status: failed`. A pending fetch is HTTP 202. A 4xx means the request itself was wrong, nothing was sent to the site and nothing was charged.\n\nBilling: a request is charged only when it succeeds, at the price of the step that got the data (plus the page text read, when it asks for `extract`). Failed, uncertain and refused requests cost nothing, and so does a page that loads without what `expect` asked for or without a required `extract` field. Every result says what it cost in `credits`, with a breakdown.\n\nChanges are listed at https://fetchx.ai/changelog (info.version is the latest release). A deprecated route carries Deprecation, Sunset and Link headers until its sunset date; a retired route answers 410 with error.code route_retired and error.details.replacement; an unknown route answers 404 with error.code route_not_found and links to the docs, the changelog and the status page. While maintenance pauses the API, every route except GET /v1/status answers 503 with error.code maintenance, a Retry-After header and error.details.status_url (https://fetchx.ai/status).\n\nEvery answer carries an X-Request-Id header, and every JSON answer from /v1, success or error, carries the same id as `request_id`. Log it with the fetch's own `id`, and quote it when you ask about a call."
  },
  "servers": [
@@ -225,6 +225,7 @@
             "user-agent"
            ],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_32fb8cd7000ce4c8b79f6298"
           }
@@ -303,8 +304,106 @@
             },
             "retry_after_seconds": 30
            },
+           "warnings": [],
            "batch": null,
            "request_id": "req_d55d6c66a4a787138c733f4c"
+          }
+         },
+         "timeout": {
+          "summary": "Ran out of time during the actions",
+          "value": {
+           "id": "3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f",
+           "status": "failed",
+           "page_status": "error",
+           "idempotency_key": "auto_91d2\u2026",
+           "url": "https://portal.example.com/quick-check/",
+           "created_at": "2026-12-04T05:12:00.000Z",
+           "finished_at": "2026-12-04T05:13:00.400Z",
+           "tags": [],
+           "data": {
+            "status_code": 200,
+            "final_url": "https://portal.example.com/quick-check/",
+            "content_type": "text/html",
+            "rendered": true,
+            "body_bytes": 48210,
+            "headers": {
+             "content-type": "text/html"
+            },
+            "cookies": [],
+            "actions": [
+             {
+              "index": 0,
+              "type": "fill",
+              "status": "ok",
+              "ms": 420
+             },
+             {
+              "index": 1,
+              "type": "click",
+              "status": "failed",
+              "ms": 21800,
+              "error": {
+               "code": "request_timeout",
+               "message": "The request's timeout_ms ran out 21.8 s into this action (its own timeout was 30000 ms)."
+              }
+             },
+             {
+              "index": 2,
+              "type": "wait",
+              "status": "skipped",
+              "ms": 0
+             }
+            ],
+            "body": "<html>\u2026</html>",
+            "body_encoding": "utf-8"
+           },
+           "credits": {
+            "charged": 0,
+            "max": 35,
+            "balance": 9455,
+            "breakdown": null
+           },
+           "challenge": null,
+           "attempts": [
+            {
+             "transport": "browser",
+             "class": "residential",
+             "country": "US",
+             "client_profile": "camoufox",
+             "result": "action_failed",
+             "status_code": 200,
+             "ms": 57900,
+             "warmup": "passed"
+            }
+           ],
+           "skipped": [],
+           "fixes": [],
+           "error": {
+            "code": "timeout",
+            "message": "Time ran out during action 1 (click) after 60.4 s of timeout_ms 60000: the home page visit 29.9 s, the actions 22.2 s and starting the browser 2.8 s. This site's recent successful requests like this one took up to 19.0 s (9 in 10 of 40). Send it again with timeout_ms 90000 or more and a new idempotency key.",
+            "details": {
+             "action_index": 1,
+             "timeout_ms": 60000,
+             "elapsed_ms": 60400,
+             "time_spent_ms": {
+              "waiting": 2900,
+              "browser_start": 2800,
+              "home_page": 29900,
+              "page": 1600,
+              "actions": 22200,
+              "other": 1000
+             }
+            },
+            "next": {
+             "action": "raise_timeout",
+             "retry_with_new_key": true,
+             "suggested_timeout_ms": 90000,
+             "detail": "Time ran out. Retry with a new idempotency key and timeout_ms 90000 or more (suggested_timeout_ms), or with async: true."
+            }
+           },
+           "warnings": [],
+           "batch": null,
+           "request_id": "req_5e0c1d2a9b8f7e6d5c4b3a21"
           }
          },
          "content_missing": {
@@ -388,6 +487,7 @@
              "detail": "The page loaded without what `expect` asked for; `data` shows what came back. If `expect` is right for this page, the site may be holding content back from those IPs: retry with a new idempotency key after the wait. If it is not, fix `expect`."
             }
            },
+           "warnings": [],
            "batch": null,
            "request_id": "req_5beb8a207ca385a0bcb9bea1"
           }
@@ -517,6 +617,7 @@
            "skipped": [],
            "fixes": [],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_930fa41b1537d4d95e63ef9c"
           }
@@ -563,6 +664,7 @@
            "skipped": [],
            "fixes": [],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_a4207dc0b539ad23f10a49ee"
           }
@@ -1167,6 +1269,7 @@
             "user-agent"
            ],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_636eaf85793d0d0af0c024d2"
           }
@@ -1213,6 +1316,7 @@
            "skipped": [],
            "fixes": [],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_074083e72dad77b75226a3bd"
           }
@@ -1602,6 +1706,7 @@
            "skipped": [],
            "fixes": [],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_0c0c7cb3e98e1f1dc78a487b"
           }
@@ -1648,6 +1753,7 @@
              "detail": "The earlier page's next-page control was not there when FetchX opened the list again; the list may have changed. Fetch the earlier page again, then ask for its next page."
             }
            },
+           "warnings": [],
            "batch": null,
            "request_id": "req_0f16bb3b4d94d5886cb40ad6"
           }
@@ -1694,6 +1800,7 @@
            "skipped": [],
            "fixes": [],
            "error": null,
+           "warnings": [],
            "batch": null,
            "request_id": "req_1dabfc66845cc9e6d65ff969"
           }
@@ -8267,6 +8374,7 @@
      "skipped",
      "fixes",
      "error",
+     "warnings",
      "batch"
     ],
     "properties": {
@@ -8421,6 +8529,13 @@
         "type": "null"
        }
       ]
+     },
+     "warnings": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/Warning"
+      },
+      "description": "Things worth changing about a request that still worked, such as a timeout_ms it nearly ran out of (timeout_tight). Empty when there are none, and while pending."
      },
      "batch": {
       "type": [
@@ -8977,9 +9092,10 @@
        "too_large",
        "uncertain",
        "not_admitted",
-       "url_not_allowed"
+       "url_not_allowed",
+       "action_failed"
       ],
-      "description": "not_admitted means nothing reached the site on this step (for example the provider refused the host); it does not count as an attempt. content_missing means the page loaded without what expect asked for."
+      "description": "not_admitted means nothing reached the site on this step (for example the provider refused the host); it does not count as an attempt. content_missing means the page loaded without what expect asked for. action_failed means the page loaded and one of the caller's actions failed on it, or the request's time ran out during them (data.actions says which)."
      },
      "code": {
       "type": "string",
@@ -9158,7 +9274,18 @@
       "properties": {
        "action_index": {
         "type": "integer",
-        "description": "action_failed: the action that failed (data.actions[i].error says why)."
+        "description": "action_failed: the action that failed (data.actions[i].error says why). timeout: the action the request's time stopped, if any."
+       },
+       "timeout_ms": {
+        "type": "integer",
+        "description": "timeout: the request's timeout_ms."
+       },
+       "elapsed_ms": {
+        "type": "integer",
+        "description": "timeout: how long the request ran."
+       },
+       "time_spent_ms": {
+        "$ref": "#/components/schemas/TimeSpent"
        }
       }
      },
@@ -9198,10 +9325,81 @@
         "type": "boolean",
         "description": "true: the same request may succeed if sent again with a new idempotency_key (after retry_after_seconds when given). false: sent again unchanged it would fail the same way; change it as action says."
        },
+       "suggested_timeout_ms": {
+        "type": "integer",
+        "description": "raise_timeout: the timeout_ms to send instead, from what this site's recent successful requests like this one took (9 in 10 of them, with room to spare), and always above the timeout_ms that ran out; the default timeout_ms when the site has too little history. Left out when timeout_ms is already at its limit."
+       },
        "detail": {
         "type": "string"
        }
       }
+     }
+    }
+   },
+   "TimeSpent": {
+    "type": "object",
+    "additionalProperties": false,
+    "description": "Where a request's time went, in milliseconds; parts that took no time are left out. waiting: pacing, exit IP checks and waiting for a free browser. browser_start: launching the browser and opening the page. home_page: the visit to the site's home page before the page, which FetchX makes on sites that have walled it. page: loading the page, waiting out walls and reading it. captcha, sign_in and actions: those. http: plain HTTP attempts. other: everything else, such as queueing and attempts that failed before reporting.",
+    "properties": {
+     "waiting": {
+      "type": "integer"
+     },
+     "browser_start": {
+      "type": "integer"
+     },
+     "home_page": {
+      "type": "integer"
+     },
+     "page": {
+      "type": "integer"
+     },
+     "captcha": {
+      "type": "integer"
+     },
+     "sign_in": {
+      "type": "integer"
+     },
+     "actions": {
+      "type": "integer"
+     },
+     "http": {
+      "type": "integer"
+     },
+     "other": {
+      "type": "integer"
+     }
+    }
+   },
+   "Warning": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "code",
+     "message"
+    ],
+    "description": "Something worth changing about a request that still worked.",
+    "properties": {
+     "code": {
+      "type": "string",
+      "enum": [
+       "timeout_tight"
+      ],
+      "description": "timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out."
+     },
+     "message": {
+      "type": "string"
+     },
+     "timeout_ms": {
+      "type": "integer"
+     },
+     "elapsed_ms": {
+      "type": "integer"
+     },
+     "suggested_timeout_ms": {
+      "type": "integer"
+     },
+     "time_spent_ms": {
+      "$ref": "#/components/schemas/TimeSpent"
      }
     }
    },
@@ -12285,13 +12483,14 @@
          "secret_insecure",
          "page_not_ok",
          "captcha_not_solved",
-         "captcha_unavailable"
+         "captcha_unavailable",
+         "request_timeout"
         ]
        },
        "message": {
         "type": "string",
         "maxLength": 300,
-        "description": "What went wrong, with the failing selector at most; for evaluate_error, what the script threw and where, with the line and column in your script (with mode function, line 1 is the first line of the function body), for example TypeError: box is null (line 2, column 1); a thrown string or other value reads The script threw followed by it. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged)."
+        "description": "What went wrong, with the failing selector at most; for evaluate_error, what the script threw and where, with the line and column in your script (with mode function, line 1 is the first line of the function body), for example TypeError: box is null (line 2, column 1); a thrown string or other value reads The script threw followed by it. page_not_ok: the page answered other than 2xx, so no action ran. captcha_not_solved: the captcha's type and why it was not solved (for example captcha_timeout, still_challenged). request_timeout: the request's timeout_ms ran out while the action waited, so the request failed with error timeout; raise timeout_ms (error.next.suggested_timeout_ms)."
        }
       }
      },
