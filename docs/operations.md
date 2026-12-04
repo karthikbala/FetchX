@@ -54,10 +54,10 @@ After any change in front of the API, run `python3 -I ops/cloudflare/check_api_c
 
 ## MCP host
 
-FetchX's MCP server and its OAuth sign-in run in the gateway and answer on `mcp.fetchx.ai` (config `mcp`, see [configuration](configuration.md#mcp)). Turning it on for the first time:
+FetchX's MCP server and its OAuth sign-in run in the gateway and answer on `mcp.fetchx.ai` (config `mcp`, see [configuration](configuration.md#mcp)). Live since 2026-12-04 (release-20261204-c437ebc). Turning it on for the first time:
 
-1. DNS: a proxied record for `mcp.fetchx.ai` pointing where `app.fetchx.ai` points.
-2. nginx: [`ops/nginx/fetchx-mcp.conf`](../ops/nginx/fetchx-mcp.conf) as `/etc/nginx/sites-available/fetchx-mcp`, with its placeholders set, linked into `sites-enabled`, then `sudo nginx -t && sudo systemctl reload nginx`.
+1. DNS: a proxied record for `mcp.fetchx.ai` pointing where `app.fetchx.ai` points (an A record to the same server). The porttrack Cloudflare token can't edit DNS; add it in the dashboard.
+2. nginx and certificate: [`ops/nginx/fetchx-mcp.conf`](../ops/nginx/fetchx-mcp.conf) as `/etc/nginx/sites-available/fetchx-mcp`, linked into `sites-enabled`. `app.fetchx.ai`'s certificate covers only that name, so `mcp.fetchx.ai` has its own Let's Encrypt certificate from the same webroot: install the port-80 server first, reload, run the `certbot certonly` line in the file's header, then add the 443 server and `sudo nginx -t && sudo systemctl reload nginx`. `certbot.timer` renews it; `sudo certbot renew --dry-run --cert-name mcp.fetchx.ai` checks renewal.
 3. Cloudflare: apply [`ops/cloudflare/zone-rules.json`](../ops/cloudflare/zone-rules.json) (below), which turns Browser Integrity Check off for `mcp.fetchx.ai` too. Claude connects from 160.79.104.0/21 and must reach discovery, registration and the token endpoint within 10 seconds.
 4. Config: add the `mcp` block to `secrets/platform.json` and restart the gateway.
 5. Check: `curl -si https://mcp.fetchx.ai/mcp -X POST` answers `401` with `WWW-Authenticate: Bearer resource_metadata=...`, and `https://mcp.fetchx.ai/.well-known/oauth-authorization-server` answers the metadata. Then `claude mcp add --transport http fetchx https://mcp.fetchx.ai/mcp` and sign in.
