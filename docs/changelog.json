@@ -22,6 +22,10 @@
         {
           "type": "added",
           "text": "DELETE /v1/me: the calling key revokes itself, whatever its scopes (a key that leaked, or a tool done with the key it was given). It answers revoked, key_id and revoked_at, and the key's next call is 401. Feature id key_revoke."
+        },
+        {
+          "type": "changed",
+          "text": "A page that needs a browser, on a site that has never blocked FetchX, now starts on a browser over a datacenter proxy (10 credits) instead of a residential IP (25). A wall there moves on to residential browsers, and from then on that site's browser pages start residential, with the datacenter browser last, as before."
         }
       ]
     },

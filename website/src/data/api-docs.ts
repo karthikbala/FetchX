@@ -130,9 +130,9 @@ const ladderRows = [
   ['1', 'HTTP, direct', '1'],
   ['2', 'HTTP, datacenter proxy', '1'],
   ['3', 'HTTP, residential IP (a fresh IP after each 429)', '5'],
-  ['4', 'Browser (Camoufox), residential IP', '25'],
-  ['5', 'Browser, another residential IP', '25'],
-  ['6', 'Browser, datacenter proxy', '10'],
+  ['4', 'Browser (Camoufox), datacenter proxy, on a site that has never blocked FetchX (on one that has, this step comes last)', '10'],
+  ['5', 'Browser, residential IP', '25'],
+  ['6', 'Browser, another residential IP', '25'],
 ];
 
 const requestErrorRows = [
