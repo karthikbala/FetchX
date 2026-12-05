@@ -12,6 +12,7 @@
 // ({items: [url | {url, ...}], defaults, webhook_url?, idempotency_key?, tags?}),
 // each item merged over `defaults`.
 import {GatewayError} from '../policy.mjs';
+import {blockedHosts, explainUrlRefusal} from './destination.mjs';
 import {STEPS, extractCredits, priceOf} from '../billing/ledger.mjs';
 
 export const MAX_ESTIMATE_ITEMS = 1000;
@@ -77,6 +78,7 @@ export class Estimator {
   // front: the FetchFront (for each request's reservation ceiling).
   constructor({config, ledger, engine, front}) {
     Object.assign(this, {config, ledger, engine, front});
+    this.blocked = blockedHosts(config);
   }
 
   async estimate(project, body) {
@@ -128,8 +130,9 @@ export class Estimator {
 
   #refused(item, error) {
     const code = error instanceof GatewayError ? error.code : 'invalid_request';
+    if (code === 'url_not_allowed') explainUrlRefusal(error, item.request?.url, {blocked: this.blocked});
     return {index: item.index, url: typeof item.request?.url === 'string' ? item.request.url : null,
-      error: {code, message: code === 'url_not_allowed' ? 'The URL must be public http or https.' : 'This request would be refused; error.details says why.',
+      error: {code, message: code === 'url_not_allowed' ? 'FetchX may not fetch this URL; error.details.reason says why. It fetches public http(s) sites only.' : 'This request would be refused; error.details says why.',
         ...(error.details ? {details: error.details} : {})}};
   }
 

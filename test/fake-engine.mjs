@@ -68,6 +68,7 @@ function refusalOf(request) {
   let url;
   try { url = new URL(request.url); } catch { return {status: 400, code: 'invalid_request', details: {field: 'url'}}; }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || /^(10\.|127\.|localhost$)/.test(url.hostname)
+    || /\.(example|test|invalid|local|internal|localhost)$/.test(url.hostname)
     || /\bfx[ks]_[A-Za-z0-9_-]{20,}/.test(decodeURIComponent(request.url))) return {status: 400, code: 'url_not_allowed', details: {field: 'url'}};
   if (request.max_attempts !== undefined && (!Number.isInteger(request.max_attempts) || request.max_attempts < 1 || request.max_attempts > 5)) {
     return {status: 400, code: 'invalid_request', details: {field: 'max_attempts', reason: '1 to 5'}};

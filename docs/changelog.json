@@ -7,7 +7,7 @@
   },
   "releases": [
     {
-      "version": "1.25.0",
+      "version": "1.26.0",
       "date": "2026-12-05",
       "title": "FetchX Studio on the MCP server: free crawler-building tools, and sign-in only when a FetchX tool needs it",
       "changes": [
@@ -22,6 +22,29 @@
         {
           "type": "changed",
           "text": "The account tool no longer returns internal ids (workspace_id, project_id, the key's id and prefix): it returns connection (the connection's name and scopes), limits, concurrency, balance and prices."
+        }
+      ]
+    },
+    {
+      "version": "1.24.1",
+      "date": "2026-12-05",
+      "title": "A refused URL says why, a repeated MCP call says it was not charged, and a key can revoke itself",
+      "changes": [
+        {
+          "type": "added",
+          "text": "A url_not_allowed refusal (POST /v1/fetch, a batch item, an estimate item) now carries error.details.reason, which says which rule the URL broke: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, .local, .internal, .test, .example and the like, which never resolve on the internet), a FetchX site, or a FetchX key in the URL. The message no longer says the URL resolved to a private address when it was refused for another reason. A real name that does not exist is not refused: the request fails with unreachable."
+        },
+        {
+          "type": "fixed",
+          "text": "MCP: fetch_page and extract_data called again within 10 minutes with the same arguments return the first result, charged once, but the repeat said credits 1. It now says credits 0 and reused true, and next says how to ask for a new copy (fresh: true)."
+        },
+        {
+          "type": "added",
+          "text": "DELETE /v1/me: the calling key revokes itself, whatever its scopes (a key that leaked, or a tool done with the key it was given). It answers revoked, key_id and revoked_at, and the key's next call is 401. Feature id key_revoke."
+        },
+        {
+          "type": "changed",
+          "text": "A page that needs a browser, on a site that has never blocked FetchX, now starts on a browser over a datacenter proxy (10 credits) instead of a residential IP (25). A wall there moves on to residential browsers, and from then on that site's browser pages start residential, with the datacenter browser last, as before."
         }
       ]
     },

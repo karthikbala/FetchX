@@ -134,7 +134,7 @@ export function server(platform, {stripeFetch, stripeAutoProcess = true} = {}) {
   registerRequestIds(app);
   registerLifecycle(app, {board: platform.board, config});
   registerApi(app, {service: platform.front, ledger: platform.ledger, estimator: platform.estimator, board: platform.board,
-    batches: platform.batches, feedback: platform.feedback, sessions: platform.browserSessions});
+    batches: platform.batches, feedback: platform.feedback, sessions: platform.browserSessions, identity: platform.controlIdentity ?? null});
   // A browser session's WebSocket (its ws_url): the caller's API key (fetch:write)
   // is checked here, and the connection goes on to the engine without it.
   // A browser session's WebSocket: not a Fastify route, so it gets its request

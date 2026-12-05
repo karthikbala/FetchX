@@ -116,6 +116,9 @@ function failureNext(view) {
   return `FetchX could not get the page (${view.error?.code ?? 'failed'}); nothing was charged.${advice ? ` ${advice}` : ''}`;
 }
 
+// A call repeated within KEY_WINDOW_SECONDS answers the first call's fetch.
+const REUSED = 'This is the result of the same call made in the last 10 minutes, so it was not charged again; pass fresh: true for a new copy.';
+
 const pending = (view, tool) => ({fetch_id: view.id, status: 'pending', credits: 0,
   next: `FetchX is still on it (a browser page can take a minute). Call ${tool} with fetch_id '${view.id}' in about 20 seconds; reading it is free.`});
 
@@ -148,12 +151,13 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
     }
   }
 
-  async function page(view, {format, offset, chars, stored, caller}) {
+  async function page(view, {format, offset, chars, stored, reused = false, caller}) {
     const out = head(view);
     if (stored) {
       out.stored_copy = true;
       out.credits = 0;
     }
+    if (reused) Object.assign(out, {credits: 0, reused: true});
     if (view.status === 'failed') return {result: {...out, next: failureNext(view)}};
     if (view.data?.content_expired) {
       return {result: {...out, next: 'FetchX no longer keeps this page (it keeps pages 7 days). Fetch the url again; that costs credits.'}};
@@ -185,6 +189,7 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
       out.next = view.page_status === 'content' || view.page_status === null ? 'That is the whole page.'
         : `That is the whole page, but FetchX judged it ${view.page_status}: it may not be the content you wanted.`;
     }
+    if (reused) out.next += ` ${REUSED}`;
     return {result: out};
   }
 
@@ -210,12 +215,15 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
       expect: optional(args, 'expect', expectOf), max_credits: optional(args, 'max_credits', integer(1, 100_000))});
     body.idempotency_key = idempotencyKey(owner(caller), 'fetch_page', body, {fresh: optional(args, 'fresh', bool) === true});
     body.tags = [...TAGS];
-    const view = await front.submit(caller.project, body, {keyId: caller.keyId, requestId: caller.requestId, waitMs});
-    return view.status === 'pending' ? {result: pending(view, 'fetch_page')} : page(view, {format, offset, chars, stored: false, caller});
+    let reused = false;
+    const view = await front.submit(caller.project, body, {keyId: caller.keyId, requestId: caller.requestId, waitMs,
+      onReplay: () => { reused = true; }});
+    return view.status === 'pending' ? {result: pending(view, 'fetch_page')} : page(view, {format, offset, chars, stored: false, reused, caller});
   }
 
-  function extracted(view, schema) {
+  function extracted(view, schema, {reused = false} = {}) {
     const out = head(view);
+    if (reused) Object.assign(out, {credits: 0, reused: true});
     if (view.status === 'failed') return {result: {...out, next: failureNext(view)}};
     out.data = view.data?.extract ?? null;
     const missing = notOnPage(out.data, schema);
@@ -224,6 +232,10 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
     if (typeof extractCredits === 'number' && extractCredits > 0) out.extract_credits = extractCredits;
     if (view.data?.extract_report) out.report = view.data.extract_report;
     out.next = `Every value is checked against the page: a field the page does not show is null, never guessed${missing.length ? ' (see not_on_page)' : ''}.`;
+    if (reused) {
+      delete out.extract_credits;
+      out.next += ` ${REUSED}`;
+    }
     return {result: out};
   }
 
@@ -246,8 +258,10 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
       extract: {schema}, country: optional(args, 'country', country), max_credits: optional(args, 'max_credits', integer(1, 100_000))});
     body.idempotency_key = idempotencyKey(owner(caller), 'extract_data', body, {fresh: optional(args, 'fresh', bool) === true});
     body.tags = [...TAGS];
-    const view = await front.submit(caller.project, body, {keyId: caller.keyId, requestId: caller.requestId, waitMs});
-    return view.status === 'pending' ? {result: pending(view, 'extract_data')} : extracted(view, schema);
+    let reused = false;
+    const view = await front.submit(caller.project, body, {keyId: caller.keyId, requestId: caller.requestId, waitMs,
+      onReplay: () => { reused = true; }});
+    return view.status === 'pending' ? {result: pending(view, 'extract_data')} : extracted(view, schema, {reused});
   }
 
   async function readBatch(id, cursor, caller) {
@@ -323,7 +337,7 @@ const ADVICE = {
   payment_hold: 'Spending is paused while a payment issue is resolved. The user can check billing in the FetchX console.',
   max_credits_too_low: 'max_credits is below the cheapest way FetchX could fetch this page (error.details.min_credits). Raise it or leave it out.',
   not_found: 'Nothing with that id in this project: pass an id an earlier answer gave.',
-  url_not_allowed: 'FetchX fetches only public http(s) pages.',
+  url_not_allowed: 'FetchX fetches only public http(s) sites: error.details.reason says what is wrong with this URL. Reserved names such as .example, .test or localhost never resolve on the internet; a real name that does not exist comes back failed with unreachable instead.',
   maintenance: 'FetchX is paused for maintenance; nothing was charged. Try again after error.retry_after_seconds.',
   unavailable: 'FetchX cannot take work right now; nothing was charged. Try again in a minute.',
   idempotency_conflict: 'Call again with fresh: true.',
@@ -348,7 +362,9 @@ const errorSchema = {type: 'object', properties: {code: {type: 'string'}, messag
 const answerSchema = properties => ({type: 'object', properties: {...properties, error: errorSchema, next: {type: 'string', description: 'What to do next.'}},
   additionalProperties: true});
 const pageFields = {fetch_id: {type: 'string'}, status: {type: 'string'}, url: {type: 'string'}, final_url: {type: 'string'},
-  page_status: {type: ['string', 'null']}, source_status: {type: 'integer'}, credits: {type: 'integer'}, stored_copy: {type: 'boolean'}};
+  page_status: {type: ['string', 'null']}, source_status: {type: 'integer'},
+  credits: {type: 'integer', description: 'Credits this call charged: 0 when it read a stored copy or repeated an earlier call.'},
+  stored_copy: {type: 'boolean'}, reused: {type: 'boolean', description: 'The same call was made in the last 10 minutes: this is its result, not charged again.'}};
 
 // ChatGPT reads a tool's auth needs from _meta.securitySchemes: these tools
 // need the user's FetchX sign-in (OAuth) and its scopes.
