@@ -22,7 +22,7 @@ import httpx
 
 from ._version import __version__
 from .errors import FetchXError, SpendLimitReached
-from .models import (Balance, Batch, BatchItem, BrowserSession, CallEvent, Content, Estimate, Feedback, FetchResult, FetchSummary, ListPage, Login, Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
+from .models import (Balance, Batch, BatchItem, BrowserSession, CallEvent, Content, Estimate, Feedback, FetchResult, FetchSummary, KeyRevoked, ListPage, Login, Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
 
 log = logging.getLogger("fetchx")
 
@@ -747,6 +747,19 @@ class _Core:
 
     def _plan_me(self) -> Plan:
         return self._plan_get_model("me", "/v1/me", Me)
+
+    def _plan_revoke_key(self) -> Plan:
+        call = _Call("revoke_key")
+
+        def flow() -> Flow:
+            try:
+                return KeyRevoked((yield from self._send(call, "DELETE", "/v1/me")))
+            except FetchXError as error:
+                # Resent after a lost answer: the first DELETE revoked the key, so the resend is refused with it.
+                if call.resends and error.code == "unauthorized":
+                    return KeyRevoked({"revoked": True, "key_id": None, "revoked_at": None})
+                raise
+        return call, flow(), None
 
     def _plan_send_feedback(self, body: Optional[Mapping], fields: Mapping) -> Plan:
         request = _merge(body, fields)

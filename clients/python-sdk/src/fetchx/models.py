@@ -78,6 +78,11 @@ class NextStep(Model):
     def detail(self) -> str:
         return self.raw.get("detail") or ""
 
+    @property
+    def suggested_timeout_ms(self) -> Optional[int]:
+        """With ``raise_timeout``: the ``timeout_ms`` to send next time, from this site's recent requests like it."""
+        return self.raw.get("suggested_timeout_ms")
+
     def _repr_fields(self):
         return {"action": self.action, "retry_with_new_key": self.retry_with_new_key,
                 "retry_after_seconds": self.retry_after_seconds}
@@ -101,6 +106,19 @@ class FetchFailure(Model):
     @property
     def next(self) -> NextStep:
         return NextStep(self.raw.get("next"))
+
+    @property
+    def details(self) -> dict:
+        """``error.details``: for example ``action_index`` (action_failed), ``field`` (invalid_request), or for a
+        timeout ``timeout_ms``, ``elapsed_ms`` and ``time_spent_ms``."""
+        return dict(self.raw.get("details") or {})
+
+    @property
+    def time_spent_ms(self) -> Optional[Dict[str, int]]:
+        """For a timeout: where the time went, in ms (``waiting``, ``browser_start``, ``home_page``, ``page``,
+        ``captcha``, ``sign_in``, ``actions``, ``http``, ``other``); parts that took no time are left out."""
+        spent = self.details.get("time_spent_ms")
+        return dict(spent) if isinstance(spent, dict) else None
 
     def _repr_fields(self):
         return {"code": self.code, "next": self.next.action}
@@ -335,7 +353,9 @@ class FetchResult(Model):
     @property
     def actions(self) -> List[dict]:
         """With ``actions``: one result per action, in order (``index``, ``type``, ``status`` ok, failed or
-        skipped, ``ms``, and ``value``, ``error`` or ``response`` when the action has one)."""
+        skipped, ``ms``, and ``value``, ``error`` or ``response`` when the action has one). An action that started a
+        new page has ``navigation`` (``url``, ``status``, ``state`` loaded, loading or failed, ``ms``), and one that
+        led to a bot wall has ``wall`` (``challenge``, ``outcome`` cleared, solved or stayed, ``ms``)."""
         return list(self.data.get("actions") or [])
 
     @property
@@ -355,6 +375,12 @@ class FetchResult(Model):
     def blocked_requests(self) -> List[dict]:
         """With ``allow_hosts``: what was refused for being off the list (``origin``, ``type``, ``action_index``)."""
         return list(self.data.get("blocked_requests") or [])
+
+    @property
+    def challenge_hosts(self) -> List[str]:
+        """With ``allow_hosts``: the captcha widgets' and bot checks' own hosts the page reached although they are
+        off the list (never with your secrets)."""
+        return list(self.data.get("challenge_hosts") or [])
 
     @property
     def passive_offlist_hosts(self) -> List[str]:
@@ -508,6 +534,12 @@ class FetchResult(Model):
         return list(self.raw.get("attempts") or [])
 
     @property
+    def warnings(self) -> List[dict]:
+        """Things worth changing about a request that still worked (``code``, ``message``): ``timeout_tight`` means
+        it came close to its ``timeout_ms``; send ``suggested_timeout_ms`` or more next time. Empty when there are none."""
+        return list(self.raw.get("warnings") or [])
+
+    @property
     def last_attempt(self) -> dict:
         attempts = self.attempts
         return attempts[-1] if attempts else {}
@@ -532,6 +564,8 @@ class FetchResult(Model):
             "challenge_vendor": self.challenge.vendor if self.challenge else None,
             "error_code": error.code if error else None, "next_action": error.next.action if error else None,
             "retry_with_new_key": error.next.retry_with_new_key if error else None,
+            "suggested_timeout_ms": error.next.suggested_timeout_ms if error else None,
+            "warnings": [warning.get("code") for warning in self.warnings if isinstance(warning, dict)],
             "route": {key: attempt.get(key) for key in ("transport", "class", "country")} if attempt else None,
         }.items() if value not in (None, "", [])}
 
@@ -914,6 +948,28 @@ class NetworkCall(Model):
 
     def _repr_fields(self):
         return {"index": self.index, "url": self.url, "status": (self.response or {}).get("status")}
+
+
+class KeyRevoked(Model):
+    """``DELETE /v1/me``: the calling key revoked itself; its next call is refused (401). When the answer was lost
+    and the resend was refused because the key was already revoked, ``revoked`` is True and ``key_id`` and
+    ``revoked_at`` are None."""
+
+    @property
+    def revoked(self) -> bool:
+        return bool(self.raw.get("revoked"))
+
+    @property
+    def key_id(self) -> Optional[str]:
+        return self.raw.get("key_id")
+
+    @property
+    def revoked_at(self) -> Optional[str]:
+        """When it was revoked (None after a lost answer, see the class)."""
+        return self.raw.get("revoked_at")
+
+    def _repr_fields(self):
+        return {"key_id": self.key_id, "revoked_at": self.revoked_at}
 
 
 class Me(Model):
