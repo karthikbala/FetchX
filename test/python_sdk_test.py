@@ -132,6 +132,24 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(len(fake.site_requests), 1, "the resend replays the first result")
         self.assertEqual((result.ok, client.credits_spent, client.calls), (True, 1, 1))
 
+    def test_a_revoke_whose_answer_was_lost_still_says_revoked(self):
+        fake = shop().drop(1, method="DELETE", path="/v1/me")
+        client = fake.client()
+        revoked = client.revoke_key()
+        self.assertEqual(len(calls(fake, "DELETE")), 2, "resent once, and the resend met the revoked key")
+        self.assertEqual((revoked.revoked, revoked.key_id, revoked.revoked_at), (True, None, None))
+        self.assertIsNotNone(fake.revoked_at)
+        with self.assertRaises(FetchXError) as caught:
+            client.me()
+        self.assertEqual(caught.exception.code, "unauthorized")
+
+    def test_a_revoke_with_a_key_already_refused_still_raises(self):
+        fake = shop()
+        fake.revoked_at = "2026-12-05T09:00:00Z"
+        with self.assertRaises(FetchXError) as caught:
+            fake.client().revoke_key()
+        self.assertEqual(caught.exception.code, "unauthorized")
+
     def test_maintenance_and_429_are_waited_out_with_the_same_key(self):
         sleeps = Sleeps()
         fake = shop().unavailable(2, code="maintenance", retry_after_seconds=7, path="/v1/fetch")

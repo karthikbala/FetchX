@@ -9,8 +9,8 @@ from typing import Any, AsyncIterator, Callable, Dict, List, Mapping, Optional, 
 import httpx
 
 from ._core import Flow, _Call, _Core, _Send, _Sleep, _Yield, _network_query, log
-from .models import (Balance, Batch, BatchItem, BrowserSession, Content, Estimate, Feedback, FetchResult, FetchSummary, ListPage, Login,
-                     Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
+from .models import (Balance, Batch, BatchItem, BrowserSession, Content, Estimate, Feedback, FetchResult, FetchSummary, KeyRevoked,
+                     ListPage, Login, Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
 
 _SIX_HOURS = 6 * 3600.0
 
@@ -243,6 +243,10 @@ class AsyncFetchX(_Core):
 
     async def me(self) -> Me:
         return await self._call(*self._plan_me())
+
+    async def revoke_key(self) -> KeyRevoked:
+        """``DELETE /v1/me``: see ``FetchX.revoke_key``."""
+        return await self._call(*self._plan_revoke_key())
 
     async def send_feedback(self, body: Optional[Mapping[str, Any]] = None, **fields: Any) -> Feedback:
         """``POST /v1/feedback``: see ``FetchX.send_feedback``."""

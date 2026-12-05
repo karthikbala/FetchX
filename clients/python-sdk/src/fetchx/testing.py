@@ -38,7 +38,7 @@ FETCH_FIELDS = frozenset({"url", "method", "headers", "body", "body_base64", "re
                           "route", "formats", "block_resources", "expect", "extract", "max_attempts", "fix_headers",
                           "max_credits", "timeout_ms", "async", "webhook_url", "idempotency_key", "tags", "capture", "login",
                           "redirect", "all_headers", "actions", "action_timeout_ms", "allow_hosts",
-                          "allow_passive_subresources"})
+                          "allow_passive_subresources", "warmup", "store"})
 NEXT_FIELDS = frozenset({"scroll", "expect", "capture", "max_credits", "timeout_ms", "async", "webhook_url", "idempotency_key",
                          "tags"})
 FORMATS = frozenset({"body", "markdown", "text", "links", "metadata", "skeleton", "screenshot"})
@@ -63,7 +63,7 @@ CAPTURE_DEFAULTS: Dict[str, Any] = {"types": ["document", "xhr", "fetch"], "max_
 CAPTURE_NEEDS_BROWSER = "capture records what a browser loads: use render always or auto with GET"
 ACTION_TYPES = frozenset({"wait", "wait_for_url", "click", "hover", "fill", "fill_secret", "press", "select", "scroll",
                           "navigate", "evaluate", "wait_for_response", "type", "solve_captcha"})
-_ACTION_RESULT_FIELDS = ("status", "ms", "value", "error", "response", "captcha")
+_ACTION_RESULT_FIELDS = ("status", "ms", "value", "error", "response", "captcha", "navigation", "wall")
 _HOST = re.compile(r"^(\*\.)?(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
 _CAPTURE_TOTAL_BYTES = 25_000_000
 _INLINE_BODY_BYTES = 1_000_000
@@ -139,6 +139,7 @@ class FakeFetchX:
     project_id = "cp_00000000-0000-4000-8000-0000000000fa"   # what GET /v1/me names
     workspace_id = "cw_00000000-0000-4000-8000-0000000000fa"  # the workspace whose credits it spends
     key_id = "00000000-0000-4000-8000-0000000000fb"
+    revoked_at: Optional[str] = None  # set by DELETE /v1/me: every later call is refused (401)
 
     def __init__(self, pages: Optional[Dict[str, PageLike]] = None, *, credits: int = 1, step: str = "http",
                  pending_polls: int = 0, balance: Optional[int] = 1_000_000, batch_step: int = 2,
@@ -253,7 +254,7 @@ class FakeFetchX:
             self.requests.append(FakeCall(method, path, params, payload))
             if path not in ("/v1/status", "/v1/prices"):
                 auth = request.headers.get("authorization", "")
-                if not auth.startswith("Bearer ") or (self.token and auth != "Bearer " + self.token):
+                if not auth.startswith("Bearer ") or (self.token and auth != "Bearer " + self.token) or self.revoked_at:
                     return _error(401, "unauthorized", "A valid API key is required")
             for rule in self._refusals:
                 if rule.matches(method, path):
@@ -320,6 +321,9 @@ class FakeFetchX:
             return _json(200, self._prices())
         if rest == ["me"] and method == "GET":
             return _json(200, self._me(auth))
+        if rest == ["me"] and method == "DELETE":
+            self.revoked_at = self.revoked_at or _iso(datetime.now(timezone.utc))
+            return _json(200, {"revoked": True, "key_id": self.key_id, "revoked_at": self.revoked_at})
         if rest == ["feedback"] and method == "POST":
             return self._post_feedback(payload)
         if len(rest) == 2 and rest[0] == "feedback" and method == "GET":
@@ -395,6 +399,10 @@ class FakeFetchX:
         tags = body.get("tags")
         if tags is not None and (not isinstance(tags, list) or len(tags) > 10):
             return _invalid("tags")
+        if "warmup" in body and body["warmup"] not in ("auto", "always", "never"):
+            return _invalid("warmup")
+        if "store" in body and not isinstance(body["store"], bool):
+            return _invalid("store")
         key = body.get("idempotency_key")
         if key is not None and not isinstance(key, str):
             return _invalid("idempotency_key")
@@ -478,7 +486,7 @@ class FakeFetchX:
         base = {"id": state["id"], "idempotency_key": state["key"], "url": request["url"],
                 "created_at": _iso(state["created"]), "tags": list(request.get("tags") or []),
                 "batch": {"id": state["batch"][0], "index": state["batch"][1]} if state["batch"] else None,
-                "attempts": [], "skipped": [], "fixes": [], "challenge": None, "error": None, "data": None}
+                "attempts": [], "skipped": [], "fixes": [], "warnings": [], "challenge": None, "error": None, "data": None}
         credits = {"charged": 0, "max": None if self.balance is None else (cap or self.dearest_step),
                    "balance": self.balance, "breakdown": None}
         captured = _capture_settings(request.get("capture")) is not None
@@ -1024,7 +1032,8 @@ class FakeFetchX:
                 "concurrency": {"requests": {"limit": 10, "running": 0}, "browser_sessions": {"limit": 2, "running": 0}},
                 "features": ["actions", "allow_hosts", "batches", "capture", "capture_actions", "estimate", "extract",
                              "feedback", "fixtures", "key_limits", "limits", "logins", "next_page", "redirect_manual",
-                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces"]}
+                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces", "warmup",
+                             "key_revoke"]}
 
     def _post_feedback(self, body: Any) -> httpx.Response:
         if not isinstance(body, dict):

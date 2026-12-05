@@ -9,8 +9,8 @@ from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Seque
 import httpx
 
 from ._core import Flow, _Call, _Core, _Send, _Sleep, _Yield, _network_query, log
-from .models import (Balance, Batch, BatchItem, BrowserSession, Content, Estimate, Feedback, FetchResult, FetchSummary, ListPage, Login,
-                     Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
+from .models import (Balance, Batch, BatchItem, BrowserSession, Content, Estimate, Feedback, FetchResult, FetchSummary, KeyRevoked,
+                     ListPage, Login, Me, NetworkCall, NetworkPage, Prices, ServiceStatus, Usage)
 
 _SIX_HOURS = 6 * 3600.0
 
@@ -312,6 +312,11 @@ class FetchX(_Core):
     def me(self) -> Me:
         """``GET /v1/me``: the project (the same after a key is rotated) and this key's id, name, prefix and scopes."""
         return self._call(*self._plan_me())
+
+    def revoke_key(self) -> KeyRevoked:
+        """``DELETE /v1/me``: revoke the key this client calls with (one that leaked, or a tool done with it). Its next
+        call is refused with 401. Calling it again returns the first revoke's time."""
+        return self._call(*self._plan_revoke_key())
 
     def send_feedback(self, body: Optional[Mapping[str, Any]] = None, **fields: Any) -> Feedback:
         """``POST /v1/feedback``: tell FetchX how it handled a page. Name the request (``fetch_id``) or the
