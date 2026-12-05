@@ -11,6 +11,7 @@
 //     server supports. Stateless.
 //   - legacy (2025-03-26 to 2025-11-25): initialize, then requests. No
 //     Mcp-Session-Id is minted, which those versions allow.
+// The resources are FetchX Studio's in-chat card (src/mcp/app.mjs).
 // Sign-in is lazy: connecting, listing tools and Studio's tools need none. A
 // call of a FetchX tool without a token asks for one: HTTP 401 with
 // WWW-Authenticate naming the protected-resource metadata (Claude and most
@@ -23,6 +24,7 @@ import {API_SCOPES, ANY_SCOPE} from '../api/v1.mjs';
 import {API_VERSION} from '../api/version.mjs';
 import {createTools, toolError, ToolInputError, SIGNED_IN_TOOLS, TOOL_LIST} from './tools.mjs';
 import {createStudio, studioSettings, STUDIO_TOOL_NAMES, STUDIO_TOOLS} from './studio.mjs';
+import {APP_RESOURCES, readAppResource} from './app.mjs';
 
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
 export const LEGACY_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -42,7 +44,11 @@ const STUDIO_INSTRUCTIONS = 'FetchX Studio builds web crawlers from the data the
 const instructionsFor = studio => (studio ? STUDIO_INSTRUCTIONS : '') + FETCHX_INSTRUCTIONS;
 
 const SIGN_IN_NEEDED = 'Sign in to FetchX to use this tool';
+// Tools and FetchX Studio's in-chat card (resources, src/mcp/app.mjs); the card's
+// MCP Apps extension needs nothing from the server beyond serving its resource.
+const CAPABILITIES = Object.freeze({tools: {listChanged: false}, resources: {listChanged: false}});
 const rpcError = (code, message, data) => ({code, message, ...(data === undefined ? {} : {data})});
+const notFound = uri => rpcError(-32002, 'Resource not found', {uri: typeof uri === 'string' ? uri.slice(0, 200) : null});
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validId = id => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
 
@@ -222,10 +228,16 @@ export function registerMcp(app, platform, {oauth, fetchImpl}) {
     }
     const result = complete => ({jsonrpc: '2.0', id, result: {resultType: 'complete', ...complete, _meta: {[META_SERVER]: SERVER_INFO}}});
     if (method === 'server/discover') {
-      return send(reply, 200, result({supportedVersions: [...SUPPORTED], capabilities: {tools: {listChanged: false}}, instructions,
+      return send(reply, 200, result({supportedVersions: [...SUPPORTED], capabilities: CAPABILITIES, instructions,
         ttlMs: TTL_MS, cacheScope: 'public'}));
     }
     if (method === 'tools/list') return send(reply, 200, result({tools: toolList, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/list') return send(reply, 200, result({resources: APP_RESOURCES, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/templates/list') return send(reply, 200, result({resourceTemplates: [], ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/read') {
+      const found = typeof params.uri === 'string' ? readAppResource(params.uri) : null;
+      return found ? send(reply, 200, result({...found, ttlMs: TTL_MS, cacheScope: 'public'})) : failure(reply, 200, id, notFound(params.uri));
+    }
     if (method === 'tools/call') {
       if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply);
       const answer = await callTool(req, params, who, {modern: true, meta});
@@ -242,11 +254,17 @@ export function registerMcp(app, platform, {oauth, fetchImpl}) {
     const answer = result => send(reply, 200, {jsonrpc: '2.0', id, result});
     if (method === 'initialize') {
       const asked = params.protocolVersion;
-      return answer({protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: {tools: {listChanged: false}},
+      return answer({protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: CAPABILITIES,
         serverInfo: SERVER_INFO, instructions});
     }
     if (method === 'ping') return answer({});
     if (method === 'tools/list') return answer({tools: toolList});
+    if (method === 'resources/list') return answer({resources: APP_RESOURCES});
+    if (method === 'resources/templates/list') return answer({resourceTemplates: []});
+    if (method === 'resources/read') {
+      const found = typeof params.uri === 'string' ? readAppResource(params.uri) : null;
+      return found ? answer(found) : send(reply, 200, {jsonrpc: '2.0', id, error: notFound(params.uri)});
+    }
     if (method === 'tools/call') {
       const meta = plain(params._meta) ? params._meta : {};
       if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply);

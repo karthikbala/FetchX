@@ -120,7 +120,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   const init = await mcp.legacy('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 't', version: '1'}});
   assert.equal(init.status, 200);
   assert.equal(init.body.result.protocolVersion, '2025-06-18');
-  assert.deepEqual(init.body.result.capabilities, {tools: {listChanged: false}});
+  assert.deepEqual(init.body.result.capabilities, {tools: {listChanged: false}, resources: {listChanged: false}});
   assert.equal(init.body.result.serverInfo.name, 'fetchx-studio');
   assert.equal(init.headers['mcp-session-id'], undefined);
   assert.equal((await mcp.legacy('initialize', {protocolVersion: '2024-01-01'})).body.result.protocolVersion, '2025-11-25');
@@ -129,7 +129,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.deepEqual(legacyList.body.result.tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account']);
   assert.equal(legacyList.body.result.resultType, undefined);
   assert.deepEqual((await mcp.legacy('ping')).body.result, {});
-  assert.equal((await mcp.legacy('resources/list')).body.error.code, -32601);
+  assert.equal((await mcp.legacy('prompts/list')).body.error.code, -32601);
   assert.equal((await mcp.legacy('tools/list', undefined, {headers: {'mcp-protocol-version': '2099-01-01'}})).status, 400);
 
   // Modern: server/discover, tools/list with caching hints, per-request checks.
@@ -326,4 +326,44 @@ test('MCP: the OpenAI domain challenge is served only when configured', {skip: !
   assert.equal(served.body, 'chal_1234567890abcdef');
   assert.match(served.headers['content-type'], /^text\/plain/);
   assert.equal((await bare.inject({method: 'GET', url: '/.well-known/openai-apps-challenge'})).statusCode, 404);
+});
+
+test('MCP: FetchX Studio\'s records card is served as an MCP App resource, with no sign-in, and extract_data points at it', {skip: !databaseUrl}, async t => {
+  const store = await openStore();
+  const {app} = await platformFor(store, {config: mcpConfig()});
+  t.after(async () => { await app.close(); await store.close(); });
+  const mcp = client(app);
+  const init = await mcp.legacy('initialize', {protocolVersion: '2025-11-25'}, {token: null});
+  assert.deepEqual(init.body.result.capabilities.resources, {listChanged: false});
+  const discover = await mcp.modern('server/discover', {}, {token: null});
+  assert.deepEqual(discover.body.result.capabilities.resources, {listChanged: false});
+
+  const extract = TOOL_LIST.find(tool => tool.name === 'extract_data');
+  const uri = extract._meta.ui.resourceUri;
+  assert.equal(uri, 'ui://fetchx-studio/records.html');
+  assert.deepEqual(extract._meta.securitySchemes, [{type: 'oauth2', scopes: ['fetch:write', 'fetch:read', 'usage:read']}]);
+  for (const listed of [await mcp.legacy('resources/list', undefined, {token: null}), await mcp.modern('resources/list', {}, {token: null})]) {
+    assert.equal(listed.status, 200);
+    assert.deepEqual(listed.body.result.resources.map(item => [item.uri, item.mimeType]), [[uri, 'text/html;profile=mcp-app']]);
+  }
+  const templates = await mcp.legacy('resources/templates/list', undefined, {token: null});
+  assert.deepEqual(templates.body.result.resourceTemplates, []);
+
+  for (const read of [await mcp.legacy('resources/read', {uri}, {token: null}), await mcp.modern('resources/read', {uri}, {token: null})]) {
+    assert.equal(read.status, 200);
+    const [content] = read.body.result.contents;
+    assert.equal(content.uri, uri);
+    assert.equal(content.mimeType, 'text/html;profile=mcp-app');
+    assert.match(content.text, /^<!doctype html>/);
+    assert.match(content.text, /ui\/initialize/);
+    assert.match(content.text, /ui\/notifications\/tool-result/);
+    // Self-contained: no outside scripts, styles, images or requests, so the default sandbox CSP fits.
+    assert.doesNotMatch(content.text, /\b(src|href)=["']https?:/i);
+    assert.doesNotMatch(content.text, /\bfetch\(|XMLHttpRequest|WebSocket|innerHTML/);
+    assert.deepEqual(content._meta.ui.csp, {connectDomains: [], resourceDomains: []});
+  }
+  const missing = await mcp.legacy('resources/read', {uri: 'ui://fetchx-studio/nope.html'}, {token: null});
+  assert.equal(missing.body.error.code, -32002);
+  const modernMissing = await mcp.modern('resources/read', {uri: 'ui://other'}, {token: null});
+  assert.equal(modernMissing.body.error.code, -32002);
 });

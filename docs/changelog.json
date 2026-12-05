@@ -16,6 +16,10 @@
           "text": "The MCP server at https://mcp.fetchx.ai/mcp is now FetchX Studio. Next to FetchX's four tools it lists FetchX Studio's free crawler-building tools: studio_start (the Studio kit, which builds and verifies a crawler on the user's own computer), site_blocked (why a site blocks free requests, the free options left and what FetchX would cost), coach (the next step on a blocked site) and save_recipe (share a recipe that worked on a blocked site, without the user's own values). They need no sign-in and are free."
         },
         {
+          "type": "added",
+          "text": "extract_data shows its records as a card in chat (an MCP App): the tool declares _meta.ui.resourceUri ui://fetchx-studio/records.html, and the server now offers resources (resources/list, resources/templates/list, resources/read; mimeType text/html;profile=mcp-app). The card lists the records with their cost and the fields the page did not show, opens links through the host, copies the records as CSV and offers to build a crawler for the page. It loads nothing from the network and needs no sign-in to read."
+        },
+        {
           "type": "changed",
           "text": "Sign-in to the MCP server is lazy: connecting and listing tools need none, and Studio's tools never do. The first call of fetch_page, extract_data, fetch_many or account without a token answers 401 with WWW-Authenticate naming the protected-resource metadata, which starts the client's OAuth sign-in; ChatGPT gets an isError tool result whose _meta[\"mcp/www_authenticate\"] carries the same challenge, which starts its account linking. A token that is sent and not valid still gets 401. Every tool declares _meta.securitySchemes (noauth or oauth2) and the annotations readOnlyHint, destructiveHint and openWorldHint; fetch_page and extract_data are now marked read-only."
         },

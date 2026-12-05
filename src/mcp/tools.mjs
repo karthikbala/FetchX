@@ -14,6 +14,7 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {GatewayError} from '../policy.mjs';
 import {apiError, API_SCOPES} from '../api/v1.mjs';
+import {RECORDS_URI} from './app.mjs';
 
 const FORMATS = Object.freeze({markdown: 'markdown', text: 'text', html: 'body', links: 'links', screenshot: 'screenshot'});
 const RENDER = Object.freeze(['auto', 'always', 'never']);
@@ -416,7 +417,8 @@ export const TOOL_LIST = Object.freeze([
     outputSchema: answerSchema({...pageFields, data: {description: 'The record, or the list of records.'}, not_on_page: {type: 'array', items: {type: 'string'}},
       extract_credits: {type: 'integer'}, report: {type: 'object'}}),
     annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true},
-    _meta: SIGNED_IN,
+    // Hosts with MCP Apps show the records in FetchX Studio's card (src/mcp/app.mjs).
+    _meta: {...SIGNED_IN, ui: {resourceUri: RECORDS_URI}},
   },
   {
     name: 'fetch_many',

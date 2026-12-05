@@ -40,6 +40,8 @@ Then ask, for example: "Build a crawler that collects every product name, price 
 
 The first call to a FetchX tool asks you to sign in to FetchX (your app shows the sign-in). New accounts get free trial credits. FetchX charges only for pages it gets: failed pages are free.
 
+In Claude and ChatGPT, `extract_data` shows its records as a card in the chat: a table with the cost and the fields the page did not show, Copy as CSV, and a button that asks to build a crawler for the page. The card is served by the MCP server itself and loads nothing from the network.
+
 ## What runs on your computer
 
 Only in apps that can run commands (Claude Code, Cowork, Codex):

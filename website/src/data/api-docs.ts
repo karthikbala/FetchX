@@ -341,6 +341,7 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
             ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
           ] },
           { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
+          { kind: 'text', text: 'In Claude and ChatGPT, `extract_data` shows its records as a card in the chat (an MCP App): the records as a table with their cost and the fields the page did not show, links that open in your browser, Copy as CSV, and a button that asks the assistant to build a crawler for the page. The card loads nothing from the network.' },
         ],
       },
       {
