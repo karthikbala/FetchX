@@ -951,7 +951,9 @@ class NetworkCall(Model):
 
 
 class KeyRevoked(Model):
-    """``DELETE /v1/me``: the calling key revoked itself; its next call is refused (401)."""
+    """``DELETE /v1/me``: the calling key revoked itself; its next call is refused (401). When the answer was lost
+    and the resend was refused because the key was already revoked, ``revoked`` is True and ``key_id`` and
+    ``revoked_at`` are None."""
 
     @property
     def revoked(self) -> bool:
@@ -963,7 +965,7 @@ class KeyRevoked(Model):
 
     @property
     def revoked_at(self) -> Optional[str]:
-        """When it was revoked: the first revoke's time if it was already revoked."""
+        """When it was revoked (None after a lost answer, see the class)."""
         return self.raw.get("revoked_at")
 
     def _repr_fields(self):

@@ -752,7 +752,13 @@ class _Core:
         call = _Call("revoke_key")
 
         def flow() -> Flow:
-            return KeyRevoked((yield from self._send(call, "DELETE", "/v1/me")))
+            try:
+                return KeyRevoked((yield from self._send(call, "DELETE", "/v1/me")))
+            except FetchXError as error:
+                # Resent after a lost answer: the first DELETE revoked the key, so the resend is refused with it.
+                if call.resends and error.code == "unauthorized":
+                    return KeyRevoked({"revoked": True, "key_id": None, "revoked_at": None})
+                raise
         return call, flow(), None
 
     def _plan_send_feedback(self, body: Optional[Mapping], fields: Mapping) -> Plan:
