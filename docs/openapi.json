@@ -5840,12 +5840,30 @@
              "username": "op******@example.com",
              "status": "signed_in",
              "signed_in": true,
+             "unclear_sign_ins": 0,
              "last_sign_in": {
               "at": "2026-11-25T16:00:00.000Z",
-              "outcome": "passed"
+              "outcome": "passed",
+              "message": null
              },
              "created_at": "2026-11-25T15:58:00.000Z",
              "updated_at": "2026-11-25T15:58:00.000Z"
+            },
+            {
+             "id": "8d41c7a2-5e3f-4b6a-9c1d-2e7f0a8b3c4d",
+             "site": "sso.example.net",
+             "name": "Terminal",
+             "username": "tr******@example.com",
+             "status": "signed_out",
+             "signed_in": false,
+             "unclear_sign_ins": 1,
+             "last_sign_in": {
+              "at": "2026-12-05T06:54:53.000Z",
+              "outcome": "failed",
+              "message": "The captcha could not be verified. Please try again."
+             },
+             "created_at": "2026-11-26T09:12:00.000Z",
+             "updated_at": "2026-11-26T09:12:00.000Z"
             }
            ],
            "request_id": "req_68b016fdf06b789187b1a6c3"
@@ -5984,6 +6002,7 @@
            "username": "op******@example.com",
            "status": "new",
            "signed_in": false,
+           "unclear_sign_ins": 0,
            "last_sign_in": null,
            "created_at": "2026-11-25T15:58:00.000Z",
            "updated_at": "2026-11-25T15:58:00.000Z",
@@ -6178,9 +6197,11 @@
            "username": "op******@example.com",
            "status": "signed_in",
            "signed_in": true,
+           "unclear_sign_ins": 0,
            "last_sign_in": {
             "at": "2026-11-25T16:00:00.000Z",
-            "outcome": "passed"
+            "outcome": "passed",
+            "message": null
            },
            "created_at": "2026-11-25T15:58:00.000Z",
            "updated_at": "2026-11-25T15:58:00.000Z",
@@ -6350,6 +6371,7 @@
            "username": "op******@example.com",
            "status": "new",
            "signed_in": false,
+           "unclear_sign_ins": 0,
            "last_sign_in": null,
            "created_at": "2026-11-25T15:58:00.000Z",
            "updated_at": "2026-11-25T17:00:00.000Z",
@@ -9318,6 +9340,11 @@
       ],
       "description": "A sign-in on the page with a saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: a slow site or a slow route to it; this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers)."
      },
+     "sign_in_message": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "For a sign-in that did not pass: what the site’s sign-in page said when its form came back (its error text, such as \"Invalid username or password\" or a refused captcha), with the username and password taken out. Left out when the page showed none."
+     },
      "secrets_used": {
       "type": "boolean",
       "description": "true on the attempt that typed or sent one of the request's secrets. No attempt follows it."
@@ -9416,6 +9443,10 @@
        },
        "time_spent_ms": {
         "$ref": "#/components/schemas/TimeSpent"
+       },
+       "sign_in_message": {
+        "type": "string",
+        "description": "login_failed: what the site’s sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one)."
        }
       }
      },
@@ -12726,6 +12757,7 @@
      "username",
      "status",
      "signed_in",
+     "unclear_sign_ins",
      "last_sign_in",
      "created_at",
      "updated_at"
@@ -12756,14 +12788,20 @@
       "enum": [
        "new",
        "signed_in",
+       "signed_out",
        "rejected",
        "code_required"
       ],
-      "description": "new: not used yet. signed_in: FetchX signed in with it and keeps the session. rejected: the site showed its sign-in form again after FetchX sent the login (a wrong password or unknown user), or three sign-ins in a row got no clear answer. code_required: after the password the site asked for a one-time code, which FetchX cannot give. FetchX does not type a rejected or code_required login again until you update it, since repeated wrong passwords can lock an account."
+      "description": "new: not used yet. signed_in: the site took the login, and FetchX keeps the session it gave. signed_out: the site took the login before, but FetchX holds no session now (the site ended it, or the last sign-in got no clear answer): the next request that needs a session signs in by itself, so there is nothing to do. rejected: the site showed its sign-in form again after FetchX sent the login (a wrong password or unknown user), or three sign-ins in a row got no clear answer. code_required: after the password the site asked for a one-time code, which FetchX cannot give. FetchX does not type a rejected or code_required login again until you update it, since repeated wrong passwords can lock an account."
      },
      "signed_in": {
       "type": "boolean",
-      "description": "Whether FetchX holds a signed-in session for it. Requests use the session first and sign in again only when the site asks."
+      "description": "Whether FetchX holds a signed-in session for it (true only with status signed_in). Requests use the session first and sign in again only when the site asks."
+     },
+     "unclear_sign_ins": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Sign-ins in a row that sent the login and got no clear answer (attempts[].sign_in failed: the form came back after a captcha was solved, so the site may have refused the captcha rather than the password). At 3 the login is set aside as rejected; a sign-in with a clear answer sets it back to 0."
      },
      "last_sign_in": {
       "type": [
@@ -12773,7 +12811,8 @@
       "additionalProperties": false,
       "required": [
        "at",
-       "outcome"
+       "outcome",
+       "message"
       ],
       "description": "The last time FetchX sent the login, and how it went.",
       "properties": {
@@ -12787,8 +12826,19 @@
          "passed",
          "rejected",
          "code_required",
-         "failed"
-        ]
+         "failed",
+         "not_sent",
+         "unanswered"
+        ],
+        "description": "As attempts[].sign_in says it: not_sent and unanswered say nothing about the login."
+       },
+       "message": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 300,
+        "description": "For a sign-in that did not pass: what the site’s sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out; null when it showed none. It stays after you delete the request’s content."
        }
       }
      },
