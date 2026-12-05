@@ -2,7 +2,7 @@
 // the engine uses for sites.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blockedHosts, checkUrl, checkRedirect, checkAddresses, explainUrlRefusal, FIXTURE_HOSTS, isPublicAddress, urlRefusal} from '../src/fetch/destination.mjs';
+import {blockedHosts, checkUrl, checkRedirect, checkAddresses, ENGINE_REFUSAL, explainUrlRefusal, FIXTURE_HOSTS, isPublicAddress, urlRefusal} from '../src/fetch/destination.mjs';
 import {GatewayError} from '../src/policy.mjs';
 
 test('only public http(s) URLs are allowed', () => {
@@ -38,8 +38,9 @@ test('a refusal says which rule the URL broke', () => {
   assert.deepEqual(explainUrlRefusal(engine, 'https://a.test/', {blocked}).details, {field: 'url', reason: urlRefusal('https://a.test/')});
   const own = Object.assign(new GatewayError('url_not_allowed', 400), {details: {reason: 'the engine says'}});
   assert.equal(explainUrlRefusal(own, 'https://a.test/').details.reason, 'the engine says');
-  // A public URL the engine refused (it resolved privately) has no static reason to add.
-  assert.deepEqual(explainUrlRefusal(Object.assign(new GatewayError('url_not_allowed', 400), {details: {field: 'url'}}), 'https://example.com/').details, {field: 'url'});
+  // A public URL the engine refused by its own settings gets that as the reason.
+  assert.deepEqual(explainUrlRefusal(Object.assign(new GatewayError('url_not_allowed', 400), {details: {field: 'url'}}), 'https://example.com/').details,
+    {field: 'url', reason: ENGINE_REFUSAL});
   const other = new GatewayError('invalid_request', 400);
   assert.equal(explainUrlRefusal(other, 'https://a.test/').details, undefined);
 });
