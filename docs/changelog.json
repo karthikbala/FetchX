@@ -9,7 +9,7 @@
     {
       "version": "1.24.1",
       "date": "2026-12-05",
-      "title": "A refused URL says why, and a repeated MCP call says it was not charged",
+      "title": "A refused URL says why, a repeated MCP call says it was not charged, and a key can revoke itself",
       "changes": [
         {
           "type": "added",
@@ -18,6 +18,10 @@
         {
           "type": "fixed",
           "text": "MCP: fetch_page and extract_data called again within 10 minutes with the same arguments return the first result, charged once, but the repeat said credits 1. It now says credits 0 and reused true, and next says how to ask for a new copy (fresh: true)."
+        },
+        {
+          "type": "added",
+          "text": "DELETE /v1/me: the calling key revokes itself, whatever its scopes (a key that leaked, or a tool done with the key it was given). It answers revoked, key_id and revoked_at, and the key's next call is 401. Feature id key_revoke."
         }
       ]
     },
