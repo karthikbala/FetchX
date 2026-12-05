@@ -3,7 +3,7 @@
   "info": {
     "title": "FetchX engine private API",
     "version": "1.21",
-    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps."
+    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix."
   },
   "security": [
     {
@@ -3789,6 +3789,11 @@
             ],
             "description": "A sign-in on the page with the saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers)."
           },
+          "sign_in_message": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "For a sign-in that did not pass: what the site's sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out. Left out when the page showed none."
+          },
           "secrets_used": {
             "type": "boolean",
             "description": "true on the attempt that typed or sent one of the request's secrets (no attempt follows it)."
@@ -3887,6 +3892,10 @@
               },
               "time_spent_ms": {
                 "$ref": "#/components/schemas/TimeSpent"
+              },
+              "sign_in_message": {
+                "type": "string",
+                "description": "login_failed: what the site's sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one)."
               }
             }
           },
@@ -6866,6 +6875,7 @@
           "username",
           "status",
           "signed_in",
+          "unclear_sign_ins",
           "last_sign_in",
           "created_at",
           "updated_at"
@@ -6896,14 +6906,20 @@
             "enum": [
               "new",
               "signed_in",
+              "signed_out",
               "rejected",
               "code_required"
             ],
-            "description": "new: not used yet. signed_in: FetchX signed in with it and keeps the session. rejected: the site showed its sign-in form again after the login was sent (a wrong password or unknown user), or several sign-ins in a row that sent it got no clear answer (a sign-in form FetchX could not send does not count); code_required: the site asked for a one-time code. FetchX does not type a rejected or code_required login again until it is updated."
+            "description": "new: not used yet. signed_in: the site took the login, and FetchX holds the session it gave. signed_out: the site took the login before, but FetchX holds no session now (the site ended it, or the last sign-in got no clear answer): the next request that needs a session signs in. rejected: the site showed its sign-in form again after the login was sent (a wrong password or unknown user), or several sign-ins in a row that sent it got no clear answer (a sign-in form FetchX could not send does not count); code_required: the site asked for a one-time code. FetchX does not type a rejected or code_required login again until it is updated."
           },
           "signed_in": {
             "type": "boolean",
-            "description": "Whether FetchX holds a signed-in session for it."
+            "description": "Whether FetchX holds a signed-in session for it (true only with status signed_in)."
+          },
+          "unclear_sign_ins": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sign-ins in a row that sent the login and got no clear answer (attempts[].sign_in failed). At 3 the login is set aside as rejected; a sign-in with a clear answer sets it back to 0."
           },
           "last_sign_in": {
             "type": [
@@ -6913,7 +6929,8 @@
             "additionalProperties": false,
             "required": [
               "at",
-              "outcome"
+              "outcome",
+              "message"
             ],
             "properties": {
               "at": {
@@ -6926,8 +6943,19 @@
                   "passed",
                   "rejected",
                   "code_required",
-                  "failed"
-                ]
+                  "failed",
+                  "not_sent",
+                  "unanswered"
+                ],
+                "description": "As attempts[].sign_in says it (not_sent and unanswered say nothing about the login)."
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300,
+                "description": "For a sign-in that did not pass: what the site's sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out; null when it showed none."
               }
             }
           },

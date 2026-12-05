@@ -1218,7 +1218,7 @@ class FakeFetchX:
                               details={"id": login["id"]})
         now = _iso(self._tick())
         login = {"id": str(uuid.uuid4()), "site": site, "name": body.get("name"), "username": body["username"],
-                 "password": body["password"], "status": "new", "signed_in": False, "last_sign_in": None,
+                 "password": body["password"], "status": "new", "signed_in": False, "unclear_sign_ins": 0, "last_sign_in": None,
                  "created_at": now, "updated_at": now}
         self.logins[login["id"]] = login
         return _json(201, self._login_view(login))
