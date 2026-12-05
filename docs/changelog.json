@@ -36,7 +36,7 @@
       "changes": [
         {
           "type": "added",
-          "text": "A url_not_allowed refusal (POST /v1/fetch, a batch item, an estimate item) now carries error.details.reason, which says which rule the URL broke: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, .local, .internal, .test, .example and the like, which never resolve on the internet), a FetchX site, or a FetchX key in the URL. The message no longer says the URL resolved to a private address when it was refused for another reason. A real name that does not exist is not refused: the request fails with unreachable."
+          "text": "A url_not_allowed refusal (POST /v1/fetch, a batch item, an estimate item) now carries error.details.reason, which says which rule the URL broke: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, .local, .internal, .test, .example and the like, which never resolve on the internet), a FetchX site, a FetchX key in the URL, or a host this FetchX is set not to fetch or whose name points to a private or reserved address. The message no longer says the URL resolved to a private address when it was refused for another reason. A real name that does not exist is not refused: the request fails with unreachable."
         },
         {
           "type": "fixed",

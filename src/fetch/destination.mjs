@@ -83,11 +83,13 @@ function inspectUrl(raw, blocked) {
 
 export const urlRefusal = (raw, {blocked = new Set()} = {}) => inspectUrl(raw, blocked).reason ?? null;
 
-// Adds the reason to a url_not_allowed refusal of `raw` that has none.
+// Adds the reason to a url_not_allowed refusal of `raw` that has none. A URL
+// that passes this check was refused by the engine's own settings (hosts it
+// is set not to fetch, or where its name points): that is the reason given.
+export const ENGINE_REFUSAL = 'a host this FetchX is set not to fetch, or a name that points to a private or reserved address';
 export function explainUrlRefusal(error, raw, {blocked = new Set()} = {}) {
   if (error?.code !== 'url_not_allowed' || error.details?.reason) return error;
-  const reason = urlRefusal(raw, {blocked});
-  if (reason) error.details = {...error.details, reason};
+  error.details = {...error.details, reason: urlRefusal(raw, {blocked}) ?? ENGINE_REFUSAL};
   return error;
 }
 
