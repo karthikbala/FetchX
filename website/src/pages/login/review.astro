@@ -1,0 +1,44 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Brand from '../../components/Brand.astro';
+import '../../styles/product-preview.css';
+---
+<Layout title="Review sign-in — FetchX" description="Sign-in for the reviewers of the Claude and ChatGPT directories, with an account FetchX gave them." appMode={true} noindex={true}>
+  <div class="product-preview pp-auth review-page" data-review-signin>
+    <header class="pp-auth-header">
+      <a href="/" class="pp-brand" aria-label="FetchX home"><Brand/></a>
+      <span class="pp-eyebrow">DIRECTORY REVIEW</span>
+    </header>
+    <div class="review-layout">
+      <section class="pp-auth-form-card review-card" aria-labelledby="review-title">
+        <h1 id="review-title">Review sign-in</h1>
+        <p class="review-intro">For the people who review FetchX Studio for the Claude and ChatGPT directories, with the review account FetchX gave them. Everyone else <a href="/login">signs in here</a>.</p>
+        <form data-review-form novalidate>
+          <label class="pp-field">Email address<input type="email" name="email" autocomplete="username" maxlength="254" required/></label>
+          <label class="pp-field">Password<input type="password" name="password" autocomplete="current-password" maxlength="200" required/></label>
+          <p class="pp-inline-error" role="alert" data-review-error hidden></p>
+          <button type="submit" class="pp-button pp-button-primary pp-full" data-review-submit>Sign in</button>
+        </form>
+        <p class="review-status" role="status" data-review-status></p>
+        <p class="review-note">After you sign in, go back to the app and connect FetchX Studio again, or approve the request that sent you here.</p>
+        <noscript><p>Enable JavaScript to sign in.</p></noscript>
+      </section>
+    </div>
+    <footer class="pp-auth-footer"><span>FetchX</span><a href="/privacy">Privacy</a><a href="/terms">Terms</a></footer>
+  </div>
+  <script>import '../../scripts/review-sign-in';</script>
+</Layout>
+
+<style>
+  .review-page { min-height: 100dvh; }
+  .review-layout { display: grid; place-items: start center; padding: clamp(28px, 6vw, 78px) 18px; }
+  .review-card { width: min(100%, 460px); padding: clamp(20px, 5vw, 36px); }
+  .review-card h1 { font-size: clamp(26px, 5vw, 34px); line-height: 1.16; letter-spacing: -.03em; }
+  .review-card .review-intro { margin: 12px 0 22px; font-size: 14px; }
+  .review-card .review-intro a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+  .review-card form { display: grid; gap: 14px; }
+  .review-card .review-status:empty { display: none; }
+  .review-card .review-status { margin: 16px 0 0; font-size: 14px; }
+  .review-card .review-note { margin: 18px 0 0; font-size: 13px; color: var(--muted); }
+  .review-card [hidden] { display: none !important; }
+</style>

@@ -94,7 +94,7 @@ function queryAllowed(path:string,params:URLSearchParams):boolean {
 function allowedMethods(path:string):string[]|null {
  if(['/status','/session'].includes(path))return ['GET'];
  if(CONNECT_CLI.has(path)||CONNECT_BROWSER.has(path))return ['POST'];
- if(['/auth/code','/auth/verify','/auth/logout','/auth/google/challenge','/auth/google/verify','/auth/github/start','/auth/github/complete'].includes(path))return ['POST'];
+ if(['/auth/code','/auth/verify','/auth/password','/auth/logout','/auth/google/challenge','/auth/google/verify','/auth/github/start','/auth/github/complete'].includes(path))return ['POST'];
  if(path==='/projects')return ['GET','POST'];
  if(new RegExp(`^/projects/${PROJECT}$`).test(path))return ['GET'];
  if(new RegExp(`^/projects/${PROJECT}/keys$`).test(path))return ['GET','POST'];
