@@ -53,8 +53,10 @@ async function checkClientTypes() {
   await client.sendFeedback({url: 'https://shop.example.com/', kind: 'slow'});
   console.log(reply, state);
   const login: Login = await client.saveLogin({site: 'login.shop.example.com', username: 'buyer@shop.example.com', password: 'from-a-vault'});
-  const loginStatus: 'new' | 'signed_in' | 'rejected' | 'code_required' = login.status;
-  const lastOutcome: 'passed' | 'rejected' | 'code_required' | 'failed' | undefined = login.last_sign_in?.outcome;
+  const loginStatus: 'new' | 'signed_in' | 'signed_out' | 'rejected' | 'code_required' = login.status;
+  const lastOutcome: 'passed' | 'rejected' | 'code_required' | 'failed' | 'not_sent' | 'unanswered' | undefined = login.last_sign_in?.outcome;
+  const lastMessage: string | null | undefined = login.last_sign_in?.message;
+  const unclear: number = login.unclear_sign_ins;
   await client.updateLogin(login.id, {password: 'from-a-vault-2'});
   const saved: Login[] = (await client.listLogins()).items;
   await client.fetch({url: 'https://app.shop.example.com/orders', login: (await client.getLogin(login.id)).id});
@@ -64,7 +66,7 @@ async function checkClientTypes() {
   // @ts-expect-error the password is required
   await client.saveLogin({site: 'login.shop.example.com', username: 'buyer@shop.example.com'});
   await client.deleteLogin(login.id);
-  console.log(loginStatus, lastOutcome, saved.length);
+  console.log(loginStatus, lastOutcome, lastMessage, unclear, saved.length);
   console.log(calls, callBody, har.log, scopes, (await client.networkBody(captured.id, 1)).contentType);
   const batchInput = {items: ['https://shop.example.com/a', {url: 'https://shop.example.com/b', formats: ['text']}],
     defaults: {formats: ['markdown'], render: 'auto'}, webhook_url: 'https://hooks.example.com/fetchx', tags: ['nightly']} satisfies BatchRequest;

@@ -993,7 +993,8 @@ class Login(Model):
 
     @property
     def status(self) -> str:
-        """``new``, ``signed_in``, ``rejected`` or ``code_required``. FetchX does not type a rejected or
+        """``new``, ``signed_in``, ``signed_out`` (taken before, no session now: the next request that
+        needs one signs in), ``rejected`` or ``code_required``. FetchX does not type a rejected or
         code_required login again until it is updated."""
         return self.raw.get("status") or ""
 
@@ -1005,11 +1006,19 @@ class Login(Model):
     @property
     def usable(self) -> bool:
         """Whether FetchX will sign in with it: not rejected, and not waiting for a one-time code."""
-        return self.status in ("new", "signed_in")
+        return self.status not in ("rejected", "code_required", "")
+
+    @property
+    def unclear_sign_ins(self) -> int:
+        """Sign-ins in a row with no clear answer; at 3 the login is set aside as rejected."""
+        value = self.raw.get("unclear_sign_ins")
+        return value if isinstance(value, int) else 0
 
     @property
     def last_sign_in(self) -> Optional[dict]:
-        """``{"at", "outcome"}`` (outcome ``passed``, ``rejected``, ``code_required`` or ``failed``), or None."""
+        """``{"at", "outcome", "message"}`` (outcome ``passed``, ``rejected``, ``code_required``,
+        ``failed``, ``not_sent`` or ``unanswered``; message: what the site's sign-in page said when it
+        did not pass, or None), or None."""
         value = self.raw.get("last_sign_in")
         return dict(value) if isinstance(value, dict) else None
 

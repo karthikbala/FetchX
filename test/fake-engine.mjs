@@ -444,7 +444,7 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     if ([...logins.values()].filter(login => login.tenant === tenant).length >= 50) return refuse(reply, 409, 'login_limit', {max: 50});
     const now = new Date().toISOString();
     const login = {id: randomUUID(), tenant, site, name: req.body.name ?? null, username: req.body.username, password: req.body.password,
-      status: 'new', signed_in: false, last_sign_in: null, created_at: now, updated_at: now};
+      status: 'new', signed_in: false, unclear_sign_ins: 0, last_sign_in: null, created_at: now, updated_at: now};
     logins.set(login.id, login);
     return reply.code(201).send({login: loginView(login)});
   });
