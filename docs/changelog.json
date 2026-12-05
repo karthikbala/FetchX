@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.25.0",
+      "date": "2026-12-05",
+      "title": "What a site's sign-in page said, and a saved login's status that matches its session",
+      "changes": [
+        {
+          "type": "added",
+          "text": "A sign-in with a saved login that did not pass now says what the site's sign-in page showed when its form came back, such as \"Invalid username or password\" or a refused captcha, with the username and password taken out: attempts[].sign_in_message, error.details.sign_in_message (also quoted in error.message) and the login's last_sign_in.message. The login keeps it after you delete the request's content."
+        },
+        {
+          "type": "changed",
+          "text": "A saved login's status is signed_out (new value) when the site took the login before but FetchX holds no session now: the site ended it, or the last sign-in got no clear answer. It used to stay signed_in while signed_in was false. Nothing needs doing for signed_out: the next request that needs a session signs in by itself."
+        },
+        {
+          "type": "added",
+          "text": "unclear_sign_ins on a saved login: sign-ins in a row that sent the login and got no clear answer. At 3 the login is set aside as rejected. last_sign_in.outcome now uses the words attempts[].sign_in uses, so not_sent and unanswered (neither says anything about the login) are told apart from failed."
+        },
+        {
+          "type": "changed",
+          "text": "After a sign-in that did not pass, the browser no longer runs the request's actions or wait_for on the sign-in page it was left on: the request ends login_failed sooner."
+        }
+      ]
+    },
+    {
       "version": "1.24.0",
       "date": "2026-12-04",
       "title": "Empty pages are never a billed success, and a per-site choice of the home-page warm-up",

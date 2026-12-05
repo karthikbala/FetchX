@@ -1127,6 +1127,8 @@ export interface components {
              * @enum {string}
              */
             sign_in?: "passed" | "rejected" | "code_required" | "failed" | "not_sent" | "unanswered" | "no_login";
+            /** @description For a sign-in that did not pass: what the site’s sign-in page said when its form came back (its error text, such as "Invalid username or password" or a refused captcha), with the username and password taken out. Left out when the page showed none. */
+            sign_in_message?: string;
             /** @description true on the attempt that typed or sent one of the request's secrets. No attempt follows it. */
             secrets_used?: boolean;
         };
@@ -1152,6 +1154,8 @@ export interface components {
                 /** @description timeout: how long the request ran. */
                 elapsed_ms?: number;
                 time_spent_ms?: components["schemas"]["TimeSpent"];
+                /** @description login_failed: what the site’s sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one). */
+                sign_in_message?: string;
             };
             /** @description What to do next. A request key replays its first result, failures included, so a retry always needs a new idempotency_key. */
             next: {
@@ -2129,18 +2133,25 @@ export interface components {
             /** @description The username, masked (ab*****@example.com). */
             username: string;
             /**
-             * @description new: not used yet. signed_in: FetchX signed in with it and keeps the session. rejected: the site showed its sign-in form again after FetchX sent the login (a wrong password or unknown user), or three sign-ins in a row got no clear answer. code_required: after the password the site asked for a one-time code, which FetchX cannot give. FetchX does not type a rejected or code_required login again until you update it, since repeated wrong passwords can lock an account.
+             * @description new: not used yet. signed_in: the site took the login, and FetchX keeps the session it gave. signed_out: the site took the login before, but FetchX holds no session now (the site ended it, or the last sign-in got no clear answer): the next request that needs a session signs in by itself, so there is nothing to do. rejected: the site showed its sign-in form again after FetchX sent the login (a wrong password or unknown user), or three sign-ins in a row got no clear answer. code_required: after the password the site asked for a one-time code, which FetchX cannot give. FetchX does not type a rejected or code_required login again until you update it, since repeated wrong passwords can lock an account.
              * @enum {string}
              */
-            status: "new" | "signed_in" | "rejected" | "code_required";
-            /** @description Whether FetchX holds a signed-in session for it. Requests use the session first and sign in again only when the site asks. */
+            status: "new" | "signed_in" | "signed_out" | "rejected" | "code_required";
+            /** @description Whether FetchX holds a signed-in session for it (true only with status signed_in). Requests use the session first and sign in again only when the site asks. */
             signed_in: boolean;
+            /** @description Sign-ins in a row that sent the login and got no clear answer (attempts[].sign_in failed: the form came back after a captcha was solved, so the site may have refused the captcha rather than the password). At 3 the login is set aside as rejected; a sign-in with a clear answer sets it back to 0. */
+            unclear_sign_ins: number;
             /** @description The last time FetchX sent the login, and how it went. */
             last_sign_in: {
                 /** Format: date-time */
                 at: string;
-                /** @enum {string} */
-                outcome: "passed" | "rejected" | "code_required" | "failed";
+                /**
+                 * @description As attempts[].sign_in says it: not_sent and unanswered say nothing about the login.
+                 * @enum {string}
+                 */
+                outcome: "passed" | "rejected" | "code_required" | "failed" | "not_sent" | "unanswered";
+                /** @description For a sign-in that did not pass: what the site’s sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out; null when it showed none. It stays after you delete the request’s content. */
+                message: string | null;
             } | null;
             /** Format: date-time */
             created_at: string;
