@@ -9,6 +9,16 @@ curl https://app.fetchx.ai/v1/fetch \
   -d '{"url": "https://example.com/", "formats": ["markdown"]}'
 ```
 
+## FetchX Studio for Claude, ChatGPT and Codex
+
+[FetchX Studio](plugins/fetchx-studio/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site blocks free requests. In Claude Code:
+
+```
+/plugin install fetchx-studio --marketplace karthikbala/FetchX
+```
+
+Anywhere else, add the MCP server `https://mcp.fetchx.ai/mcp`.
+
 ## Two repositories
 
 FetchX is two services:
@@ -38,6 +48,8 @@ The platform calls the engine over a private network with a service token ([the 
 | `src/budgets.mjs` | The platform's budgets, adjustable in the admin portal ([budgets](docs/budgets.md)) |
 | `src/api/v1.mjs` | The public API routes and error format |
 | `src/control*.mjs` | Console accounts, projects, keys, Connect, Stripe and the admin portal (forwarded to the engine) |
+| `src/mcp/` | The MCP server at mcp.fetchx.ai (FetchX Studio): FetchX's tools, and Studio's free tools forwarded to the Studio server |
+| `plugins/fetchx-studio/` | The FetchX Studio plugin: skills, agent and manifests for Claude and ChatGPT |
 | `clients/` | JavaScript and Python clients, the Python SDK (`clients/python-sdk/`), and the Connect helper for agents |
 | `website/` | fetchx.ai: marketing pages, docs and the console (Astro on Cloudflare Pages) |
 

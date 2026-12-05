@@ -301,15 +301,16 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
   },
   {
     slug: 'mcp',
-    title: 'MCP server',
-    description: 'Connect Claude, Claude Code or another MCP client to FetchX: sign in once, then read pages, read pages into JSON and fetch many pages from your agent.',
+    title: 'MCP server (FetchX Studio)',
+    description: 'Connect Claude, ChatGPT, Claude Code, Codex or another MCP client to FetchX Studio: build web crawlers for free, and sign in to FetchX only when a site needs it to read pages, read pages into JSON and fetch many pages.',
     group: 'Getting started',
     sections: [
       {
         id: 'overview',
         title: 'What it does',
         blocks: [
-          { kind: 'text', text: 'FetchX serves an MCP server at `' + mcpUrl + '` (streamable HTTP). Your agent signs in to FetchX with OAuth: you approve it once on FetchX’s Connect page, and it gets its own project in your workspace, spending your workspace’s credits within any daily or monthly limit you set there. Nothing to copy or paste.' },
+          { kind: 'text', text: 'FetchX serves FetchX Studio as an MCP server at `' + mcpUrl + '` (streamable HTTP). Studio’s tools build web crawlers: an agent that can run commands on your computer (Claude Code, Codex, Cowork) gets the Studio kit, which builds and verifies the crawler there, from your own connection, for free. They need no sign-in.' },
+          { kind: 'text', text: 'FetchX’s tools read pages through FetchX, so they spend your workspace’s credits. The first time one is used, your agent asks you to sign in to FetchX with OAuth: you approve it once on FetchX’s Connect page, and it gets its own project in your workspace, spending your workspace’s credits within any daily or monthly limit you set there. Nothing to copy or paste.' },
           { kind: 'text', text: 'Every tool call is a normal FetchX request: charged only when it gets the page, at the price of the step that got it, and listed in the app’s project in the console. Revoke the app’s key in the console to disconnect it.' },
         ],
       },
@@ -317,8 +318,10 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         id: 'connect',
         title: 'Connect your agent',
         blocks: [
-          { kind: 'code', title: 'Claude Code', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
-          { kind: 'text', text: 'Claude Code opens FetchX in your browser the first time a tool needs it (or run `/mcp` and choose fetchx). In Claude, add a custom connector with the same URL. Other clients that support MCP authorization (OAuth 2.1 with PKCE, Client ID Metadata Documents or dynamic registration) connect the same way.' },
+          { kind: 'code', title: 'Claude Code', snippets: [{ label: 'Plugin', language: 'text', code: '/plugin install fetchx-studio --marketplace karthikbala/FetchX' }, { label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
+          { kind: 'text', text: 'The plugin adds Studio’s skills too: building a crawler, fixing one that broke, and reading pages once. They carry the whole method (the questions to ask, the cheapest-route ladder, recipes and blocked sites), so the agent follows it without being told.' },
+          { kind: 'link', label: 'The plugin’s source on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
+          { kind: 'text', text: 'Claude Code asks you to sign in the first time a FetchX tool needs it (run `/mcp` and choose fetchx). In Claude or ChatGPT, add a custom connector with the same URL; a FetchX tool shows a Connect button the first time it needs your account. Other clients that support MCP authorization (OAuth 2.1 with PKCE, Client ID Metadata Documents or dynamic registration) connect the same way.' },
           { kind: 'text', text: 'A client without OAuth can send an API key instead: `Authorization: Bearer fxk_...`. Give it a key with a daily credit limit, so an agent can’t spend more than you planned.' },
           { kind: 'code', title: 'With an API key', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
         ],
@@ -328,6 +331,10 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         title: 'Tools',
         blocks: [
           { kind: 'table', headers: ['Tool', 'What it does', 'Cost'], rows: [
+            ['`studio_start`', 'The Studio kit: one Python file, run with uv on your computer, that builds a crawler from the data you describe, verifies it against values you can see on a real page, and writes a crawler that runs without an LLM.', 'Free, no sign-in'],
+            ['`site_blocked`', 'For a site that blocks free requests: what blocked it, the free options left, what FetchX would cost, and what already worked there.', 'Free, no sign-in'],
+            ['`coach`', 'The next step on a blocked site after a kit step through FetchX.', 'Free, no sign-in'],
+            ['`save_recipe`', 'Shares a recipe that got past a blocked site (without your own values, cookies or secrets) so the next user of that site starts from it.', 'Free, no sign-in'],
             ['`fetch_page`', 'One page as markdown, text, html, links or a screenshot. A long page comes in parts (`fetch_id` and `offset`); one still loading comes back pending with its `fetch_id`.', 'As POST /v1/fetch; reading a result again is free'],
             ['`extract_data`', 'A page read into JSON: field names, `{name: description}`, or a JSON schema; `many` reads every record on a list page. Values the page does not show are null, never guessed.', 'The step plus extraction (10 credits per started 25,000 tokens)'],
             ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
@@ -340,7 +347,7 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         id: 'protocol',
         title: 'Protocol details',
         blocks: [
-          { kind: 'text', text: 'Protocol versions 2026-07-28 (with `server/discover`) and 2025-03-26 to 2025-11-25 (with `initialize`). Answers are JSON; there are no sessions or event streams. Without a valid token, `/mcp` answers `401` with `WWW-Authenticate` naming `https://mcp.fetchx.ai/.well-known/oauth-protected-resource/mcp`, and the authorization server’s metadata is at `https://mcp.fetchx.ai/.well-known/oauth-authorization-server`. Access tokens last an hour and work only at `/mcp`; refresh tokens rotate on each use.' },
+          { kind: 'text', text: 'Protocol versions 2026-07-28 (with `server/discover`) and 2025-03-26 to 2025-11-25 (with `initialize`). Answers are JSON; there are no sessions or event streams. Connecting, listing tools and Studio’s tools need no token. A FetchX tool called without one answers `401` with `WWW-Authenticate` naming `https://mcp.fetchx.ai/.well-known/oauth-protected-resource/mcp`, and the authorization server’s metadata is at `https://mcp.fetchx.ai/.well-known/oauth-authorization-server`; ChatGPT, which starts account linking from a tool result, gets an `isError` result whose `_meta[\"mcp/www_authenticate\"]` carries the same challenge. A token that is sent and not valid always gets `401`. Access tokens last an hour and work only at `/mcp`; refresh tokens rotate on each use.' },
         ],
       },
     ],

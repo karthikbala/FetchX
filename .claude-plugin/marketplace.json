@@ -1,0 +1,20 @@
+{
+  "name": "fetchx",
+  "owner": {
+    "name": "FetchX",
+    "email": "hello@fetchx.ai",
+    "url": "https://fetchx.ai"
+  },
+  "metadata": {
+    "description": "FetchX plugins for Claude Code and Cowork"
+  },
+  "plugins": [
+    {
+      "name": "fetchx-studio",
+      "source": "./plugins/fetchx-studio",
+      "description": "Build web crawlers the easy way: Studio finds the cheapest way to get the data you want, checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site blocks free requests.",
+      "category": "productivity",
+      "keywords": ["web-scraping", "crawler", "scraper", "data-extraction"]
+    }
+  ]
+}
