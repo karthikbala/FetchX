@@ -303,6 +303,14 @@ def scenario(fake):
     assert prices.step("browser_residential") == 25 and prices.trial_credits == 1000 and prices.captcha == 10, prices.raw
     fake.unavailable(1, code="maintenance", path="/v1/balance")
     client.balance()
+    # Last: the key revokes itself, and its next call is refused.
+    revoked = client.revoke_key()
+    assert revoked.revoked and revoked.key_id == fake.key_id and revoked.revoked_at, revoked.raw
+    try:
+        client.me()
+        raise AssertionError("a revoked key still works")
+    except FetchXError as error:
+        assert error.status == 401, error
 
 
 class ContractTests(unittest.TestCase):

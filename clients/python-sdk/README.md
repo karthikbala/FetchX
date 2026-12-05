@@ -51,7 +51,7 @@ A failed Connect raises `ConnectError` (a `FetchXError`) with `code` `connect_de
 
 ## Requests and results
 
-A request is a `POST /v1/fetch` body, given as a dict, as keyword fields, or both: `fx.fetch({"url": url}, max_credits=60)`. Use `async_=True` for the `async` field. Every field in the [API guide](https://fetchx.ai/docs) works: `formats`, `expect`, `extract`, `scroll`, `render`, `country`, `tags` and the rest.
+A request is a `POST /v1/fetch` body, given as a dict, as keyword fields, or both: `fx.fetch({"url": url}, max_credits=60)`. Use `async_=True` for the `async` field. Every field in the [API guide](https://fetchx.ai/docs) works: `formats`, `expect`, `extract`, `scroll`, `render`, `actions`, `warmup`, `country`, `tags` and the rest.
 
 `fetch()` returns a `FetchResult` whether the request succeeded or failed:
 
@@ -65,8 +65,10 @@ A request is a `POST /v1/fetch` body, given as a dict, as keyword fields, or bot
 | `next_page`, `page` | How the page leads on, and where it sits in a list |
 | `network` | With `capture`: calls kept and dropped, and where to read them |
 | `credits`, `credits_max`, `balance`, `breakdown`, `step` | What it cost and which step got it |
-| `error`, `error_code`, `next_action`, `retry_with_new_key`, `retry_after_seconds` | Why it failed and what to do |
+| `error`, `error_code`, `next_action`, `retry_with_new_key`, `retry_after_seconds` | Why it failed and what to do: `error.details` (for a timeout `time_spent_ms`, where the time went) and `error.next.suggested_timeout_ms` with `raise_timeout` |
 | `challenge`, `attempts`, `skipped`, `fixes` | The walls it met and the route it took |
+| `actions` | With `actions`: one result per action. One that started a new page has `navigation` (`url`, `status`, `state` loaded, loading or failed) and one that led to a bot wall has `wall` (`challenge`, `outcome` cleared, solved or stayed) |
+| `warnings` | Things worth changing about a request that still worked (`code`, `message`), such as `timeout_tight`; empty when there are none |
 | `id`, `idempotency_key`, `url`, `tags`, `created_at`, `finished_at` | The request |
 | `request_id` | FetchX's id for the call that returned the result (`req_...`, also the `X-Request-Id` header), on failed results too. Log it with `id` and quote both when you ask about a request. Errors carry it as `error.request_id` |
 
@@ -162,7 +164,7 @@ Use the Playwright release in `session.playwright_version` (the same major.minor
 
 ## Cost and account
 
-`estimate()` takes a fetch body or a batch body and says what it would cost and take, without sending or reserving anything: `estimate.credits.expected`, `.typical`, `.high`, `estimate.covers_expected`, and per item `basis` and `notes`. `balance()`, `usage(period="day")` and `status()` read the account and the service. `prices()` returns the price table (`prices.step("browser_residential")`, `captcha`, `credits_per_mb`, `extract`) and the `trial_credits` a new account gets; the route itself needs no key. `me()` says which project and key are calling (`project_id`, `key_id`, `key_name`, `key_prefix`, `scopes`) and the key's `limits` (credits per day and month with what is used and left, and `expires_at`); any valid key may call it, and `project_id` stays the same when the key is rotated. A request over a key's limit raises `FetchXError` with code `key_limit_reached` (402, not resent). `send_feedback(fetch_id=result.id, kind="blocked_via_fetchx_ok_from_home", evidence={...})` reports a page FetchX could not get or got wrong (or `url=` instead of `fetch_id=`); `get_feedback(report)` returns its `status` and staff's `reply`. `FakeFetchX` keeps reports in `fake.feedback`, and `fake.answer_feedback(id, "resolved", "reply")` plays the staff side.
+`estimate()` takes a fetch body or a batch body and says what it would cost and take, without sending or reserving anything: `estimate.credits.expected`, `.typical`, `.high`, `estimate.covers_expected`, and per item `basis` and `notes`. `balance()`, `usage(period="day")` and `status()` read the account and the service. `prices()` returns the price table (`prices.step("browser_residential")`, `captcha`, `credits_per_mb`, `extract`) and the `trial_credits` a new account gets; the route itself needs no key. `me()` says which project and key are calling (`project_id`, `key_id`, `key_name`, `key_prefix`, `scopes`) and the key's `limits` (credits per day and month with what is used and left, and `expires_at`); any valid key may call it, and `project_id` stays the same when the key is rotated. `revoke_key()` revokes the calling key itself (`revoked`, `key_id`, `revoked_at`); its next call gets 401. A request over a key's limit raises `FetchXError` with code `key_limit_reached` (402, not resent). `send_feedback(fetch_id=result.id, kind="blocked_via_fetchx_ok_from_home", evidence={...})` reports a page FetchX could not get or got wrong (or `url=` instead of `fetch_id=`); `get_feedback(report)` returns its `status` and staff's `reply`. `FakeFetchX` keeps reports in `fake.feedback`, and `fake.answer_feedback(id, "resolved", "reply")` plays the staff side.
 
 ## Asyncio
 
@@ -225,6 +227,7 @@ assert [r["url"] for r in fake.site_requests] == ["https://shop.example.com/p/1"
 | `GET /v1/status` | `status()` |
 | `GET /v1/prices` | `prices()` |
 | `GET /v1/me` | `me()` |
+| `DELETE /v1/me` | `revoke_key()` |
 | `POST /v1/feedback` | `send_feedback(body, **fields)` |
 | `GET /v1/feedback/{id}` | `get_feedback(id)` |
 | `POST /v1/logins` | `save_login(body, **fields)` |

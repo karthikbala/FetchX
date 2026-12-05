@@ -139,6 +139,7 @@ class FakeFetchX:
     project_id = "cp_00000000-0000-4000-8000-0000000000fa"   # what GET /v1/me names
     workspace_id = "cw_00000000-0000-4000-8000-0000000000fa"  # the workspace whose credits it spends
     key_id = "00000000-0000-4000-8000-0000000000fb"
+    revoked_at: Optional[str] = None  # set by DELETE /v1/me: every later call is refused (401)
 
     def __init__(self, pages: Optional[Dict[str, PageLike]] = None, *, credits: int = 1, step: str = "http",
                  pending_polls: int = 0, balance: Optional[int] = 1_000_000, batch_step: int = 2,
@@ -253,7 +254,7 @@ class FakeFetchX:
             self.requests.append(FakeCall(method, path, params, payload))
             if path not in ("/v1/status", "/v1/prices"):
                 auth = request.headers.get("authorization", "")
-                if not auth.startswith("Bearer ") or (self.token and auth != "Bearer " + self.token):
+                if not auth.startswith("Bearer ") or (self.token and auth != "Bearer " + self.token) or self.revoked_at:
                     return _error(401, "unauthorized", "A valid API key is required")
             for rule in self._refusals:
                 if rule.matches(method, path):
@@ -320,6 +321,9 @@ class FakeFetchX:
             return _json(200, self._prices())
         if rest == ["me"] and method == "GET":
             return _json(200, self._me(auth))
+        if rest == ["me"] and method == "DELETE":
+            self.revoked_at = self.revoked_at or _iso(datetime.now(timezone.utc))
+            return _json(200, {"revoked": True, "key_id": self.key_id, "revoked_at": self.revoked_at})
         if rest == ["feedback"] and method == "POST":
             return self._post_feedback(payload)
         if len(rest) == 2 and rest[0] == "feedback" and method == "GET":
@@ -1028,7 +1032,8 @@ class FakeFetchX:
                 "concurrency": {"requests": {"limit": 10, "running": 0}, "browser_sessions": {"limit": 2, "running": 0}},
                 "features": ["actions", "allow_hosts", "batches", "capture", "capture_actions", "estimate", "extract",
                              "feedback", "fixtures", "key_limits", "limits", "logins", "next_page", "redirect_manual",
-                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces"]}
+                             "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces", "warmup",
+                             "key_revoke"]}
 
     def _post_feedback(self, body: Any) -> httpx.Response:
         if not isinstance(body, dict):
