@@ -157,6 +157,7 @@ test('a batch is checked whole before anything is queued, and refusals name the 
   await refused({items: ['https://a.example.com/', 'https://a.example.com/y'], defaults: {formats: ['pdf']}}, 'invalid_request', 'defaults.formats');
   const local = await refused({items: ['https://a.example.com/', 'http://127.0.0.1/']}, 'url_not_allowed', 'items[1].url');
   assert.equal(local.status, 400);
+  assert.match(local.body.error.details.reason, /private, local or reserved IP/);
   // The platform's own check (what it bills from).
   await refused({items: [{url: 'https://a.example.com/', max_credits: 0}]}, 'invalid_request', 'items[0].max_credits');
   await refused({items: ['https://a.example.com/'], defaults: {max_credits: 100_001}}, 'invalid_request', 'defaults.max_credits');

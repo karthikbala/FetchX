@@ -401,6 +401,13 @@ export class ControlIdentity{
    if(!row)fail('key_not_found',404);return keyView(row);
   });
  }
+ // A console key revoking itself (DELETE /v1/me): the caller proved it holds
+ // the key, so no user is needed. Its next call is 401, as after the console's revoke.
+ async revokeOwnKey(keyId){
+  if(typeof keyId!=='string'||!UUID.test(keyId))fail('key_not_found',404);
+  const row=(await this.store.pool.query('UPDATE control_keys SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE id=$1 RETURNING *',[keyId])).rows[0];
+  if(!row)fail('key_not_found',404);return keyView(row);
+ }
  async authenticateKey(token){
   this.settings();if(!tokenValid(token,'fxk'))fail('unauthorized',401);
   const row=(await this.store.pool.query('SELECT k.id,k.project,k.scopes,k.prefix,k.name,k.expires_at,k.expires_at<=clock_timestamp() AS expired,p.status FROM control_keys k JOIN control_projects p ON p.id=k.project WHERE k.token_hash=$1 AND k.revoked_at IS NULL',[hash(token)])).rows[0];

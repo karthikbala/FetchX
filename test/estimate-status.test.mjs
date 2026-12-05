@@ -105,6 +105,7 @@ test('estimates price each request from site history, the price table, max_credi
   answer = await estimate({url: 'http://127.0.0.1/'});
   assert.equal(answer.status, 200);
   assert.equal(answer.body.items[0].error.code, 'url_not_allowed');
+  assert.match(answer.body.items[0].error.details.reason, /private, local or reserved IP/);
   assert.equal(answer.body.estimated, 0);
   answer = await estimate({url: 'https://shop.example.com/', render: 'always', max_credits: 5});
   assert.deepEqual(answer.body.items[0].notes.map(note => note.code), ['max_credits_too_low']);

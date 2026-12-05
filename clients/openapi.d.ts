@@ -393,7 +393,11 @@ export interface paths {
         get: operations["getMe"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Revoke the calling key
+         * @description The calling console key revokes itself: one that leaked, or a tool done with the key it was given. Any valid key may call it, whatever its scopes. Its next call is 401 unauthorized, as after a revoke in the console; nothing else in the project changes, and requests already running finish. A token from the server's configuration is not a console key and is refused (400). An app connected over OAuth (the MCP server) signs out with POST /oauth/revoke instead.
+         */
+        delete: operations["revokeMe"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1829,10 +1833,27 @@ export interface components {
                     running: number;
                 };
             };
-            /** @description What this FetchX supports, by feature id, so a client can check before relying on a newer feature: actions (browser actions on POST /v1/fetch), allow_hosts (the host allowlist on POST /v1/fetch), batches, browser_sessions (POST /v1/browser-sessions), capture (network capture), capture_actions (wait_for_response, and action_index and complete on captured calls), estimate, extract, feedback, fixtures (FetchX's public test site, https://fixtures.fetchx.ai, may be fetched), key_limits (credit limits and expiry on keys), limits (concurrency in GET /v1/me), logins (saved site logins: /v1/logins, and login on POST /v1/fetch), next_page, redirect_manual (redirect: manual and all_headers on POST /v1/fetch), request_ids (request_id in every JSON answer from /v1 and the X-Request-Id header), solve_captcha (the solve_captcha action, and captchas solved after actions and inside frames), usage_by_key (key_id on GET /v1/usage), usd (USD prices in GET /v1/balance and GET /v1/prices), workspaces (credits belong to the workspace, shared by its projects: workspace_id in GET /v1/me, GET /v1/balance and GET /v1/usage). Ids are added as features ship, and are listed in the changelog; one is removed only after a deprecation. */
+            /** @description What this FetchX supports, by feature id, so a client can check before relying on a newer feature: actions (browser actions on POST /v1/fetch), allow_hosts (the host allowlist on POST /v1/fetch), batches, browser_sessions (POST /v1/browser-sessions), capture (network capture), capture_actions (wait_for_response, and action_index and complete on captured calls), estimate, extract, feedback, fixtures (FetchX's public test site, https://fixtures.fetchx.ai, may be fetched), key_limits (credit limits and expiry on keys), key_revoke (DELETE /v1/me: a key revokes itself), limits (concurrency in GET /v1/me), logins (saved site logins: /v1/logins, and login on POST /v1/fetch), next_page, redirect_manual (redirect: manual and all_headers on POST /v1/fetch), request_ids (request_id in every JSON answer from /v1 and the X-Request-Id header), solve_captcha (the solve_captcha action, and captchas solved after actions and inside frames), usage_by_key (key_id on GET /v1/usage), usd (USD prices in GET /v1/balance and GET /v1/prices), workspaces (credits belong to the workspace, shared by its projects: workspace_id in GET /v1/me, GET /v1/balance and GET /v1/usage). Ids are added as features ship, and are listed in the changelog; one is removed only after a deprecation. */
             features: string[];
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
+        };
+        /** @description A key that revoked itself (DELETE /v1/me). */
+        KeyRevoked: {
+            /**
+             * @description Always true: the key is revoked.
+             * @constant
+             */
+            revoked: true;
+            /** @description The revoked key's id (key_id in GET /v1/me). */
+            key_id: string;
+            /**
+             * Format: date-time
+             * @description When it was revoked; the first revoke's time if it was already revoked.
+             */
+            revoked_at: string;
+            /** @description This call's id, also in the X-Request-Id header. */
+            request_id: string;
         };
         /** @description One of the key's credit limits and where the key stands against it now. */
         KeyLimit: {
@@ -3891,6 +3912,53 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Maintenance pauses the API: wait Retry-After seconds and retry; error.details.status_url says more. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    revokeMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The key is revoked. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyRevoked"];
+                };
+            };
+            /** @description The token is not a console key (it comes from the server's configuration). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at). */

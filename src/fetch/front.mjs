@@ -23,6 +23,7 @@ import {keyLimitError, keyLimitState, keyLineage, publicLimits} from './key-limi
 import {Sealer} from '../crypto.mjs';
 import {STEPS, extractCredits, priceOf, priceParts, worstCaseOf} from '../billing/ledger.mjs';
 import {budget} from '../budgets.mjs';
+import {blockedHosts, explainUrlRefusal} from './destination.mjs';
 
 // Credits one request may reserve and requests at once per project are
 // budgets (src/budgets.mjs), adjustable in the admin portal.
@@ -116,6 +117,7 @@ export class FetchFront {
     this.batches = null;
     this.limits = {...DEFAULT_LIMITS, ...config.fetchLimits, ...limits};
     this.sealer = new Sealer(config.sealingKey);
+    this.blocked = blockedHosts(config);
   }
 
   // ---------- admission ----------
@@ -153,13 +155,19 @@ export class FetchFront {
 
   // waitMs: how long a synchronous request waits before it answers pending
   // (the engine's 60 s when left out; the MCP tools wait less, src/mcp/tools.mjs).
-  async submit(project, raw, {keyId = null, requestId = null, waitMs} = {}) {
+  // onReplay(envelope): called when the idempotency key already had a job, so
+  // nothing new started and nothing new is charged (the MCP tools say so).
+  async submit(project, raw, {keyId = null, requestId = null, waitMs, onReplay = null} = {}) {
     const billing = this.#billingInput(raw);
     if (typeof raw.idempotency_key === 'string' && raw.idempotency_key.startsWith(ITEM_KEY_PREFIX)) {
       throw invalid('idempotency_key', `keys starting with ${ITEM_KEY_PREFIX} belong to batch items`);
     }
-    return this.#start(project, billing, {keyId, requestId},
-      (id, allowed) => this.engine.startJob({id, tenant: project, request: raw, allowed_steps: allowed, ...(waitMs === undefined ? {} : {wait_ms: waitMs})}));
+    try {
+      return await this.#start(project, billing, {keyId, requestId, onReplay},
+        (id, allowed) => this.engine.startJob({id, tenant: project, request: raw, allowed_steps: allowed, ...(waitMs === undefined ? {} : {wait_ms: waitMs})}));
+    } catch (error) {
+      throw explainUrlRefusal(error, raw.url, {blocked: this.blocked});
+    }
   }
 
   // One batch item: a fetch like submit's, but claimed (marked running) in

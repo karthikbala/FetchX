@@ -188,7 +188,18 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
         scopes: ['usage:read'], limits: {credits_per_day: null, credits_per_month: null, expires_at: null},
         concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}}, features: [...FEATURES], request_id: me.headers['x-request-id']});
       assert.equal(readOnly.token.slice(0, 12), me.body.key_prefix);
+      // ...and any valid key may revoke itself: its next call is 401, and the console shows it revoked.
+      const revoked = await api('DELETE', '/v1/me', undefined, readOnly.token);
+      assert.equal(revoked.status, 200, JSON.stringify(revoked.body));
+      assert.deepEqual(Object.keys(revoked.body).sort(), ['key_id', 'request_id', 'revoked', 'revoked_at']);
+      assert.deepEqual([revoked.body.revoked, revoked.body.key_id], [true, readOnly.key.id]);
+      assert.ok(Date.parse(revoked.body.revoked_at) > 0);
+      assert.equal((await api('GET', '/v1/me', undefined, readOnly.token)).status, 401);
+      assert.equal((await api('DELETE', '/v1/me', undefined, readOnly.token)).status, 401);
     });
+    const listed = (await console_('GET', `/projects/${projectA.id}/keys`, undefined, a)).body;
+    const shown = listed.keys.find(key => key.id === readOnly.key.id);
+    assert.ok(shown?.revoked_at, JSON.stringify(listed));
     const viaKey = await api('POST', '/v1/fetch', {url: 'https://shop.example.com/k'}, keyA.token);
     assert.equal(viaKey.body.status, 'succeeded');
     const old = keyA;

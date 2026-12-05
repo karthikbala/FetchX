@@ -2,7 +2,8 @@
 // the engine uses for sites.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {blockedHosts, checkUrl, checkRedirect, checkAddresses, FIXTURE_HOSTS, isPublicAddress} from '../src/fetch/destination.mjs';
+import {blockedHosts, checkUrl, checkRedirect, checkAddresses, explainUrlRefusal, FIXTURE_HOSTS, isPublicAddress, urlRefusal} from '../src/fetch/destination.mjs';
+import {GatewayError} from '../src/policy.mjs';
 
 test('only public http(s) URLs are allowed', () => {
   for (const url of ['https://example.com/', 'http://example.com:8080/x', 'https://8.8.8.8/', 'https://[2606:4700::1111]/', 'https://a_b.example.com/']) {
@@ -16,6 +17,31 @@ test('only public http(s) URLs are allowed', () => {
   }
   assert.equal(checkRedirect('/next', new URL('https://example.com/a')).href, 'https://example.com/next');
   assert.throws(() => checkRedirect('http://127.0.0.1/', new URL('https://example.com/')), {code: 'url_not_allowed'});
+});
+
+test('a refusal says which rule the URL broke', () => {
+  const blocked = blockedHosts({});
+  const reasons = {
+    'not a url': /not a valid URL/, 'ftp://example.com/': /only http and https/, 'https://user:pass@example.com/': /user name or password/,
+    'https://example.com:22/': /port 22/, 'https://10.0.0.1/': /private, local or reserved IP/, 'https://[::1]/': /private, local or reserved IP/,
+    'https://nonexistent-host-zz9.example/': /reserved or local name/, 'https://printer.local/': /reserved or local name/,
+    'https://localhost/': /reserved or local name/, 'https://intranet/': /reserved or local name/, 'https://app.fetchx.ai/': /FetchX site/,
+    ['https://example.com/?k=fxk_' + 'a'.repeat(30)]: /FetchX key/,
+  };
+  for (const [url, reason] of Object.entries(reasons)) {
+    assert.match(urlRefusal(url, {blocked}), reason, url);
+    assert.throws(() => checkUrl(url, {blocked}), error => error.code === 'url_not_allowed' && error.status === 400 && reason.test(error.details.reason), url);
+  }
+  assert.equal(urlRefusal('https://example.com/', {blocked}), null);
+  // The engine's refusal of the same URL gets the reason; one it gives itself is kept.
+  const engine = Object.assign(new GatewayError('url_not_allowed', 400), {details: {field: 'url'}});
+  assert.deepEqual(explainUrlRefusal(engine, 'https://a.test/', {blocked}).details, {field: 'url', reason: urlRefusal('https://a.test/')});
+  const own = Object.assign(new GatewayError('url_not_allowed', 400), {details: {reason: 'the engine says'}});
+  assert.equal(explainUrlRefusal(own, 'https://a.test/').details.reason, 'the engine says');
+  // A public URL the engine refused (it resolved privately) has no static reason to add.
+  assert.deepEqual(explainUrlRefusal(Object.assign(new GatewayError('url_not_allowed', 400), {details: {field: 'url'}}), 'https://example.com/').details, {field: 'url'});
+  const other = new GatewayError('invalid_request', 400);
+  assert.equal(explainUrlRefusal(other, 'https://a.test/').details, undefined);
 });
 
 test('of fetchx.ai, only the public test site may be fetched, unless the operator blocks it too', () => {
