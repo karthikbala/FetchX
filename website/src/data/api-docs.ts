@@ -137,7 +137,7 @@ const ladderRows = [
 
 const requestErrorRows = [
   ['400', '`invalid_request`', 'A field is missing or wrong. `error.details.field` names it.'],
-  ['400', '`url_not_allowed`', 'The URL is not public http or https.'],
+  ['400', '`url_not_allowed`', 'FetchX may not fetch this URL. `error.details.reason` says why: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, `.local`, `.internal`, `.test`, `.example` and the like, which never resolve on the internet), a FetchX site, or a FetchX key in the URL. A real name that does not exist is not refused: the request fails with `unreachable`.'],
   ['401', '`unauthorized`', 'The API key is missing, wrong or revoked.'],
   ['401', '`api_key_expired`', 'The API key passed its expiry (`error.details.expired_at`). Change its expiry in the console or make a new key.'],
   ['402', '`insufficient_credits`', 'The balance is below the cheapest step this request could take. `error.details` has the balance and what is needed.'],
@@ -333,7 +333,7 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
             ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
             ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
           ] },
-          { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once; `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
+          { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
         ],
       },
       {

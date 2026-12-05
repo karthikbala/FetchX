@@ -7,6 +7,21 @@
   },
   "releases": [
     {
+      "version": "1.24.1",
+      "date": "2026-12-05",
+      "title": "A refused URL says why, and a repeated MCP call says it was not charged",
+      "changes": [
+        {
+          "type": "added",
+          "text": "A url_not_allowed refusal (POST /v1/fetch, a batch item, an estimate item) now carries error.details.reason, which says which rule the URL broke: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, .local, .internal, .test, .example and the like, which never resolve on the internet), a FetchX site, or a FetchX key in the URL. The message no longer says the URL resolved to a private address when it was refused for another reason. A real name that does not exist is not refused: the request fails with unreachable."
+        },
+        {
+          "type": "fixed",
+          "text": "MCP: fetch_page and extract_data called again within 10 minutes with the same arguments return the first result, charged once, but the repeat said credits 1. It now says credits 0 and reused true, and next says how to ask for a new copy (fresh: true)."
+        }
+      ]
+    },
+    {
       "version": "1.24.0",
       "date": "2026-12-04",
       "title": "Empty pages are never a billed success, and a per-site choice of the home-page warm-up",

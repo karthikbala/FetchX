@@ -48,7 +48,7 @@ export const UNAVAILABLE_RETRY_SECONDS = 30;
 
 const MESSAGES = {
   invalid_request: 'A field is missing or wrong; error.details.field names it.',
-  url_not_allowed: 'The URL must be public http or https and must not resolve to a private address.',
+  url_not_allowed: 'FetchX may not fetch this URL; error.details.reason says why. It fetches public http(s) sites only.',
   unauthorized: 'A valid API key is required: Authorization: Bearer fxk_...',
   api_key_scope_forbidden: 'This API key is not allowed to call this endpoint.',
   api_key_expired: 'This API key has expired (error.details.expired_at). Change its expiry or make a new key in the console.',

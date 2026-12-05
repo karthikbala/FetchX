@@ -162,6 +162,11 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   // The same call within 10 minutes is the same request, charged once.
   const again = (await mcp.call('fetch_page', {url: 'https://example.com/page', max_chars: 1000})).structuredContent;
   assert.equal(again.fetch_id, page.fetch_id);
+  // ...and says so: no credits for this call, reused, how to get a new copy.
+  assert.equal(again.credits, 0);
+  assert.equal(again.reused, true);
+  assert.match(again.next, /not charged again; pass fresh: true/);
+  assert.equal(page.reused, undefined);
   assert.notEqual((await mcp.call('fetch_page', {url: 'https://example.com/page', fresh: true})).structuredContent.fetch_id, page.fetch_id);
   const rest = (await mcp.call('fetch_page', {fetch_id: page.fetch_id, offset: 1000, max_chars: 100_000})).structuredContent;
   assert.equal(rest.stored_copy, true);
@@ -175,6 +180,15 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(blocked.status, 'failed');
   assert.equal(blocked.credits, 0);
   assert.match(blocked.next, /nothing was charged/);
+
+  // A URL FetchX may not fetch says which rule it broke: a reserved name is
+  // not a private address.
+  const reserved = await mcp.call('fetch_page', {url: 'https://nonexistent-host-zz9.example/'});
+  assert.equal(reserved.isError, true);
+  assert.equal(reserved.structuredContent.error.code, 'url_not_allowed');
+  assert.match(reserved.structuredContent.error.details.reason, /reserved or local name/);
+  assert.doesNotMatch(reserved.structuredContent.error.message, /private address/);
+  assert.match(reserved.structuredContent.next, /unreachable/);
 
   // A page that takes longer than the wait comes back pending with its id.
   const {app: quick, engine: quickEngine} = await platformFor(store, {config: mcpConfig({waitSeconds: 0}), script: () => ({hold: new Promise(() => {})})});
@@ -198,6 +212,12 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   // extract_data: fields to a schema; fields the page does not show are listed.
   const extracted = (await mcp.call('extract_data', {url: 'https://example.com/product', fields: {title: 'The title', price: 'The price'}})).structuredContent;
   assert.deepEqual(extracted.data, {title: "Data", price: null}, JSON.stringify(extracted));
+  assert.equal(extracted.reused, undefined);
+  const extractedAgain = (await mcp.call('extract_data', {url: 'https://example.com/product', fields: {title: 'The title', price: 'The price'}})).structuredContent;
+  assert.equal(extractedAgain.fetch_id, extracted.fetch_id);
+  assert.equal(extractedAgain.credits, 0);
+  assert.equal(extractedAgain.reused, true);
+  assert.equal(extractedAgain.extract_credits, undefined);
   assert.deepEqual(extracted.not_on_page, ['price']);
   const extractJob = engine.jobs.get(extracted.fetch_id);
   assert.deepEqual(extractJob.request.extract.schema.properties.title, {type: 'string', description: 'The title'});

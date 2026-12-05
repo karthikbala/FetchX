@@ -22,7 +22,7 @@ import {randomUUID} from 'node:crypto';
 import {GatewayError, ID} from '../policy.mjs';
 import {keyLimitError, keyLimitState} from './key-limits.mjs';
 import {sha} from '../crypto.mjs';
-import {blockedHosts, checkUrl} from './destination.mjs';
+import {blockedHosts, checkUrl, explainUrlRefusal} from './destination.mjs';
 
 export const BATCH_LIMITS = Object.freeze({
   maxItems: 1000,
@@ -305,8 +305,8 @@ export class BatchService {
         const item = part[offset];
         if (result.error) {
           const status = {url_not_allowed: 400, request_too_large: 413}[result.error.code] ?? 400;
-          throw this.#itemError(Object.assign(new GatewayError(result.error.code, status), {details: result.error.details ?? {}}),
-            item, batch.defaults);
+          const refusal = Object.assign(new GatewayError(result.error.code, status), {details: result.error.details ?? {}});
+          throw this.#itemError(explainUrlRefusal(refusal, item.request.url, {blocked: this.blocked}), item, batch.defaults);
         }
         hosts[item.index] = result.host;
       });
@@ -690,7 +690,7 @@ export class BatchService {
 
 const REFUSALS = {
   invalid_request: 'The item was refused before it started; error.details.field names the field.',
-  url_not_allowed: 'The item\'s URL must be public http or https and must not resolve to a private address.',
+  url_not_allowed: 'FetchX may not fetch the item\'s URL; error.details.reason says why. It fetches public http(s) sites only.',
   request_too_large: 'The item is too large.',
   max_credits_too_low: 'The item\'s max_credits is below the cheapest step it could take; see error.details.min_credits.',
   idempotency_conflict: 'The item\'s key was already used by another request.',
