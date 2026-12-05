@@ -258,6 +258,16 @@ describe('same-origin control bridge',()=>{
   await send('/session',{headers:{Cookie:`fetchx_session=${token}; fetchx_session=${token}`}});expect(new Headers(calls[0].init.headers).get('Cookie')).toBeNull();
   expect((await send('/session',{headers:{'X-CSRF-Token':'bad token'}})).status).toBe(403);expect(calls).toHaveLength(1);
  });
+ it('forwards the review password sign-in as a same-origin POST only, with its JSON body and the client address',async()=>{
+  const body=JSON.stringify({email:'review@example.com',password:'synthetic-password'});
+  const result=await send('/auth/password',{method:'POST',body,headers:{Cookie:'',  'CF-Connecting-IP':'192.0.2.44'}});
+  expect(result.status).toBe(200);expect(calls[0].url).toBe('https://gateway.example/control/auth/password');expect(calls[0].init.body).toBe(body);
+  expect(new Headers(calls[0].init.headers).get('X-FetchX-Client-IP')).toBe('192.0.2.44');
+  expect((await send('/auth/password')).status).toBe(405);
+  expect((await send('/auth/password',{method:'POST',body,headers:{Origin:'https://attacker.example'}})).status).toBe(403);
+  expect((await send('/auth/password?email=review@example.com',{method:'POST',body})).status).toBe(400);
+  expect(calls).toHaveLength(1);
+ });
  it('allows only the two POST Google routes and forwards their single valid browser binding',async()=>{
   const cookie=`unrelated=private; fetchx_session=${token}; fetchx_google=${binding}`;
   await send('/auth/google/challenge',{method:'POST',body:'{}',headers:{Cookie:cookie}});

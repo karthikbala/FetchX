@@ -52,6 +52,8 @@ export function createPlatform({store, config, deps = {}}) {
   if (mcpSettings(config)?.consentOrigin && platform.controlIdentity) {
     platform.oauth = new ControlOAuth({identity: platform.controlIdentity, config, ...(deps.oauthFetchMetadata ? {fetchMetadata: deps.oauthFetchMetadata} : {})});
   }
+  // How /mcp reaches FetchX Studio's server for its free tools (tests pass a fake).
+  if (deps.studioFetch) platform.studioFetch = deps.studioFetch;
   platform.batchRunner = new BatchRunner({batches: platform.batches, engine: platform.engine, intervalMs: deps.batchIntervalMs});
   platform.batches.kickRunner = () => { if (platform.batchRunner.timer) void platform.batchRunner.kick(); };
   platform.webhooks = new WebhookSender({store, front: platform.front, batches: platform.batches, config, intervalMs: deps.webhookIntervalMs,

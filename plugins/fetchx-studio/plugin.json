@@ -1,0 +1,52 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "fetchx-studio",
+  "version": "1.0.0",
+  "description": "Build web crawlers the easy way. FetchX Studio asks what data you want, finds the cheapest way to get it from the site, checks the records against values you can see on the page, and writes a crawler that runs again with no AI. FetchX steps in only when a site blocks free requests.",
+  "author": {
+    "name": "FetchX",
+    "email": "hello@fetchx.ai",
+    "url": "https://fetchx.ai"
+  },
+  "homepage": "https://fetchx.ai/docs/mcp",
+  "repository": "https://github.com/karthikbala/FetchX",
+  "license": "MIT",
+  "keywords": [
+    "web-scraping",
+    "crawler",
+    "scraper",
+    "data-extraction",
+    "web-data",
+    "datasets",
+    "mcp",
+    "fetchx"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "FetchX Studio",
+        "shortDescription": "Build web crawlers easily",
+        "longDescription": "FetchX Studio helps you build a web crawler by talking it through. Say what data you want and from which site. Studio asks a few questions: what one record is, which fields you need, and two or three values you can see on a real page. Then it finds the cheapest way to get that data, such as the page's own HTML or the site's own JSON feed, and uses a real browser only when nothing else works. It checks the records against the values you gave, so you know the crawler is right before you rely on it.\n\nIn ChatGPT, FetchX reads the pages for you. The first page asks you to sign in to FetchX. New accounts get free trial credits, and pages that fail cost nothing. You get the records as a table or a file, plus a short Python script that collects them again whenever you want.\n\nIn Codex, the same plugin builds the crawler on your own computer, from your own connection, for free. FetchX is needed only when a site blocks free requests, and Studio tells you why, and what it would cost, before anything is connected.\n\nTry asking it to:\n- build a crawler for a store's category pages, a job board or a directory\n- read a page into JSON with the fields you name\n- fix a crawler that stopped returning records\n\nFetchX Studio reads the public pages you point it at. It doesn't sign in to sites for you, and it never sends your cookies without asking.",
+        "developerName": "FetchX",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "websiteURL": "https://fetchx.ai",
+        "supportURL": "https://fetchx.ai/contact",
+        "privacyPolicyURL": "https://fetchx.ai/privacy",
+        "termsOfServiceURL": "https://fetchx.ai/terms",
+        "defaultPrompt": [
+          "Build a crawler that collects every product name, price and link from a store's category pages",
+          "Read this page into JSON with the title, price and rating of each item",
+          "My crawler stopped returning records. Help me find out why and fix it."
+        ],
+        "brandColor": "#17211C",
+        "brandColorDark": "#C7F36B",
+        "composerIcon": "./assets/icon.svg",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}

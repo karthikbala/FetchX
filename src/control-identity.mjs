@@ -7,6 +7,7 @@ import {createControlGoogle,googleConfiguration} from './control-google.mjs';
 import {createControlGithub,githubConfiguration,githubSettings,githubAuthorizationUrl} from './control-github.mjs';
 import {initControlConnect} from './control-connect.mjs';
 import {initControlOAuth} from './control-oauth.mjs';
+import {initControlReview,isReviewWorkspace,signInWithPassword} from './control-review.mjs';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const PROJECT=/^cp_[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -81,6 +82,7 @@ export async function initControlIdentity(pool){await pool.query(`
  await initTrialAccounts(pool);
  await initControlConnect(pool);
  await initControlOAuth(pool);
+ await initControlReview(pool);
 }
 
 export class ControlIdentity{
@@ -266,6 +268,17 @@ export class ControlIdentity{
   });
   if(!result)fail('verification_invalid',401);return result;
  }
+ // Helpers for the review sign-in (control-review.mjs).
+ normalizeEmail(value){return emailAddress(value);}
+ newSessionToken(){return tokenFor('fxs');}
+ async lockEmail(c,email){await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,170019))',[this.digest('email',email)]);}
+ // A session, ending no later than `until` when given.
+ async insertSession(c,userId,token,until=null){
+  return (await c.query("INSERT INTO control_sessions(id,user_id,token_hash,expires_at) VALUES($1,$2,$3,LEAST(clock_timestamp()+$4*interval '1 second',COALESCE($5::timestamptz,'infinity'))) RETURNING expires_at",[randomUUID(),userId,hash(token),SESSION_TTL,until])).rows[0];
+ }
+ // Password sign-in, for directory review accounts only.
+ async signInWithPassword(input){return signInWithPassword(this,input);}
+ async isReviewWorkspace(workspace){this.settings();return isReviewWorkspace(this.store.pool,workspace);}
  async session(token){
   this.settings();if(!tokenValid(token,'fxs'))fail('unauthorized',401);
   const row=(await this.store.pool.query('SELECT s.id,s.expires_at,u.id AS user_id,u.email FROM control_sessions s JOIN control_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>clock_timestamp()',[hash(token)])).rows[0];
