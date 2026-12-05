@@ -183,7 +183,13 @@ test('failures are free; the reservation shapes allowed_steps and refusals say w
   assert.equal(free.body.credits.breakdown.step_credits, 10, 'the price is shown, not charged');
   assert.equal((await call('GET', '/v1/balance', {token: UNMETERED_TOKEN})).body.credits, null);
   assert.equal((await call('POST', '/v1/fetch', {token: 'wrong', body: {url: 'https://shop.example.com/'}})).status, 401);
-  assert.equal((await call('POST', '/v1/fetch', {body: {url: 'https://10.0.0.1/'}})).body.error.code, 'url_not_allowed');
+  const privateUrl = (await call('POST', '/v1/fetch', {body: {url: 'https://10.0.0.1/'}})).body.error;
+  assert.equal(privateUrl.code, 'url_not_allowed');
+  assert.match(privateUrl.details.reason, /private, local or reserved IP/);
+  assert.match(privateUrl.message, /error\.details\.reason says why/);
+  const reserved = (await call('POST', '/v1/fetch', {body: {url: 'https://nonexistent-host-zz9.example/'}})).body.error;
+  assert.equal(reserved.code, 'url_not_allowed');
+  assert.match(reserved.details.reason, /reserved or local name/);
   assert.equal(await reservations(store), 0);
   assert.equal((await store.pool.query(`SELECT count(*)::int AS n FROM fetch_settlements WHERE status = 'pending'`)).rows[0].n, 0);
 });

@@ -48,7 +48,7 @@ export const UNAVAILABLE_RETRY_SECONDS = 30;
 
 const MESSAGES = {
   invalid_request: 'A field is missing or wrong; error.details.field names it.',
-  url_not_allowed: 'The URL must be public http or https and must not resolve to a private address.',
+  url_not_allowed: 'FetchX may not fetch this URL; error.details.reason says why. It fetches public http(s) sites only.',
   unauthorized: 'A valid API key is required: Authorization: Bearer fxk_...',
   api_key_scope_forbidden: 'This API key is not allowed to call this endpoint.',
   api_key_expired: 'This API key has expired (error.details.expired_at). Change its expiry or make a new key in the console.',
@@ -189,7 +189,7 @@ export function registerRequestIds(app) {
 }
 
 // app.authenticate(req, scope) sets req.project, req.keyId and req.key ({id, name, prefix, scopes}).
-export function registerApi(app, {service, ledger, estimator, board, batches, feedback, sessions}) {
+export function registerApi(app, {service, ledger, estimator, board, batches, feedback, sessions, identity = null}) {
   const guard = scope => async req => app.authenticate(req, scope);
   app.post('/v1/fetch', {preHandler: guard(API_SCOPES.write)}, async (req, reply) => {
     const view = await service.submit(req.project, req.body, {keyId: req.keyId, requestId: req.id});
@@ -277,6 +277,16 @@ export function registerApi(app, {service, ledger, estimator, board, batches, fe
     limits: await service.keyLimits(req.key?.id ?? req.keyId ?? null),
     concurrency: {...await service.concurrency(req.project), browser_sessions: await sessions.concurrency(req.project)},
     features: [...FEATURES]}));
+  // A console key revokes itself (one that leaked, or a tool done with its key):
+  // any valid key may, whatever its scopes, and its next call is 401. A token
+  // from the configuration is not a console key and is refused.
+  app.delete('/v1/me', {preHandler: guard(ANY_SCOPE)}, async req => {
+    if (!req.key?.id || !identity) {
+      throw Object.assign(new GatewayError('invalid_request'), {details: {field: 'authorization', reason: 'only a console key (fxk_...) can revoke itself'}});
+    }
+    const key = await identity.revokeOwnKey(req.key.id);
+    return {revoked: true, key_id: key.id, revoked_at: new Date(key.revoked_at).toISOString()};
+  });
   // Public: no API key, any origin, and it answers during maintenance.
   app.get('/v1/status', async (req, reply) => {
     reply.header('access-control-allow-origin', '*');

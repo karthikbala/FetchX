@@ -30,6 +30,7 @@ The contract is [`openapi.json`](openapi.json); `test/api-contract.test.mjs` hol
 | `GET /v1/balance` | `usage:read` | Credits available now, reserved, trial and purchased, whether a payment hold is on, and `usd_per_credit` (the pack bought last, else the smallest pack) |
 | `GET /v1/usage` | `usage:read` | Balance and usage for a day, a month or a range, for the project or, with `key_id`, one API key and the keys it was rotated from or to (`keyLineage` in `src/fetch/key-limits.mjs`; charges carry `credit_charges.key_id`) |
 | `GET /v1/me` | any valid key | The calling project (`project_id`, the same after a key is rotated) and key (`key_id`, `key_name`, `key_prefix`, `scopes`), the key's `limits` with what it has used, the project's `concurrency` (`requests` and `browser_sessions`, each `limit` and `running`) and the server's `features` |
+| `DELETE /v1/me` | any valid key | Revokes the calling console key (`revoked`, `key_id`, `revoked_at`); its next call is 401. A config token is refused (400 `invalid_request`, `details.field` `authorization`) |
 | `POST /v1/feedback` | `fetch:write` | Report how FetchX handled a page: `fetch_id` or `url`, `kind`, `message`, `evidence`. 201 new, 200 for the same open report. Free, 100 a day per project |
 | `GET /v1/feedback/{id}` | `fetch:read` | A report's `status` (received, reviewing, resolved, dismissed) and staff's `reply` |
 | `POST /v1/estimate` | `fetch:write` | What a request, or a batch of up to 1,000, would cost and how long it would take. Nothing is sent, reserved or charged |

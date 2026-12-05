@@ -191,6 +191,10 @@ test('real responses from the gateway match the contract', {skip: !databaseUrl},
   assert.equal(concurrency.requests.limit, 10);
   assert.ok(Number.isInteger(concurrency.requests.running) && concurrency.requests.running >= 0);
   await expect('get', '/v1/me', 401, {token: 'wrong'});
+  // A token from the configuration is not a console key: it cannot revoke itself.
+  const notConsole = await expect('delete', '/v1/me', 400);
+  assert.equal(notConsole.error.details.field, 'authorization');
+  await expect('delete', '/v1/me', 401, {token: 'wrong'});
   const report = await expect('post', '/v1/feedback', 201, {body: {fetch_id: failed.id, kind: 'blocked_via_fetchx_ok_from_home',
     message: 'Loads at home.', evidence: {status_code: 200, client: 'curl from home'}}});
   await expect('post', '/v1/feedback', 200, {body: {fetch_id: failed.id, kind: 'blocked_via_fetchx_ok_from_home'}});
