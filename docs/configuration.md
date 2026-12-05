@@ -60,7 +60,7 @@ Service token: add the new token's SHA-256 to the engine's `platform.tokenHashes
 
 ## MCP
 
-`mcp` turns on FetchX's MCP server at `/mcp` and the OAuth sign-in for it ([src/mcp/server.mjs](../src/mcp/server.mjs), [src/control-oauth.mjs](../src/control-oauth.mjs)). Without it, those routes are 404.
+`mcp` turns on FetchX's MCP server at `/mcp` (listed as FetchX Studio) and the OAuth sign-in for it ([src/mcp/server.mjs](../src/mcp/server.mjs), [src/control-oauth.mjs](../src/control-oauth.mjs)). Without it, those routes are 404.
 
 | Key | Meaning |
 | --- | --- |
@@ -72,4 +72,7 @@ Service token: add the new token's SHA-256 to the engine's `platform.tokenHashes
 | `allowedOrigins` | Browser origins allowed to call `/mcp` (a request without `Origin` always is). Default none. |
 | `clientIpHeader` | The header with the caller's address, for the OAuth rate limits. Default `cf-connecting-ip`. |
 | `waitSeconds` | How long a tool waits for a page before answering pending with its `fetch_id`. Default 45. |
+| `studio` | FetchX Studio's free crawler-building tools (`studio_start`, `site_blocked`, `coach`, `save_recipe`): `{"url": "https://studio.fetchx.ai/mcp", "timeoutSeconds": 30}`, the Studio server's MCP URL. `/mcp` lists them before FetchX's tools and forwards each call there with its arguments only (no token, key or address). Left out: only FetchX's four tools. |
+| `openaiAppsChallenge` | The domain-verification token OpenAI's plugin dashboard shows; served as plain text at `/.well-known/openai-apps-challenge`. Left out: 404. |
+| `signInResultAgents` | User-Agent fragments of clients that start sign-in only from a tool result (ChatGPT): a FetchX tool called without a token answers them with an `isError` result carrying `_meta["mcp/www_authenticate"]` instead of HTTP 401. Default `["openai-mcp", "chatgpt"]`; a call whose `params._meta` has `openai/` keys counts too. |
 

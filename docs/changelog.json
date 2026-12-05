@@ -7,6 +7,25 @@
   },
   "releases": [
     {
+      "version": "1.25.0",
+      "date": "2026-12-05",
+      "title": "FetchX Studio on the MCP server: free crawler-building tools, and sign-in only when a FetchX tool needs it",
+      "changes": [
+        {
+          "type": "added",
+          "text": "The MCP server at https://mcp.fetchx.ai/mcp is now FetchX Studio. Next to FetchX's four tools it lists FetchX Studio's free crawler-building tools: studio_start (the Studio kit, which builds and verifies a crawler on the user's own computer), site_blocked (why a site blocks free requests, the free options left and what FetchX would cost), coach (the next step on a blocked site) and save_recipe (share a recipe that worked on a blocked site, without the user's own values). They need no sign-in and are free."
+        },
+        {
+          "type": "changed",
+          "text": "Sign-in to the MCP server is lazy: connecting and listing tools need none, and Studio's tools never do. The first call of fetch_page, extract_data, fetch_many or account without a token answers 401 with WWW-Authenticate naming the protected-resource metadata, which starts the client's OAuth sign-in; ChatGPT gets an isError tool result whose _meta[\"mcp/www_authenticate\"] carries the same challenge, which starts its account linking. A token that is sent and not valid still gets 401. Every tool declares _meta.securitySchemes (noauth or oauth2) and the annotations readOnlyHint, destructiveHint and openWorldHint; fetch_page and extract_data are now marked read-only."
+        },
+        {
+          "type": "changed",
+          "text": "The account tool no longer returns internal ids (workspace_id, project_id, the key's id and prefix): it returns connection (the connection's name and scopes), limits, concurrency, balance and prices."
+        }
+      ]
+    },
+    {
       "version": "1.24.0",
       "date": "2026-12-04",
       "title": "Empty pages are never a billed success, and a per-site choice of the home-page warm-up",

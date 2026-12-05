@@ -77,15 +77,40 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   t.after(async () => { await app.close(); await store.close(); });
   const mcp = client(app);
 
-  // No token: 401 with the protected-resource metadata, which starts OAuth.
+  // No token: connecting and listing need no sign-in (lazy sign-in).
   const anonymous = await mcp.post({jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18'}}, {token: null});
-  assert.equal(anonymous.status, 401);
-  assert.match(anonymous.headers['www-authenticate'], /^Bearer resource_metadata="https:\/\/mcp\.fetchx\.test\/\.well-known\/oauth-protected-resource\/mcp", scope="fetch:write fetch:read usage:read"$/);
+  assert.equal(anonymous.status, 200);
+  assert.equal(anonymous.body.result.serverInfo.title, 'FetchX Studio');
+  const anonymousList = await mcp.legacy('tools/list', undefined, {token: null});
+  assert.equal(anonymousList.status, 200);
+  assert.equal(anonymousList.body.result.tools.length, 4);
+  // A FetchX tool without a token: 401 with the protected-resource metadata, which starts OAuth.
+  const needsSignIn = await mcp.legacy('tools/call', {name: 'fetch_page', arguments: {url: 'https://example.com/'}}, {token: null});
+  assert.equal(needsSignIn.status, 401);
+  assert.match(needsSignIn.headers['www-authenticate'],
+    /^Bearer resource_metadata="https:\/\/mcp\.fetchx\.test\/\.well-known\/oauth-protected-resource\/mcp", scope="fetch:write fetch:read usage:read", error="invalid_token", error_description="Sign in to FetchX to use this tool"$/);
+  const modernNeedsSignIn = await mcp.modern('tools/call', {name: 'account', arguments: {}}, {token: null});
+  assert.equal(modernNeedsSignIn.status, 401);
+  // ChatGPT (openai/ keys in _meta, or its User-Agent): an isError result whose _meta carries the challenge.
+  for (const [params, headers] of [[{name: 'fetch_page', arguments: {url: 'https://example.com/'}, _meta: {'openai/subject': 'v1/abc'}}, {}],
+    [{name: 'extract_data', arguments: {url: 'https://example.com/', fields: ['a']}}, {'user-agent': 'openai-mcp/1.0.0'}]]) {
+    const linking = await mcp.legacy('tools/call', params, {token: null, headers});
+    assert.equal(linking.status, 200);
+    assert.equal(linking.body.result.isError, true);
+    assert.equal(linking.body.result.structuredContent.error.code, 'sign_in_required');
+    assert.match(linking.body.result._meta['mcp/www_authenticate'][0], /^Bearer resource_metadata="https:\/\/mcp\.fetchx\.test\/\.well-known\/oauth-protected-resource\/mcp".*error="invalid_token", error_description="Sign in to FetchX to use this tool"$/);
+  }
+  assert.equal(engine.jobs.size, 0, 'nothing ran without a sign-in');
+  // Every tool carries a title, the hints the directories read, and (FetchX's) the sign-in it needs.
+  for (const tool of anonymousList.body.result.tools) {
+    assert.ok(tool.title && typeof tool.annotations.readOnlyHint === 'boolean' && typeof tool.annotations.destructiveHint === 'boolean'
+      && typeof tool.annotations.openWorldHint === 'boolean', tool.name);
+    assert.deepEqual(tool._meta.securitySchemes, [{type: 'oauth2', scopes: ['fetch:write', 'fetch:read', 'usage:read']}], tool.name);
+  }
   const wrong = await mcp.post({jsonrpc: '2.0', id: 1, method: 'tools/list'}, {token: 'fxa_' + 'a'.repeat(43)});
   assert.equal(wrong.status, 401);
   assert.match(wrong.headers['www-authenticate'], /error="invalid_token"/);
-  const get = await app.inject({method: 'GET', url: '/mcp'});
-  assert.equal(get.statusCode, 401);
+  assert.equal((await app.inject({method: 'GET', url: '/mcp'})).statusCode, 405);
   assert.equal((await app.inject({method: 'GET', url: '/mcp', headers: {authorization: `Bearer ${TOKEN}`}})).statusCode, 405);
   assert.equal((await app.inject({method: 'DELETE', url: '/mcp'})).statusCode, 405);
   // A browser origin that is not allowed.
@@ -96,7 +121,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(init.status, 200);
   assert.equal(init.body.result.protocolVersion, '2025-06-18');
   assert.deepEqual(init.body.result.capabilities, {tools: {listChanged: false}});
-  assert.equal(init.body.result.serverInfo.name, 'fetchx');
+  assert.equal(init.body.result.serverInfo.name, 'fetchx-studio');
   assert.equal(init.headers['mcp-session-id'], undefined);
   assert.equal((await mcp.legacy('initialize', {protocolVersion: '2024-01-01'})).body.result.protocolVersion, '2025-11-25');
   assert.equal((await mcp.post({jsonrpc: '2.0', method: 'notifications/initialized'})).status, 202);
@@ -112,7 +137,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(discover.status, 200);
   assert.equal(discover.body.result.resultType, 'complete');
   assert.deepEqual(discover.body.result.supportedVersions, ['2026-07-28', '2025-11-25', '2025-06-18', '2025-03-26']);
-  assert.equal(discover.body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'fetchx');
+  assert.equal(discover.body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'fetchx-studio');
   assert.ok(discover.body.result.ttlMs > 0 && discover.body.result.cacheScope === 'public');
   const list = await mcp.modern('tools/list');
   assert.equal(list.body.result.tools.length, 4);
@@ -212,9 +237,73 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(read.batch_id, started.batch_id);
   assert.ok(Array.isArray(read.items));
 
-  // account: the project, the key and prices.
+  // account: the connection, its limits and prices; no internal ids.
   const account = (await mcp.call('account', {})).structuredContent;
-  assert.equal(account.project_id, PROJECT);
+  assert.equal(account.project_id, undefined);
+  assert.equal(account.workspace_id, undefined);
+  assert.ok(Array.isArray(account.connection.scopes));
   assert.equal(account.balance.credits >= 0, true);
   assert.ok(account.prices.per_page.http >= 1);
+});
+
+test('MCP: Studio\'s free tools are listed first and forwarded with no sign-in and nothing about the caller', {skip: !databaseUrl}, async t => {
+  const store = await openStore();
+  const sent = [];
+  const studioFetch = async (url, init) => {
+    sent.push({url, init, body: JSON.parse(init.body)});
+    const {params, id} = JSON.parse(init.body);
+    if (params.name === 'coach') return new Response('upstream broke', {status: 502});
+    if (params.name === 'save_recipe') return Response.json({jsonrpc: '2.0', id, error: {code: -32602, message: 'recipe doesn\'t validate'}});
+    const text = JSON.stringify({kit: {version: '0.7.0', url: 'https://studio.fetchx.test/kit/studio_kit.py'}, next: 'Install the kit.'});
+    return Response.json({jsonrpc: '2.0', id, result: {content: [{type: 'text', text}], isError: false}});
+  };
+  const {app, engine} = await platformFor(store, {config: mcpConfig({studio: {url: 'https://studio.fetchx.test/mcp', timeoutSeconds: 5}}), deps: {studioFetch}});
+  t.after(async () => { await app.close(); await store.close(); });
+  const mcp = client(app);
+
+  const list = await mcp.legacy('tools/list', undefined, {token: null});
+  assert.deepEqual(list.body.result.tools.map(tool => tool.name), ['studio_start', 'site_blocked', 'coach', 'save_recipe', 'fetch_page', 'extract_data', 'fetch_many', 'account']);
+  for (const tool of list.body.result.tools) {
+    assert.ok(tool.title && typeof tool.annotations.readOnlyHint === 'boolean' && typeof tool.annotations.destructiveHint === 'boolean', tool.name);
+    assert.ok(tool.name.length <= 64 && tool.description.length > 40, tool.name);
+    assert.equal(tool._meta.securitySchemes[0].type, tool.name.match(/^(studio_start|site_blocked|coach|save_recipe)$/) ? 'noauth' : 'oauth2', tool.name);
+  }
+  const init = await mcp.legacy('initialize', {protocolVersion: '2025-06-18'}, {token: null});
+  assert.match(init.body.result.instructions, /FetchX Studio builds web crawlers/);
+
+  // No token, and none sent on: Studio gets the tool's arguments only.
+  const started = await mcp.legacy('tools/call', {name: 'studio_start', arguments: {agent: 'claude-code'}}, {token: null});
+  assert.equal(started.status, 200);
+  assert.equal(started.body.result.isError, false);
+  assert.equal(started.body.result.structuredContent.kit.version, '0.7.0');
+  assert.equal(sent[0].url, 'https://studio.fetchx.test/mcp');
+  assert.deepEqual(sent[0].body.params, {name: 'studio_start', arguments: {agent: 'claude-code'}});
+  assert.equal(sent[0].init.headers.authorization, undefined);
+  assert.equal(sent[0].init.redirect, 'error');
+  // Signed in: still forwarded without the token.
+  const signedIn = await mcp.modern('tools/call', {name: 'studio_start', arguments: {}});
+  assert.equal(signedIn.body.result.isError, false);
+  assert.equal(sent[1].init.headers.authorization, undefined);
+  assert.equal(JSON.stringify(sent[1]).includes(TOKEN), false);
+
+  // Studio down or refusing: an isError result, never a crash.
+  const down = await mcp.legacy('tools/call', {name: 'coach', arguments: {studio_report: {domain: 'example.com'}}}, {token: null});
+  assert.equal(down.body.result.isError, true);
+  assert.equal(down.body.result.structuredContent.error.code, 'studio_unavailable');
+  const refused = await mcp.legacy('tools/call', {name: 'save_recipe', arguments: {recipe: {}, fields: []}}, {token: null});
+  assert.equal(refused.body.result.isError, true);
+  assert.equal(refused.body.result.structuredContent.error.code, 'invalid_arguments');
+  assert.equal(engine.jobs.size, 0);
+});
+
+test('MCP: the OpenAI domain challenge is served only when configured', {skip: !databaseUrl}, async t => {
+  const store = await openStore();
+  const {app} = await platformFor(store, {config: mcpConfig({openaiAppsChallenge: 'chal_1234567890abcdef'})});
+  const {app: bare} = await platformFor(store, {config: mcpConfig()});
+  t.after(async () => { await app.close(); await bare.close(); await store.close(); });
+  const served = await app.inject({method: 'GET', url: '/.well-known/openai-apps-challenge'});
+  assert.equal(served.statusCode, 200);
+  assert.equal(served.body, 'chal_1234567890abcdef');
+  assert.match(served.headers['content-type'], /^text\/plain/);
+  assert.equal((await bare.inject({method: 'GET', url: '/.well-known/openai-apps-challenge'})).statusCode, 404);
 });
