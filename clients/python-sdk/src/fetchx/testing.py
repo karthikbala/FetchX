@@ -38,7 +38,7 @@ FETCH_FIELDS = frozenset({"url", "method", "headers", "body", "body_base64", "re
                           "route", "formats", "block_resources", "expect", "extract", "max_attempts", "fix_headers",
                           "max_credits", "timeout_ms", "async", "webhook_url", "idempotency_key", "tags", "capture", "login",
                           "redirect", "all_headers", "actions", "action_timeout_ms", "allow_hosts",
-                          "allow_passive_subresources"})
+                          "allow_passive_subresources", "warmup", "store"})
 NEXT_FIELDS = frozenset({"scroll", "expect", "capture", "max_credits", "timeout_ms", "async", "webhook_url", "idempotency_key",
                          "tags"})
 FORMATS = frozenset({"body", "markdown", "text", "links", "metadata", "skeleton", "screenshot"})
@@ -395,6 +395,10 @@ class FakeFetchX:
         tags = body.get("tags")
         if tags is not None and (not isinstance(tags, list) or len(tags) > 10):
             return _invalid("tags")
+        if "warmup" in body and body["warmup"] not in ("auto", "always", "never"):
+            return _invalid("warmup")
+        if "store" in body and not isinstance(body["store"], bool):
+            return _invalid("store")
         key = body.get("idempotency_key")
         if key is not None and not isinstance(key, str):
             return _invalid("idempotency_key")
@@ -478,7 +482,7 @@ class FakeFetchX:
         base = {"id": state["id"], "idempotency_key": state["key"], "url": request["url"],
                 "created_at": _iso(state["created"]), "tags": list(request.get("tags") or []),
                 "batch": {"id": state["batch"][0], "index": state["batch"][1]} if state["batch"] else None,
-                "attempts": [], "skipped": [], "fixes": [], "challenge": None, "error": None, "data": None}
+                "attempts": [], "skipped": [], "fixes": [], "warnings": [], "challenge": None, "error": None, "data": None}
         credits = {"charged": 0, "max": None if self.balance is None else (cap or self.dearest_step),
                    "balance": self.balance, "breakdown": None}
         captured = _capture_settings(request.get("capture")) is not None
