@@ -137,7 +137,7 @@ const ladderRows = [
 
 const requestErrorRows = [
   ['400', '`invalid_request`', 'A field is missing or wrong. `error.details.field` names it.'],
-  ['400', '`url_not_allowed`', 'FetchX may not fetch this URL. `error.details.reason` says why: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, `.local`, `.internal`, `.test`, `.example` and the like, which never resolve on the internet), a FetchX site, or a FetchX key in the URL. A real name that does not exist is not refused: the request fails with `unreachable`.'],
+  ['400', '`url_not_allowed`', 'FetchX may not fetch this URL. `error.details.reason` says why: not a valid URL, not http or https, a user name or password in it, a port other than 80, 443, 8080 or 8443, a private or reserved IP address, a reserved or local name (localhost, `.local`, `.internal`, `.test`, `.example` and the like, which never resolve on the internet), a FetchX site, a FetchX key in the URL, or a host this FetchX is set not to fetch or whose name points to a private or reserved address. A real name that does not exist is not refused: the request fails with `unreachable`.'],
   ['401', '`unauthorized`', 'The API key is missing, wrong or revoked.'],
   ['401', '`api_key_expired`', 'The API key passed its expiry (`error.details.expired_at`). Change its expiry in the console or make a new key.'],
   ['402', '`insufficient_credits`', 'The balance is below the cheapest step this request could take. `error.details` has the balance and what is needed.'],
