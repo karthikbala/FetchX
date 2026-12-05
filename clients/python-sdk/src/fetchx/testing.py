@@ -63,7 +63,7 @@ CAPTURE_DEFAULTS: Dict[str, Any] = {"types": ["document", "xhr", "fetch"], "max_
 CAPTURE_NEEDS_BROWSER = "capture records what a browser loads: use render always or auto with GET"
 ACTION_TYPES = frozenset({"wait", "wait_for_url", "click", "hover", "fill", "fill_secret", "press", "select", "scroll",
                           "navigate", "evaluate", "wait_for_response", "type", "solve_captcha"})
-_ACTION_RESULT_FIELDS = ("status", "ms", "value", "error", "response", "captcha")
+_ACTION_RESULT_FIELDS = ("status", "ms", "value", "error", "response", "captcha", "navigation", "wall")
 _HOST = re.compile(r"^(\*\.)?(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
 _CAPTURE_TOTAL_BYTES = 25_000_000
 _INLINE_BODY_BYTES = 1_000_000

@@ -7,6 +7,25 @@
   },
   "releases": [
     {
+      "version": "1.27.0",
+      "date": "2026-12-05",
+      "title": "Actions say where a page they started led, and stop at a bot wall instead of waiting it out",
+      "changes": [
+        {
+          "type": "added",
+          "text": "An action that starts a new page in the top frame (a form sent, a link followed, navigate, or an evaluate whose script sends the page elsewhere) now says what came of it in data.actions[i].navigation: the address, the status of the last page the site sent, whether it loaded in time (loaded, loading or failed) and how long it took. navigation_timeout_ms on any action (0 to 60000, default 30000) sets how long FetchX waits for that page before the next action runs; 0 does not wait."
+        },
+        {
+          "type": "fixed",
+          "text": "An action that led to a bot wall, such as a search form answered by DataDome's page, was held while FetchX waited for the wall to clear (up to about two minutes, counted in the action's ms), loaded the wall's page again even when it was a form's answer, and then said ok, so the next action timed out instead. A wall that does not clear now fails the action with the new error code blocked and skips the rest, data.actions[i].wall says what happened (cleared, solved or stayed, and how long it took), and the request fails with blocked rather than action_failed: nothing in the actions needs fixing, retry later. A form's answer is never loaded again, and navigation_timeout_ms also limits how long a wall is waited for. An evaluate whose script sends the page elsewhere ends with value null as soon as that navigation starts."
+        },
+        {
+          "type": "changed",
+          "text": "The docs now say what attempts[].result not_admitted means (nothing reached the site: no browser free, the proxy refused, or an exit IP that carried nothing in about 10 s; never charged, but it takes time), and that data.body after actions is the page at the moment the last action ends, so a request that needs the finished page should end with a wait for a selector only that page has. They no longer suggest warmup: never for a form on a site behind bot protection."
+        }
+      ]
+    },
+    {
       "version": "1.24.1",
       "date": "2026-12-05",
       "title": "A refused URL says why, a repeated MCP call says it was not charged, and a key can revoke itself",
