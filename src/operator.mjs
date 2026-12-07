@@ -3,12 +3,18 @@
 //   credits <workspace|project> <n> <note>   adjust a workspace's balance (audited); a project means its workspace
 //   workspaces                     every workspace: id, its projects and its balance
 //   operators list|grant|revoke <email>
+//   review-accounts create <email> [credits] [days] | list | reset <email> [days] | end <email>
+//                                  directory review accounts (password sign-in, capped workspace);
+//                                  create and reset print the password once
 // Provider rules, probes and site knowledge are the engine's (its own operator CLI, or the admin portal).
 import {readFile} from 'node:fs/promises';
 import {Store} from './store.mjs';
 import {Ledger} from './billing/ledger.mjs';
 import {EngineClient} from './engine/client.mjs';
 import {grantOperator, revokeOperator, listOperators} from './control-admin.mjs';
+import {ControlIdentity} from './control-identity.mjs';
+import {ReviewAccounts} from './control-review.mjs';
+import {loadBudgets} from './budgets.mjs';
 
 const loadConfig = async () => JSON.parse(await readFile(process.env.PLATFORM_CONFIG ?? '/run/secrets/platform.json', 'utf8'));
 const actor = process.env.FETCHX_OPERATOR ?? 'operator-cli';
@@ -51,8 +57,19 @@ try {
     else if (action === 'grant') print(await grantOperator(store, arg, actor));
     else if (action === 'revoke') print(await revokeOperator(store, arg, actor));
     else throw new Error('usage: operators list|grant <email>|revoke <email>');
+  } else if (command === 'review-accounts') {
+    const config = await loadConfig();
+    await loadBudgets(store.pool, config);
+    const identity = new ControlIdentity({store, config, mail: {configured: false}, google: {}, github: {}});
+    const accounts = new ReviewAccounts({identity, ledger: new Ledger({store, config}), actor});
+    const number = value => value === undefined ? undefined : Number(value);
+    if (action === 'list') print(await accounts.list());
+    else if (action === 'create') print(await accounts.create({email: arg, credits: number(rest[0]), days: number(rest[1])}));
+    else if (action === 'reset') print(await accounts.reset({email: arg, days: number(rest[0])}));
+    else if (action === 'end') print(await accounts.end({email: arg}));
+    else throw new Error('usage: review-accounts create <email> [credits] [days] | list | reset <email> [days] | end <email>');
   } else {
-    throw new Error('usage: status | credits <workspace|project> <n> <note> | workspaces | operators ...');
+    throw new Error('usage: status | credits <workspace|project> <n> <note> | workspaces | operators ... | review-accounts ...');
   }
 } finally {
   await store.close();

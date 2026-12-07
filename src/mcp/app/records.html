@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FetchX Studio records</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #17211c; --muted: #5d6b63; --line: #e3e8e4; --soft: #f4f7f3;
+    --accent: #3d6b00; --accent-bg: #ecf8d6; --warn: #8a5a00; --warn-bg: #fff4dc; --bad: #a3261b; --bad-bg: #fdecea;
+    --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  [data-theme="dark"] {
+    --bg: #17211c; --fg: #eef3ec; --muted: #a5b3aa; --line: #2c3a32; --soft: #1e2b24;
+    --accent: #c7f36b; --accent-bg: #2a3a1a; --warn: #ffd27a; --warn-bg: #3a2f17; --bad: #ff9a8f; --bad-bg: #3d1f1c;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; color: var(--fg); font: 14px/1.45 var(--font); }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  header svg { flex: none; }
+  .title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .grow { flex: 1; min-width: 0; }
+  .chip { flex: none; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-bg); color: var(--accent); white-space: nowrap; }
+  .chip.warn { background: var(--warn-bg); color: var(--warn); }
+  .scroll { overflow: auto; max-height: 420px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; max-width: 320px; }
+  th { position: sticky; top: 0; background: var(--soft); font-weight: 600; white-space: nowrap; }
+  td.n { color: var(--muted); font-variant-numeric: tabular-nums; width: 1%; }
+  td.null { color: var(--muted); }
+  td .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  a.link { color: var(--accent); text-decoration: underline; cursor: pointer; word-break: break-all; }
+  .note { padding: 10px 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .note.warn { color: var(--warn); background: var(--warn-bg); }
+  .note.bad { color: var(--bad); background: var(--bad-bg); }
+  footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--fg); cursor: pointer; }
+  button.primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+  button:focus-visible, a.link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .status { color: var(--muted); font-size: 12px; margin-left: auto; }
+  textarea { width: 100%; height: 120px; margin: 0; font: 12px var(--mono); border: 0; border-top: 1px solid var(--line); padding: 10px 14px; background: var(--soft); color: var(--fg); }
+  .empty { padding: 18px 14px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="card" id="card" aria-live="polite">
+  <header>
+    <svg width="22" height="22" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="16" fill="#17211c"/><path d="M15 17h12l22 30H37z" fill="#c7f36b"/><path d="M37 17h12L27 47H15z" fill="#c7f36b"/></svg>
+    <div class="grow"><div class="title" id="title">FetchX Studio</div><div class="sub" id="sub">Waiting for the page</div></div>
+    <span class="chip" id="chip" hidden></span>
+  </header>
+  <div id="body"><div class="empty">Reading the page&hellip;</div></div>
+</div>
+<script>
+(function () {
+  'use strict';
+  var MAX_ROWS = 50;
+  var nextId = 1;
+  var pending = {};
+  var state = {args: null, result: null, showAll: false, csv: null};
+  var hostCaps = {};
+
+  function post(message) { window.parent.postMessage(message, '*'); }
+  function request(method, params) {
+    var id = nextId++;
+    post({jsonrpc: '2.0', id: id, method: method, params: params || {}});
+    return new Promise(function (resolve) { pending[id] = resolve; });
+  }
+  function notify(method, params) { post({jsonrpc: '2.0', method: method, params: params || {}}); }
+
+  function el(tag, attrs, text) {
+    var node = document.createElement(tag);
+    if (attrs) for (var key in attrs) if (Object.prototype.hasOwnProperty.call(attrs, key)) node.setAttribute(key, attrs[key]);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+  function hostOf(url) { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } }
+  function isUrl(value) { return typeof value === 'string' && /^https?:\/\/[^\s]+$/i.test(value); }
+  function show(value) {
+    if (value === null || value === undefined) return null;
+    if (Array.isArray(value)) return value.map(function (item) { return typeof item === 'object' ? JSON.stringify(item) : String(item); }).join(', ');
+    if (typeof value === 'object') return JSON.stringify(value);
+    return String(value);
+  }
+  function csvCell(value) {
+    var text = show(value);
+    if (text === null) return '';
+    return /[",\n\r]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  function applyContext(context) {
+    if (!context) return;
+    if (context.theme === 'dark' || context.theme === 'light') document.documentElement.setAttribute('data-theme', context.theme);
+    var vars = context.styles && context.styles.variables;
+    if (vars && typeof vars === 'object') {
+      for (var name in vars) if (/^--[A-Za-z0-9-]+$/.test(name) && typeof vars[name] === 'string') document.documentElement.style.setProperty(name, vars[name]);
+    }
+  }
+  if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.setAttribute('data-theme', 'dark');
+
+  function rowsOf(data) {
+    if (Array.isArray(data)) return data.filter(function (row) { return row && typeof row === 'object' && !Array.isArray(row); });
+    if (data && typeof data === 'object') return [data];
+    return [];
+  }
+  function columnsOf(rows) {
+    var seen = {}, columns = [];
+    rows.slice(0, 100).forEach(function (row) {
+      Object.keys(row).forEach(function (key) { if (!seen[key]) { seen[key] = true; columns.push(key); } });
+    });
+    return columns;
+  }
+
+  function openLink(url) {
+    if (!isUrl(url)) return;
+    request('ui/open-link', {url: url});
+  }
+
+  function render() {
+    var result = state.result;
+    var args = state.args || {};
+    var url = (result && (result.final_url || result.url)) || args.url || '';
+    var title = document.getElementById('title');
+    var sub = document.getElementById('sub');
+    var chip = document.getElementById('chip');
+    var body = document.getElementById('body');
+    body.textContent = '';
+    sub.textContent = url;
+    if (!result) {
+      title.textContent = url ? 'Reading ' + hostOf(url) : 'FetchX Studio';
+      body.appendChild(el('div', {'class': 'empty'}, 'Reading the page…'));
+      return resize();
+    }
+    if (result.error) {
+      title.textContent = result.error.code === 'sign_in_required' ? 'Sign in to FetchX to read this page' : 'FetchX could not read the page';
+      chip.hidden = true;
+      body.appendChild(el('div', {'class': 'note bad'}, result.error.message || result.error.code || 'Something went wrong.'));
+      if (result.next) body.appendChild(el('div', {'class': 'note'}, result.next));
+      return resize();
+    }
+    if (result.status === 'pending') {
+      title.textContent = 'Still loading ' + hostOf(url);
+      body.appendChild(el('div', {'class': 'empty'}, 'FetchX is still on it. The page comes back in a moment, at no extra cost.'));
+      return resize();
+    }
+    var rows = rowsOf(result.data);
+    var columns = columnsOf(rows);
+    title.textContent = rows.length === 1 && !Array.isArray(result.data) ? 'One record from ' + hostOf(url)
+      : rows.length + ' record' + (rows.length === 1 ? '' : 's') + ' from ' + hostOf(url);
+    var credits = typeof result.credits === 'number' ? result.credits : null;
+    chip.hidden = credits === null;
+    if (credits !== null) {
+      chip.textContent = credits === 0 ? 'No charge' : credits + ' credit' + (credits === 1 ? '' : 's');
+      chip.className = 'chip';
+    }
+    if (result.page_status && result.page_status !== 'content') {
+      body.appendChild(el('div', {'class': 'note warn'}, 'FetchX judged this page "' + result.page_status + '": it may not be the content you wanted.'));
+    }
+    var missing = Array.isArray(result.not_on_page) ? result.not_on_page.filter(function (name) { return typeof name === 'string'; }) : [];
+    if (missing.length) body.appendChild(el('div', {'class': 'note warn'}, 'Not on the page, so left empty: ' + missing.join(', ')));
+    if (!rows.length) {
+      body.appendChild(el('div', {'class': 'empty'}, 'No records on this page.'));
+    } else {
+      var wrap = el('div', {'class': 'scroll', tabindex: '0', role: 'region', 'aria-label': 'Records'});
+      var table = el('table');
+      var head = el('tr');
+      head.appendChild(el('th', {scope: 'col'}, '#'));
+      columns.forEach(function (column) { head.appendChild(el('th', {scope: 'col'}, column)); });
+      var thead = el('thead'); thead.appendChild(head); table.appendChild(thead);
+      var tbody = el('tbody');
+      var shown = state.showAll ? rows : rows.slice(0, MAX_ROWS);
+      shown.forEach(function (row, index) {
+        var tr = el('tr');
+        tr.appendChild(el('td', {'class': 'n'}, index + 1));
+        columns.forEach(function (column) {
+          var value = row[column];
+          var text = show(value);
+          if (text === null) { tr.appendChild(el('td', {'class': 'null', title: 'Not on the page'}, '—')); return; }
+          var td = el('td');
+          if (isUrl(value)) {
+            var link = el('a', {'class': 'link', href: '#', title: value}, value);
+            link.addEventListener('click', function (event) { event.preventDefault(); openLink(value); });
+            td.appendChild(link);
+          } else {
+            td.appendChild(el('div', {'class': 'clip', title: text.length > 120 ? text : ''}, text));
+          }
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      body.appendChild(wrap);
+    }
+    var footer = el('footer');
+    if (rows.length > MAX_ROWS) {
+      var all = el('button', {type: 'button'}, state.showAll ? 'Show the first ' + MAX_ROWS : 'Show all ' + rows.length);
+      all.addEventListener('click', function () { state.showAll = !state.showAll; render(); });
+      footer.appendChild(all);
+    }
+    var status = el('span', {'class': 'status', role: 'status'});
+    if (rows.length) {
+      var copy = el('button', {type: 'button'}, 'Copy as CSV');
+      copy.addEventListener('click', function () { copyCsv(rows, columns, status); });
+      footer.appendChild(copy);
+      if (hostCaps.message !== undefined || !Object.keys(hostCaps).length) {
+        var build = el('button', {type: 'button', 'class': 'primary'}, 'Build a crawler for this');
+        build.addEventListener('click', function () {
+          var text = 'Build a crawler that collects these fields (' + columns.join(', ') + ') from ' + (url || 'this page')
+            + ' and every page after it, and give me the script.';
+          request('ui/message', {role: 'user', content: [{type: 'text', text: text}]}).then(function (answer) {
+            status.textContent = answer && answer.error ? 'Ask in the chat: build a crawler for these fields.' : 'Sent to the chat.';
+          });
+        });
+        footer.appendChild(build);
+      }
+    }
+    footer.appendChild(status);
+    body.appendChild(footer);
+    if (state.csv !== null) {
+      var area = el('textarea', {'aria-label': 'Records as CSV', readonly: 'readonly'});
+      area.value = state.csv;
+      body.appendChild(area);
+      area.select();
+    }
+    resize();
+  }
+
+  function copyCsv(rows, columns, status) {
+    var lines = [columns.map(csvCell).join(',')];
+    rows.forEach(function (row) { lines.push(columns.map(function (column) { return csvCell(row[column]); }).join(',')); });
+    var csv = lines.join('\n');
+    var shown = function () { state.csv = csv; render(); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(csv).then(function () { status.textContent = 'Copied ' + rows.length + ' rows.'; }, shown);
+    } else {
+      shown();
+    }
+  }
+
+  var lastHeight = 0;
+  function resize() {
+    var height = Math.ceil(document.getElementById('card').getBoundingClientRect().height) + 2;
+    if (height === lastHeight) return;
+    lastHeight = height;
+    notify('ui/notifications/size-changed', {width: Math.ceil(document.documentElement.getBoundingClientRect().width), height: height});
+  }
+
+  function takeResult(result) {
+    if (!result || typeof result !== 'object') return;
+    var structured = result.structuredContent && typeof result.structuredContent === 'object' ? result.structuredContent : null;
+    if (!structured && Array.isArray(result.content)) {
+      for (var i = 0; i < result.content.length; i++) {
+        var part = result.content[i];
+        if (part && part.type === 'text') { try { structured = JSON.parse(part.text); } catch (e) { structured = null; } break; }
+      }
+    }
+    if (!structured && (result.data !== undefined || result.error)) structured = result;
+    if (structured) { state.result = structured; state.csv = null; render(); }
+  }
+
+  window.addEventListener('message', function (event) {
+    if (event.source !== window.parent) return;
+    var message = event.data;
+    if (!message || message.jsonrpc !== '2.0') return;
+    if (message.id !== undefined && message.method === undefined) {
+      var resolve = pending[message.id];
+      delete pending[message.id];
+      if (resolve) resolve(message.error ? {error: message.error} : message.result);
+      return;
+    }
+    var params = message.params || {};
+    switch (message.method) {
+      case 'ui/notifications/tool-input':
+      case 'ui/notifications/tool-input-partial':
+        if (params.arguments && typeof params.arguments === 'object') { state.args = params.arguments; if (!state.result) render(); }
+        break;
+      case 'ui/notifications/tool-result':
+        takeResult(params);
+        break;
+      case 'ui/notifications/tool-cancelled':
+        state.result = {error: {code: 'cancelled', message: 'The read was cancelled.'}};
+        render();
+        break;
+      case 'ui/notifications/host-context-changed':
+        applyContext(params);
+        break;
+      case 'ui/resource-teardown':
+        if (message.id !== undefined) post({jsonrpc: '2.0', id: message.id, result: {}});
+        break;
+      default:
+        if (message.id !== undefined) post({jsonrpc: '2.0', id: message.id, error: {code: -32601, message: 'Method not found'}});
+    }
+  });
+
+  window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(document.getElementById('card'));
+
+  request('ui/initialize', {protocolVersion: '2026-01-26', appInfo: {name: 'FetchX Studio records', version: '1.0.0'},
+    clientInfo: {name: 'FetchX Studio records', version: '1.0.0'}, appCapabilities: {availableDisplayModes: ['inline']}}).then(function (answer) {
+    if (answer && !answer.error) {
+      hostCaps = answer.hostCapabilities || {};
+      applyContext(answer.hostContext);
+    }
+    notify('ui/notifications/initialized', {});
+    render();
+  });
+
+  // ChatGPT also exposes the result on window.openai (Apps SDK).
+  function fromOpenAi() {
+    var openai = window.openai;
+    if (!openai) return;
+    if (openai.toolInput && !state.args) state.args = openai.toolInput;
+    if (openai.toolOutput) takeResult({structuredContent: openai.toolOutput});
+    if (openai.theme) applyContext({theme: openai.theme});
+  }
+  window.addEventListener('openai:set_globals', fromOpenAi);
+  fromOpenAi();
+  render();
+})();
+</script>
+</body>
+</html>

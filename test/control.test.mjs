@@ -9,10 +9,12 @@ const project='cp_00000000-0000-4000-8000-000000000001',foreign='cp_00000000-000
 const user={id:'user-one',email:'synthetic@example.com',token_hash:'private-user-hash'};
 const metadata={id:project,name:'Synthetic project',status:'active'};
 const key={id:operation,project,name:'Synthetic key',prefix:'fxk_safe',scopes:['fetch:read'],token_hash:'private-token-hash'};
-async function fixture({fetchResult=null,...options}={}){
+async function fixture({fetchResult=null,stripe,review=false,...options}={}){
  const calls=[],queries=[];let revoked=false;
  const identity={mailConfigured:true,requestCode:async data=>{calls.push(['code',data]);return {challenge_id:operation,expires_in:600,accepted:true};},verifyCode:async()=>({user,session:{token,expires_at:'2030-01-01T00:00:00Z'}}),session:async value=>{if(value!==token||revoked)throw new GatewayError('unauthorized',401);return {user,session:{id:operation}};},revokeSession:async()=>{revoked=true;},projects:async()=>[metadata],createProject:async()=>metadata,requireProject:async(uid,id)=>{calls.push(['member',uid,id]);if(id!==project)throw new GatewayError('project_not_found',404);return metadata;},hydrateProject:async id=>calls.push(['hydrate',id]),keys:async()=>[key],createKey:async()=>({...key,token:'fxk_'+'k'.repeat(43)}),rotateKey:async()=>({...key,token:'fxk_'+'r'.repeat(43)}),revokeKey:async()=>calls.push(['revoke'])};
  identity.authMethods=async()=>({github:false});
+ identity.signInWithPassword=async data=>{calls.push(['password',data]);if(data.password!=='right-password')throw new GatewayError('password_sign_in_invalid',401);return {user,session:{token,expires_at:'2030-01-01T00:00:00Z'}};};
+ identity.isReviewWorkspace=async id=>{calls.push(['review?',id]);return review;};
  const workspace={id:'cw_00000000-0000-4000-8000-000000000009',created_at:'2026-12-01T00:00:00.000Z',owner:'private-owner'};
  identity.openWorkspace=async uid=>{calls.push(['open',uid]);return workspace;};identity.workspace=async()=>workspace;
  const view={id:operation,status:'succeeded',url:'https://example.com/',data:{status_code:200},credits:{charged:1},attempts:[],error:null};
@@ -30,7 +32,7 @@ async function fixture({fetchResult=null,...options}={}){
   usageByProject:async(id,range)=>{calls.push(['by-project',id,range]);return [{project_id:project,name:'Synthetic project',status:'active',requests:1,credits:1}];}};
  const app=Fastify();
  const config={enabled:true,origins:[origin],bridgeSecret:secret,...options};
- registerControl(app,{config:{controlPlane:config}},{identity,ledger,service});await app.ready();
+ registerControl(app,{config:{controlPlane:config}},{identity,ledger,service,stripe});await app.ready();
  const send=(method,path,payload,extra={})=>app.inject({method,url:'/control'+path,headers:{origin,'x-fetchx-control-secret':secret,cookie:`${CONTROL_COOKIE}=${token}`,'x-csrf-token':controlCsrf(token,secret),...extra},...(payload===undefined?{}:{payload})});
  return {app,send,calls,queries,identity};
 }
@@ -131,4 +133,27 @@ test('the console playground, history, usage, billing and webhook secret go thro
  const range=f.calls.find(c=>c[0]==='by-project')[2];assert.equal(range.from.getUTCDate(),1);assert.ok(range.to>range.from);
  assert.deepEqual((await f.send('GET',`/projects/${project}/webhook-secret`)).json(),{secret:'whsec_current'});
  assert.deepEqual((await f.send('POST',`/projects/${project}/webhook-secret/rotate`,{})).json(),{secret:'whsec_rotated'});
+});
+
+test('password sign-in is its own route for review accounts, and a review workspace cannot buy credits',async t=>{
+ const stripe={billing:async()=>({plans:[{id:'synthetic-plan'}]}),checkout:async()=>({url:'https://checkout.stripe.com/c/pay/synthetic'}),status:async()=>({})};
+ const f=await fixture({stripe});t.after(()=>f.app.close());
+ const wrong=await f.send('POST','/auth/password',{email:user.email,password:'wrong'},{cookie:''});
+ assert.equal(wrong.statusCode,401);assert.deepEqual(wrong.json().error,{code:'password_sign_in_invalid',message:'The email or password is not right, or this review account has ended.'});
+ assert.equal(wrong.headers['set-cookie'],undefined);
+ const right=await f.send('POST','/auth/password',{email:user.email,password:'right-password'},{cookie:'','x-fetchx-client-ip':'203.0.113.9'});
+ assert.equal(right.statusCode,200);assert.match(right.headers['set-cookie'],/^fetchx_session=fxs_.*HttpOnly; SameSite=Lax; Secure/);
+ assert.equal(right.json().csrf_token,controlCsrf(token,secret));assert.deepEqual(right.json().projects,[metadata]);assert.ok(!right.body.includes(token));
+ assert.deepEqual(f.calls.find(c=>c[0]==='password')[1],{email:user.email,password:'wrong',ip:'127.0.0.1'});
+ assert.equal(f.calls.filter(c=>c[0]==='password')[1][1].ip,'203.0.113.9');
+ assert.equal((await f.send('POST','/auth/password',{email:user.email,password:'right-password',remember:true})).statusCode,400);
+ assert.equal((await f.send('POST','/auth/password',{email:user.email})).statusCode,401);
+ assert.equal((await f.send('GET','/auth/password')).statusCode,404);
+ // An ordinary workspace sees checkout; a review workspace does not, and cannot start one.
+ assert.deepEqual((await f.send('GET','/workspace/billing')).json().stripe,{plans:[{id:'synthetic-plan'}]});
+ assert.equal((await f.send('POST','/workspace/billing/stripe/checkout',{plan_id:'synthetic-plan',idempotency_key:'synthetic-key-0001'})).statusCode,200);
+ const r=await fixture({stripe,review:true});t.after(()=>r.app.close());
+ const billing=(await r.send('GET','/workspace/billing')).json();assert.equal(billing.stripe,undefined);assert.equal(billing.balance.available,9);
+ const refused=await r.send('POST','/workspace/billing/stripe/checkout',{plan_id:'synthetic-plan',idempotency_key:'synthetic-key-0001'});
+ assert.equal(refused.statusCode,404);assert.equal(refused.json().error.code,'stripe_checkout_disabled');
 });

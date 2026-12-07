@@ -58,6 +58,7 @@ function message(code){
  if(code==='google_identity_conflict')return 'Use your existing sign-in method for this account.';
  if(code==='google_disabled'||code==='google_unavailable')return 'Google sign-in is currently unavailable. You can use an email code.';
  if(code==='google_verification_invalid')return 'Google sign-in could not be verified. Try again or use an email code.';
+ if(code==='password_sign_in_invalid')return 'The email or password is not right, or this review account has ended.';
  if(code==='unauthorized'||code==='session_invalid')return 'Sign in to continue.';
  if(code==='bridge_rejected'||code==='origin_rejected'||code==='csrf_rejected')return 'This request could not be authorized.';
  if(code==='control_disabled'||code==='control_configuration_invalid')return 'Account access is currently unavailable.';
@@ -183,6 +184,14 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    setCookie(reply,result.session.token,config,result.session.expires_at);
    return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),...await account(result.user),auth_methods:await identity.authMethods(result.user.id)};
   });
+  // Password sign-in: only directory review accounts that an operator made
+  // (control-review.mjs); no one can sign up with a password.
+  route('POST','/auth/password',async(req,reply)=>{
+   query(req);const body=input(req,['email','password']),result=await identity.signInWithPassword({...body,ip:clientIp(req)});
+   if(!SESSION.test(result.session?.token??''))fail('session_invalid',503);
+   setCookie(reply,result.session.token,config,result.session.expires_at);
+   return {user:safeUser(result.user),csrf_token:controlCsrf(result.session.token,config.bridgeSecret),...await account(result.user),auth_methods:await identity.authMethods(result.user.id)};
+  });
   route('POST','/auth/google/challenge',async(req,reply)=>{
    query(req);input(req,[]);
    const result=await identity.requestGoogleChallenge({ip:clientIp(req),binding:cookieToken(req,CONTROL_GOOGLE_COOKIE,GOOGLE_BINDING)});
@@ -242,15 +251,17 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
   route('GET','/workspace/billing',async req=>{
    query(req);const auth=await authenticated(req),workspace=await workspaceOf(auth);
    const now=new Date(),from=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),1)),to=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1));
+   // A review account's workspace can't buy credits: its balance is its cap.
+   const review=await identity.isReviewWorkspace?.(workspace.id)===true;
    const [balance,projects,payment]=await Promise.all([ledger.workspaceBalance(workspace.id),ledger.usageByProject(workspace.id,{from,to}),
-    stripe?.billing(workspace.id,{country:req.headers['x-fetchx-client-country']})]);
+    review?null:stripe?.billing(workspace.id,{country:req.headers['x-fetchx-client-country']})]);
    return {workspace:safeWorkspace(workspace),balance,prices:ledger.prices,
     usage:{period:{from:from.toISOString(),to:to.toISOString()},credits:projects.reduce((sum,row)=>sum+row.credits,0),by_project:projects},
     ...(payment?{stripe:payment}:{})};
   });
   route('POST','/workspace/billing/stripe/checkout',async req=>{
    query(req);const auth=await authenticated(req),body=input(req,['plan_id','idempotency_key']),workspace=await workspaceOf(auth);
-   if(!stripe)fail('stripe_checkout_disabled',404);
+   if(!stripe||await identity.isReviewWorkspace?.(workspace.id)===true)fail('stripe_checkout_disabled',404);
    return stripe.checkout({workspace:workspace.id,planId:body.plan_id,key:body.idempotency_key,origin:req.headers.origin,country:req.headers['x-fetchx-client-country']});
   });
   route('GET','/workspace/billing/stripe/checkout/:key',async req=>{

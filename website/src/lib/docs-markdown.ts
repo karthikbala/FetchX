@@ -10,7 +10,7 @@ export function docMarkdown(page: DocPage): string {
       switch (block.kind) {
         case 'text': lines.push(block.text, ''); break;
         case 'note': lines.push('> **' + block.title + '**', '> ' + block.text, ''); break;
-        case 'link': lines.push('[' + block.label + '](https://fetchx.ai' + block.href + ')', ''); break;
+        case 'link': lines.push('[' + block.label + '](' + (block.href.startsWith('/') ? 'https://fetchx.ai' + block.href : block.href) + ')', ''); break;
         case 'code':
           if (block.omitFromMarkdown) break;
           lines.push('### ' + block.title, '');

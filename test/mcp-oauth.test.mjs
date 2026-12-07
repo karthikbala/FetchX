@@ -174,9 +174,8 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.equal(used.statusCode, 200, used.body);
   const account = used.json().result.structuredContent;
   const project = (await store.pool.query('SELECT p.id, p.name FROM control_projects p JOIN control_keys k ON k.project = p.id JOIN control_oauth_grants g ON g.key_id = k.id')).rows[0];
-  assert.equal(account.project_id, project.id);
   assert.equal(project.name, 'Claude Code');
-  assert.equal(account.key.name, 'Claude Code');
+  assert.equal(account.connection.name, 'Claude Code');
   assert.equal(account.balance.credits, 100);
   assert.equal((await app.inject({method: 'GET', url: '/v1/me', headers: {authorization: `Bearer ${tokens.body.access_token}`}})).statusCode, 401);
 

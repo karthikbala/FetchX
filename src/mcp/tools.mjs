@@ -14,6 +14,7 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {GatewayError} from '../policy.mjs';
 import {apiError, API_SCOPES} from '../api/v1.mjs';
+import {RECORDS_URI} from './app.mjs';
 
 const FORMATS = Object.freeze({markdown: 'markdown', text: 'text', html: 'body', links: 'links', screenshot: 'screenshot'});
 const RENDER = Object.freeze(['auto', 'always', 'never']);
@@ -306,8 +307,8 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
 
   async function account(raw, caller) {
     known(raw, []);
-    const out = {workspace_id: await front.workspaceOf(caller.project), project_id: caller.project,
-      key: compact({id: caller.keyId, name: caller.keyName, prefix: caller.keyPrefix, scopes: caller.scopes}),
+    // No internal ids (workspace, project, key): what the user needs is the balance, the limits and the prices.
+    const out = {connection: compact({name: caller.keyName, scopes: caller.scopes}),
       limits: await front.keyLimits(caller.keyId), concurrency: await front.concurrency(caller.project)};
     if (caller.scopes.includes(API_SCOPES.usage)) {
       const balance = await front.balance(caller.project);
@@ -329,7 +330,7 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
 
 // What a FetchX refusal tells the model to do next.
 const ADVICE = {
-  insufficient_credits: 'The workspace is out of credits. Ask the user to buy credits in the FetchX console, then try again.',
+  insufficient_credits: 'The FetchX workspace has no credits left; nothing was charged. Tell the user: they can add credits in their FetchX account at fetchx.ai, then try again.',
   key_limit_reached: 'This connection reached its credit limit for the day or month. It resets at error.details.resets_at; the user can raise the limit in the FetchX console.',
   api_key_expired: 'This connection has expired. The user can connect FetchX again.',
   api_key_scope_forbidden: 'This key is not allowed to do that (error.details.needed_scope). The user can make a key with that scope in the FetchX console.',
@@ -366,12 +367,17 @@ const pageFields = {fetch_id: {type: 'string'}, status: {type: 'string'}, url: {
   credits: {type: 'integer', description: 'Credits this call charged: 0 when it read a stored copy or repeated an earlier call.'},
   stored_copy: {type: 'boolean'}, reused: {type: 'boolean', description: 'The same call was made in the last 10 minutes: this is its result, not charged again.'}};
 
+// ChatGPT reads a tool's auth needs from _meta.securitySchemes: these tools
+// need the user's FetchX sign-in (OAuth) and its scopes.
+const SIGNED_IN = Object.freeze({securitySchemes: [{type: 'oauth2', scopes: Object.values(API_SCOPES)}]});
+
 // What tools/list shows (the same for every caller).
 export const TOOL_LIST = Object.freeze([
   {
     name: 'fetch_page',
-    title: 'Read a web page through FetchX',
-    description: 'Read one web page through FetchX, which gets past most bot walls, captchas and blocks: as markdown (default), text, html, links or a screenshot. '
+    title: 'Read a web page',
+    description: 'Read one web page through FetchX, as markdown (default), text, html, links or a screenshot. FetchX starts with plain HTTP and moves to a real browser '
+      + 'and residential networks only when the page needs them (JavaScript pages, sites that turn away ordinary clients). '
       + 'A long page comes back in parts: read on with fetch_id and offset, free. A page still loading comes back pending: call again with its fetch_id, free. '
       + 'Cost: the way FetchX needed, from 1 credit (plain HTTP) to 25 (browser on a residential IP) plus residential traffic and captchas; failed pages are free. '
       + 'Call account for prices and the balance.',
@@ -389,11 +395,12 @@ export const TOOL_LIST = Object.freeze([
     }},
     outputSchema: answerSchema({...pageFields, format: {type: 'string'}, offset: {type: 'integer'}, total_chars: {type: 'integer'},
       content: {type: 'string'}, more: {type: 'boolean'}, screenshot_bytes: {type: 'integer'}}),
-    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    _meta: SIGNED_IN,
   },
   {
     name: 'extract_data',
-    title: 'Read a page into JSON through FetchX',
+    title: 'Read a page into JSON',
     description: `Read a page into JSON in your own shape: pass field names (or {name: what it is}), or a JSON schema. many: true reads every record on a list page. ${NOT_GUESSED} `
       + 'Cost: the way FetchX needed (1 to 25 credits plus traffic) and 10 credits per started 25,000 tokens of page text read (most pages are one unit); failed pages are free.',
     inputSchema: {type: 'object', additionalProperties: false, properties: {
@@ -409,11 +416,13 @@ export const TOOL_LIST = Object.freeze([
     }},
     outputSchema: answerSchema({...pageFields, data: {description: 'The record, or the list of records.'}, not_on_page: {type: 'array', items: {type: 'string'}},
       extract_credits: {type: 'integer'}, report: {type: 'object'}}),
-    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    // Hosts with MCP Apps show the records in FetchX Studio's card (src/mcp/app.mjs).
+    _meta: {...SIGNED_IN, ui: {resourceUri: RECORDS_URI}},
   },
   {
     name: 'fetch_many',
-    title: 'Fetch many pages through FetchX',
+    title: 'Fetch many pages',
     description: `Fetch up to ${MAX_URLS} pages as one FetchX batch, paced per site by FetchX. Returns a batch_id at once; call again with batch_id (and the cursor each answer gives) to read the pages that have finished. `
       + 'Cost: per page, as fetch_page; failed pages are free.',
     inputSchema: {type: 'object', additionalProperties: false, properties: {
@@ -426,14 +435,20 @@ export const TOOL_LIST = Object.freeze([
     outputSchema: answerSchema({batch_id: {type: 'string'}, status: {type: 'string'}, counts: {type: 'object'}, credits: {type: 'integer'},
       items: {type: 'array', items: {type: 'object'}}, cursor: {type: ['string', 'null']}, max_credits_per_page: {type: 'integer'}}),
     annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    _meta: SIGNED_IN,
   },
   {
     name: 'account',
     title: 'FetchX balance, limits and prices',
     description: 'The FetchX workspace behind this connection: credits left, this connection\'s own credit limits and what is left of them, and FetchX\'s prices. Free.',
     inputSchema: {type: 'object', additionalProperties: false},
-    outputSchema: answerSchema({workspace_id: {type: ['string', 'null']}, project_id: {type: 'string'}, key: {type: 'object'}, limits: {type: 'object'},
+    outputSchema: answerSchema({connection: {type: 'object'}, limits: {type: 'object'},
       concurrency: {type: 'object'}, balance: {type: ['object', 'null']}, prices: {type: 'object'}}),
-    annotations: {readOnlyHint: true, openWorldHint: false},
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false},
+    _meta: SIGNED_IN,
   },
 ]);
+
+// The tools that act for the user's FetchX workspace: without a sign-in, a call
+// asks for one (src/mcp/server.mjs).
+export const SIGNED_IN_TOOLS = Object.freeze(new Set(TOOL_LIST.map(tool => tool.name)));

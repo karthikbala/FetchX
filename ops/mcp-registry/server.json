@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.fetchx/fetchx",
-  "title": "FetchX",
-  "description": "Read any public web page from your agent: markdown, JSON extraction and batches, with browsers, proxies and captchas handled.",
-  "version": "1.24.1",
+  "title": "FetchX Studio",
+  "description": "Build web crawlers from a chat: free route finding and checks; FetchX reads pages when sites block.",
+  "version": "1.27.0",
   "websiteUrl": "https://fetchx.ai/docs/mcp",
   "remotes": [
     {

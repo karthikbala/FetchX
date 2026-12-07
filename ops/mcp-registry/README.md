@@ -1,9 +1,9 @@
 # FetchX in the MCP Registry
 
-`server.json` lists FetchX's MCP server (https://mcp.fetchx.ai/mcp) in the
-official MCP Registry as `ai.fetchx/fetchx`. Studio's server is listed as
-`ai.fetchx/studio` with the same key. Not published yet: publishing needs
-Karthik's go-ahead.
+`server.json` lists FetchX's MCP server (https://mcp.fetchx.ai/mcp), which is
+FetchX Studio (Studio's free crawler-building tools and FetchX's tools), in the
+official MCP Registry as `ai.fetchx/fetchx`. Not published yet: publishing
+needs Karthik's go-ahead.
 
 The `ai.fetchx/*` namespace is proven by a public key at the fetchx.ai apex,
 signed for by a private key kept root-only on porttrack
