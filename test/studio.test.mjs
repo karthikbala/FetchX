@@ -96,6 +96,13 @@ test('stripping keeps the route and drops the person: cookies, tokens, personal 
   // A JSON body given as text is stripped too; a form body is left alone.
   assert.equal(stripRecipe(normalizeRecipe({...BOOKS, endpoint: {method: 'POST', url: 'https://books.toscrape.com/'}, body_template: '{"token":"t","q":"{q}"}'}))
     .recipe.body_template, `{"token":"${REMOVED}","q":"{q}"}`);
+  // Form and other text bodies too.
+  const body = text => stripRecipe(normalizeRecipe({...BOOKS, endpoint: {method: 'POST', url: 'https://books.toscrape.com/'}, body_template: text})).recipe.body_template;
+  assert.equal(body('api_key=secret-value&q={q}'), `api_key=${REMOVED}&q={q}`);
+  assert.equal(body('q={q}&page=2&token={token}'), 'q={q}&page=2&token={token}');
+  assert.equal(body('query { user(token: "abc123") { id } }'), `query { user(token: "${REMOVED}") { id } }`);
+  assert.equal(body('<r><apiKey>k-1</apiKey><q>{q}</q><session id="1">s-9</session></r>'), `<r><apiKey>${REMOVED}</apiKey><q>{q}</q><session id="1">${REMOVED}</session></r>`);
+  assert.equal(body('Password: hunter2\nsort: new'), `Password: ${REMOVED}\nsort: new`);
   // Nothing personal: the URL is unchanged.
   assert.equal(stripRecipe(normalizeRecipe(BOOKS)).recipe.endpoint.url, 'https://books.toscrape.com/');
 });
@@ -286,4 +293,23 @@ test('Studio: with no kit installed, studio_start and the download say so; a lat
   assert.equal((await off.inject({method: 'GET', url: '/kit/studio_kit.py'})).statusCode, 404);
   const unknown = await client(off).post({jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'studio_start', arguments: {}}});
   assert.match(unknown.body.error.message, /Unknown tool/);
+});
+
+test('Studio: a starting recipe goes out whole, never cut; one too large to send whole is not offered', {skip: !databaseUrl}, async t => {
+  const {mcp} = await studioPlatform(t);
+  const graphql = (size, more = {}) => shared({endpoint: {method: 'POST', url: 'https://books.toscrape.com/graphql'},
+    body_template: {query: `{ books { ${'title '.repeat(size / 6)}} }`}, extraction_path: {format: 'json', records: 'data.books', fields: {title: {path: 'title'}}}, ...more});
+  const report = {...REPORT, fields: ['title'], required_fields: ['title']};
+  const huge = graphql(30_000);
+  assert.equal((await mcp.call('save_recipe', {recipe: huge, fields: ['title']})).shared, true);
+  const none = await mcp.call('site_blocked', {report});
+  assert.equal(none.starting_recipe, undefined);
+  assert.match(none.next, /follow with_fetchx/);
+  assert.equal(none.known_routes.length, 1);
+  const big = graphql(12_000, {task_type: 'book.search'});
+  assert.equal((await mcp.call('save_recipe', {recipe: big, fields: ['title'], credits_per_call: 5})).shared, true);
+  const whole = await mcp.call('site_blocked', {report});
+  assert.equal(whole.starting_recipe.recipe.body_template.query, big.body_template.query);
+  assert.match(whole.next, new RegExp(`--from-studio ${whole.starting_recipe.route_id}`));
+  assert.ok(JSON.stringify(whole).length > 12_000);
 });

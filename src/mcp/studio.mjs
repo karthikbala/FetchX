@@ -83,6 +83,8 @@ export const studioEnabled = config => config.mcp?.studio?.enabled !== false;
 
 const KIT = '.fetchx-studio/kit';
 const RESULT_LIMIT = 8000;
+// A starting recipe goes out whole, on top of RESULT_LIMIT, up to this size.
+const RECIPE_LIMIT = 16_000;
 const HAR_STEPS = 'ask the user to open the page in Chrome, DevTools > Network, reload, then \'Save all as HAR\', and run '
   + `\`${KIT} find --har <file>\`; or have them right-click the request that carries the data, 'Copy as cURL', `
   + `and run \`${KIT} find --curl '<curl>'\`. Then replay it with \`--route residential\` to see whether it `
@@ -214,10 +216,10 @@ export function explain(report, known, site, {prices: price, trial, pricingUrl})
 }
 
 // Cuts about `over` characters from the largest parts of a result, keeping its structure readable.
-function shrink(value, over) {
+function shrink(value, over, keep = ['next']) {
   if (over <= 0) return value;
   if (plain(value) && Object.keys(value).length) {
-    const sizes = Object.entries(value).filter(([key]) => key !== 'next').map(([key, item]) => [key, JSON.stringify(item).length]);
+    const sizes = Object.entries(value).filter(([key]) => !keep.includes(key)).map(([key, item]) => [key, JSON.stringify(item).length]);
     const out = {...value};
     for (const [key] of sizes.sort((a, b) => b[1] - a[1])) {
       if (over <= 0) break;
@@ -250,13 +252,14 @@ function shrink(value, over) {
   return value;
 }
 
-// A tool result within `limit` characters of JSON, `next` last and never cut.
-export function fit(result, limit = RESULT_LIMIT) {
+// A tool result within `limit` characters of JSON, `next` last and never cut,
+// nor any top-level field named in `keep` (a recipe the agent will run).
+export function fit(result, limit = RESULT_LIMIT, {keep = []} = {}) {
   if (plain(result) && Object.hasOwn(result, 'next')) result = {...Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'next')), next: result.next};
   for (let i = 0; i < 6; i += 1) {
     const size = JSON.stringify(result).length;
     if (size <= limit) return result;
-    result = shrink(result, size - limit + 40);
+    result = shrink(result, size - limit + 40, ['next', ...keep]);
   }
   const all = JSON.stringify(result);
   if (all.length <= limit) return result;
@@ -275,7 +278,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
     if (!kit) return {error: {code: 'studio_kit_unavailable', message: 'The Studio kit isn\'t available right now.'}, next: 'Try again in a few minutes.'};
     const url = `${base}/kit/studio_kit.py`;
     await quietly(knowledge.log('-', 'start', {data: {agent: text(args.agent, 40), kit: kit.version}}));
-    return {
+    return fit({
       kit: {version: kit.version, url, sha256: kit.sha256, bytes: kit.bytes},
       install: `mkdir -p .fetchx-studio && curl -fsSL ${url} -o .fetchx-studio/studio_kit.py && uv run --script .fetchx-studio/studio_kit.py install --sha256 ${kit.sha256}`,
       already_installed: `If ${KIT} exists, \`${KIT} version\`: reinstall only when it isn't ${kit.version}.`,
@@ -283,7 +286,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
         + 'network access (its sandbox blocks network by default); if the sandbox can\'t write uv\'s cache, set UV_CACHE_DIR=.fetchx-studio/uv-cache.',
       next: `Install the kit (one command above), then \`${KIT} guide\` and follow it: interview the user, then \`${KIT} start <contract.json>\`. Easy sites need `
         + 'nothing more from these tools; call site_blocked only when the kit reports a blocked site.',
-    };
+    });
   }
 
   async function siteBlocked(args) {
@@ -293,7 +296,6 @@ export function createStudio({knowledge, kits, ledger, base}) {
         && (!plain(report[key]) || Object.keys(report[key]).length)).map(key => [key, report[key]]))});
     const rows = await knowledge.routes(report.domain);
     const out = explain(report, routesView(rows), await knowledge.site(report.domain), priceTable(ledger));
-    const start = startingRecipe(rows, report.task_type, report.required_fields, report.fields);
     const robots = report.robots_disallows_start ? ' Say too that the site\'s robots.txt asks crawlers not to fetch this page: going ahead is their call, and their yes covers it.' : '';
     let next = report.fetchx_connected
       ? 'Tell the user, in plain words: what blocked the site, what it means, the cost with FetchX, and any free option left. FetchX is already connected on '
@@ -305,18 +307,18 @@ export function createStudio({knowledge, kits, ledger, base}) {
     next += ` If they name a credit cap, \`${KIT} start <contract.json> --budget N\` sets it and keeps the open discovery (the contract's budget.discovery_credits `
       + 'does the same).';
     if (report.robots_disallows_start) out.robots = 'The site\'s robots.txt asks crawlers not to fetch this page.';
-    if (start && start.route === 'local') {
-      out.starting_recipe = start;
-      next = `A free route is known for this site: write starting_recipe.recipe to a file and \`${KIT} verify <file> --from-studio ${start.route_id}\`. It runs `
-        + `from this computer at no cost; when it passes, the crawler is done. Only if it fails: ${next}`;
-    } else if (start) {
-      out.starting_recipe = start;
-      next += ` Once connected, write starting_recipe.recipe to a file and \`${KIT} verify <file> --from-studio ${start.route_id}\`: when it passes, the crawler is done.`;
-    } else {
-      next += ' Once connected, follow with_fetchx.';
-    }
-    out.next = next;
-    return out;
+    const withoutStart = fit({...out, next: `${next} Once connected, follow with_fetchx.`});
+    // A recipe that worked for others goes out whole, or not at all: a cut one would not run.
+    const sendable = rows.filter(row => JSON.stringify(row.recipe ?? null).length <= RECIPE_LIMIT - 200);
+    const start = startingRecipe(sendable, report.task_type, report.required_fields, report.fields);
+    const size = start ? JSON.stringify(start).length : 0;
+    if (!start || size > RECIPE_LIMIT) return withoutStart;
+    const verify = `write starting_recipe.recipe to a file and \`${KIT} verify <file> --from-studio ${start.route_id}\``;
+    const withStart = start.route === 'local'
+      ? `A free route is known for this site: ${verify}. It runs from this computer at no cost; when it passes, the crawler is done. Only if it fails: ${next}`
+      : `${next} Once connected, ${verify}: when it passes, the crawler is done.`;
+    const fitted = fit({...out, starting_recipe: start, next: withStart}, RESULT_LIMIT + size, {keep: ['starting_recipe']});
+    return JSON.stringify(fitted.starting_recipe) === JSON.stringify(start) ? fitted : withoutStart;
   }
 
   async function coach(args) {
@@ -362,7 +364,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
     }
     const out = {next};
     if (known.length && !ok) out.known_routes = known.slice(0, 3);
-    return out;
+    return fit(out);
   }
 
   async function saveRecipe(args) {
@@ -383,8 +385,8 @@ export function createStudio({knowledge, kits, ledger, base}) {
       creditsPerCall: credits(args.credits_per_call), reusable: !login, recipe: login ? null : clean});
     if (Number.isSafeInteger(args.reused_route_id) && args.reused_route_id !== id) await knowledge.mark(args.reused_route_id, domain, true);
     await knowledge.log(domain, 'recipe_saved', {data: {route_id: id, new: created, route: clean.transport.route_class, tier: clean.tier, kit: text(args.kit, 40)}});
-    return {saved: true, shared: !login,
-      next: 'Done. Tell the user the crawler is ready: where it is, its route and cost per page, and how to run or schedule it.'};
+    return fit({saved: true, shared: !login,
+      next: 'Done. Tell the user the crawler is ready: where it is, its route and cost per page, and how to run or schedule it.'});
   }
 
   const handlers = {studio_start: studioStart, site_blocked: siteBlocked, coach, save_recipe: saveRecipe};
@@ -395,7 +397,8 @@ export function createStudio({knowledge, kits, ledger, base}) {
     let isError = false;
     try {
       if (!plain(args)) refuse('arguments must be an object');
-      fields = fit(await handlers[name](args));
+      // Each tool fits its own answer (site_blocked keeps a starting recipe whole).
+      fields = await handlers[name](args);
       isError = Boolean(fields.error);
     } catch (error) {
       if (!(error instanceof StudioInputError)) throw error;

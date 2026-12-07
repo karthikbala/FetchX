@@ -241,21 +241,47 @@ const formEncode = text => Array.from(Buffer.from(text, 'utf8'), byte => {
 function stripUrl(url, removed) {
   const [, scheme = '', authority = '', path = '', query = '', fragment = ''] = URL_PARTS.exec(url) ?? [];
   if (!query) return url;
+  const stripped = stripForm(query.slice(1), 'endpoint query', removed);
+  return stripped === query.slice(1) ? url : `${scheme}${authority}${path}?${stripped}${fragment}`;
+}
+
+// A query string or form body (a=1&b=2) with its personal values removed;
+// unchanged (as written) when there are none.
+function stripForm(text, where, removed) {
   let changed = false;
-  const pairs = query.slice(1).split('&').filter(Boolean).map(pair => {
+  const pairs = text.split('&').filter(Boolean).map(pair => {
     const at = pair.indexOf('=');
     const key = formDecode(at < 0 ? pair : pair.slice(0, at));
     const value = at < 0 ? '' : formDecode(pair.slice(at + 1));
     if (value && !PLACEHOLDER.test(value) && PERSONAL.test(key)) {
       changed = true;
-      removed.push(`endpoint query ${key}`);
+      removed.push(`${where} ${key}`);
       return [key, REMOVED];
     }
     return [key, value];
   });
-  if (!changed) return url;
-  return `${scheme}${authority}${path}?${pairs.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&')}${fragment}`;
+  return changed ? pairs.map(([key, value]) => `${formEncode(key)}=${formEncode(value)}`).join('&') : text;
 }
+
+// Any other text body (XML, a GraphQL query, key: value lines): the values of
+// personal names, as name=value, name: value or <name>value</name>.
+const NAMED_VALUE = /(["']?)([A-Za-z0-9_.-]+)\1(\s*[:=]\s*)(["']?)(\{[A-Za-z_][A-Za-z0-9_]*\}|[^"'\s&,;{}<>()]+)\4/g;
+const ELEMENT = /<([A-Za-z0-9_.:-]+)(\s[^>]*)?>([^<]+)<\/\1>/g;
+function stripText(text, where, removed) {
+  const personal = (name, value) => PERSONAL.test(name) && !PLACEHOLDER.test(value.trim());
+  return text
+    .replace(NAMED_VALUE, (match, quote, name, separator, valueQuote, value) => {
+      if (!personal(name, value)) return match;
+      removed.push(`${where} ${name}`);
+      return `${quote}${name}${quote}${separator}${valueQuote}${REMOVED}${valueQuote}`;
+    })
+    .replace(ELEMENT, (match, tag, attributes = '', value) => {
+      if (!value.trim() || !personal(tag, value)) return match;
+      removed.push(`${where} ${tag}`);
+      return `<${tag}${attributes}>${REMOVED}</${tag}>`;
+    });
+}
+const FORM = /^[^=&\s{}<>"]+=[^&\s]*(&[^=&\s{}<>"]+=?[^&\s]*)*$/;
 
 function stripObject(value, where, removed) {
   if (Array.isArray(value)) return value.map(item => stripObject(item, where, removed));
@@ -286,6 +312,8 @@ export function stripRecipe(recipe) {
     let parsed = null;
     try { parsed = JSON.parse(out.body_template); } catch { /* a form or text body */ }
     if (parsed !== null && typeof parsed === 'object') out.body_template = JSON.stringify(stripObject(parsed, 'body', removed));
+    else if (FORM.test(out.body_template)) out.body_template = stripForm(out.body_template, 'body', removed);
+    else out.body_template = stripText(out.body_template, 'body', removed);
   } else if (out.body_template !== null) {
     out.body_template = stripObject(out.body_template, 'body', removed);
   }
