@@ -13,7 +13,7 @@
       "changes": [
         {
           "type": "added",
-          "text": "Browser steps now solve GeeTest (v3 and v4) and Lemin widgets and AWS WAF's CAPTCHA page when they stand in the way, as they already did Turnstile, reCAPTCHA, hCaptcha and MTCaptcha, for the same 10 credits on a request that succeeds. reCAPTCHA Enterprise widgets are solved as Enterprise, with the widget's action. Nothing to set: auto mode and solve_captcha pick them up."
+          "text": "Browser steps now solve GeeTest (v4) and Lemin widgets and AWS WAF's CAPTCHA page when they stand in the way, as they already did Turnstile, reCAPTCHA, hCaptcha and MTCaptcha, for the same 10 credits on a request that succeeds. reCAPTCHA Enterprise widgets are solved as Enterprise, with the widget's action. Nothing to set: auto mode and solve_captcha pick them up."
         },
         {
           "type": "added",
