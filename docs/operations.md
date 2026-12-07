@@ -64,6 +64,21 @@ FetchX's MCP server and its OAuth sign-in run in the gateway and answer on `mcp.
 
 A sign-in is a key in the app's own project (named after the app), so the console lists it with the project's keys; revoking that key ends the sign-in. Tokens are stored hashed (`control_oauth_grants`); registered clients are in `control_oauth_clients` and go after 90 unused days.
 
+## Directory review accounts
+
+The people who review FetchX Studio for the Claude and ChatGPT directories can't use email codes, magic links or MFA, so they get a review account: a password sign-in at `https://fetchx.ai/login/review` (not linked from the public sign-in page). Only an operator makes one, and only for an email that has no FetchX account yet. Inside the platform container:
+
+```
+node src/operator.mjs review-accounts create review@fetchx.ai 2000 45   # credits added to the trial, days until it ends (max 20,000 and 90)
+node src/operator.mjs review-accounts list
+node src/operator.mjs review-accounts reset review@fetchx.ai 30         # new password (and a new end date); signs every session out
+node src/operator.mjs review-accounts end review@fetchx.ai              # no more sign-ins, sessions end, the workspace's keys are revoked
+```
+
+`create` and `reset` print the generated password once (25 characters, kept only as a scrypt hash); paste it straight into the directory's review form and keep it out of chats and tickets. The account's workspace is capped: its trial plus the credits added (an audited adjustment), and checkout is off for it. Sessions never outlive the account's end date. Sign-in attempts are limited to 20 per 15 minutes per address and per IP. End the account once the listing is approved.
+
+The reviewer signs in at `/login/review` first, then connects FetchX Studio in the app and approves the request on the Connect page. A reviewer sent to sign in from the Connect page can open `/login/review` in the same tab and is taken back to the request.
+
 ## Incidents
 
 - **Every call answers 503 `maintenance`:** a maintenance notice that pauses the API is active. Resolve it in the admin portal's Status tab, or wait for its planned end.

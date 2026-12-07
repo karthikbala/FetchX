@@ -1,6 +1,9 @@
-// FetchX's MCP server at /mcp (Streamable HTTP, JSON answers, no sessions):
-// the tools in src/mcp/tools.mjs, for an agent signed in with FetchX's own
-// OAuth (src/control-oauth.mjs, an fxa_ token) or holding an API key (fxk_).
+// FetchX's MCP server at /mcp (Streamable HTTP, JSON answers, no sessions),
+// listed as FetchX Studio: Studio's free crawler-building tools
+// (src/mcp/studio.mjs, forwarded to the Studio server, no sign-in) and
+// FetchX's own tools (src/mcp/tools.mjs), which act for the user's workspace
+// and so need an agent signed in with FetchX's OAuth (src/control-oauth.mjs,
+// an fxa_ token) or holding an API key (fxk_).
 // It serves both eras of the protocol on one endpoint:
 //   - modern (2026-07-28): every request carries its version and the client's
 //     capabilities in params._meta, and the MCP-Protocol-Version, Mcp-Method
@@ -8,12 +11,20 @@
 //     server supports. Stateless.
 //   - legacy (2025-03-26 to 2025-11-25): initialize, then requests. No
 //     Mcp-Session-Id is minted, which those versions allow.
-// A request without a valid token gets 401 with WWW-Authenticate naming the
-// protected-resource metadata, which starts the client's OAuth sign-in.
+// The resources are FetchX Studio's in-chat card (src/mcp/app.mjs).
+// Sign-in is lazy: connecting, listing tools and Studio's tools need none. A
+// call of a FetchX tool without a token asks for one: HTTP 401 with
+// WWW-Authenticate naming the protected-resource metadata (Claude and most
+// clients start OAuth from that), or, for ChatGPT, which starts account
+// linking only from a tool result, an isError result whose
+// _meta["mcp/www_authenticate"] carries the same challenge. A token that is
+// sent and not valid always gets the 401.
 import {GatewayError} from '../policy.mjs';
 import {API_SCOPES, ANY_SCOPE} from '../api/v1.mjs';
 import {API_VERSION} from '../api/version.mjs';
-import {createTools, toolError, ToolInputError, TOOL_LIST} from './tools.mjs';
+import {createTools, toolError, ToolInputError, SIGNED_IN_TOOLS, TOOL_LIST} from './tools.mjs';
+import {createStudio, studioSettings, STUDIO_TOOL_NAMES, STUDIO_TOOLS} from './studio.mjs';
+import {APP_RESOURCES, readAppResource} from './app.mjs';
 
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
 export const LEGACY_VERSIONS = Object.freeze(['2025-11-25', '2025-06-18', '2025-03-26']);
@@ -21,15 +32,23 @@ const SUPPORTED = Object.freeze([...MODERN_VERSIONS, ...LEGACY_VERSIONS]);
 const META_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const META_CAPABILITIES = 'io.modelcontextprotocol/clientCapabilities';
 const META_SERVER = 'io.modelcontextprotocol/serverInfo';
-const SERVER_INFO = Object.freeze({name: 'fetchx', title: 'FetchX', version: API_VERSION, websiteUrl: 'https://fetchx.ai'});
+const SERVER_INFO = Object.freeze({name: 'fetchx-studio', title: 'FetchX Studio', version: API_VERSION, websiteUrl: 'https://fetchx.ai'});
 const TTL_MS = 3_600_000;
 const BODY_LIMIT = 1024 * 1024;
-const INSTRUCTIONS = 'FetchX reads web pages that block ordinary clients (bot walls, captchas, JavaScript pages), billed in credits from the user\'s FetchX workspace. '
-  + 'Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, and account for the balance and prices. '
-  + 'Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
+const FETCHX_INSTRUCTIONS = 'FetchX\'s tools read web pages, including JavaScript pages and sites that turn away ordinary clients, billed in credits from the user\'s FetchX workspace; '
+  + 'the first call asks the user to sign in to FetchX. Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, '
+  + 'and account for the balance and prices. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
   + 'Only fetch pages the user asked for or that their task needs.';
+const STUDIO_INSTRUCTIONS = 'FetchX Studio builds web crawlers from the data the user describes. When you can run commands on the user\'s computer, '
+  + 'studio_start gives the Studio kit, which builds and verifies the crawler there for free; site_blocked, coach and save_recipe are for sites that block free requests. ';
+const instructionsFor = studio => (studio ? STUDIO_INSTRUCTIONS : '') + FETCHX_INSTRUCTIONS;
 
+const SIGN_IN_NEEDED = 'Sign in to FetchX to use this tool';
+// Tools and FetchX Studio's in-chat card (resources, src/mcp/app.mjs); the card's
+// MCP Apps extension needs nothing from the server beyond serving its resource.
+const CAPABILITIES = Object.freeze({tools: {listChanged: false}, resources: {listChanged: false}});
 const rpcError = (code, message, data) => ({code, message, ...(data === undefined ? {} : {data})});
+const notFound = uri => rpcError(-32002, 'Resource not found', {uri: typeof uri === 'string' ? uri.slice(0, 200) : null});
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validId = id => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
 
@@ -63,11 +82,34 @@ function originAllowed(config, origin) {
   return origin === own || (Array.isArray(config.mcp.allowedOrigins) && config.mcp.allowedOrigins.includes(origin));
 }
 
-export function registerMcp(app, platform, {oauth}) {
+// ChatGPT starts account linking from a tool result, not from an HTTP 401: its
+// calls carry openai/ keys in params._meta, or a User-Agent naming OpenAI.
+export function asksSignInInResult(req, meta, config) {
+  if (Object.keys(meta).some(key => key.startsWith('openai/'))) return true;
+  const agent = String(req.headers['user-agent'] ?? '');
+  const patterns = Array.isArray(config.mcp.signInResultAgents) ? config.mcp.signInResultAgents : ['openai-mcp', 'chatgpt'];
+  return patterns.some(pattern => typeof pattern === 'string' && pattern && agent.toLowerCase().includes(pattern.toLowerCase()));
+}
+
+// The token OpenAI's plugin dashboard asks the MCP host to serve, as plain
+// text, to prove the domain is ours (config.mcp.openaiAppsChallenge).
+function registerOpenAiChallenge(app, config) {
+  const token = config.mcp.openaiAppsChallenge;
+  if (typeof token !== 'string' || !/^[A-Za-z0-9._~+/=-]{8,512}$/.test(token)) return;
+  app.get('/.well-known/openai-apps-challenge', async (req, reply) => reply.code(200).header('cache-control', 'no-store').type('text/plain; charset=utf-8').send(token));
+}
+
+export function registerMcp(app, platform, {oauth, fetchImpl}) {
   const {config} = platform;
   const tools = createTools({front: platform.front, batches: platform.batches, ledger: platform.ledger,
     waitMs: Number.isSafeInteger(config.mcp.waitSeconds) ? config.mcp.waitSeconds * 1000 : 45_000});
+  const settings = studioSettings(config);
+  const studioFetch = fetchImpl ?? platform.studioFetch;
+  const studio = settings ? createStudio(settings, studioFetch ? {fetchImpl: studioFetch} : {}) : null;
+  const toolList = Object.freeze(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]);
+  const instructions = instructionsFor(Boolean(studio));
   const path = new URL(config.mcp.resource).pathname;
+  registerOpenAiChallenge(app, config);
 
   // The caller: an OAuth access token (fxa_, only good here) or an API key.
   async function caller(req) {
@@ -91,18 +133,18 @@ export function registerMcp(app, platform, {oauth}) {
   const unauthorized = (reply, error) => send(reply, 401, {error: {code: 'unauthorized', message: error
     ? 'The token is not valid here. Sign in to FetchX again, or send a valid API key: Authorization: Bearer fxk_...'
     : 'Sign in to FetchX (OAuth), or send an API key: Authorization: Bearer fxk_...'}},
-  {'www-authenticate': challenge(config, error ? {error: 'invalid_token', description: error} : {})});
+  {'www-authenticate': challenge(config, error ? {error: 'invalid_token', description: error} : {error: 'invalid_token', description: SIGN_IN_NEEDED})});
 
-  async function signedIn(req, reply) {
+  // Who is calling: {who} (null without a token), or null once a 401 has been
+  // sent for a token that is not valid.
+  async function identify(req, reply) {
     try {
       const who = await caller(req);
-      if (!who) {
-        unauthorized(reply);
-        return null;
+      if (who) {
+        req.project = who.project;
+        req.keyId = who.keyId;
       }
-      req.project = who.project;
-      req.keyId = who.keyId;
-      return who;
+      return {who};
     } catch (error) {
       if (error instanceof GatewayError && error.status === 401) {
         unauthorized(reply, error.code === 'api_key_expired' ? 'The sign-in or key has expired' : 'The token was not accepted');
@@ -111,6 +153,15 @@ export function registerMcp(app, platform, {oauth}) {
       throw error;
     }
   }
+
+  // A FetchX tool called without a sign-in, as an isError result that starts
+  // ChatGPT's account linking.
+  const signInResult = name => {
+    const fields = {error: {code: 'sign_in_required', message: `${name} uses the user's FetchX credits, so it needs them to sign in to FetchX first.`},
+      next: 'The user is asked to connect FetchX; once they have, call the tool again.'};
+    return {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError: true,
+      _meta: {'mcp/www_authenticate': [challenge(config, {error: 'invalid_token', description: SIGN_IN_NEEDED})]}};
+  };
 
   app.register(async mcp => {
     // A body that is not JSON: a JSON-RPC parse error, not the API's error shape.
@@ -124,15 +175,15 @@ export function registerMcp(app, platform, {oauth}) {
 
     mcp.route({method: ['GET', 'DELETE'], url: path, handler: async (req, reply) => {
       if (!originAllowed(config, req.headers.origin)) return failure(reply, 403, null, rpcError(-32600, 'This origin may not call FetchX MCP.'));
-      if (req.method === 'GET' && !(await signedIn(req, reply))) return reply;
       return send(reply, 405, {error: {code: 'method_not_allowed', message: 'Send JSON-RPC messages with POST. FetchX MCP has no event stream or sessions.'}},
         {allow: 'POST'});
     }});
 
     mcp.post(path, {bodyLimit: BODY_LIMIT}, async (req, reply) => {
       if (!originAllowed(config, req.headers.origin)) return failure(reply, 403, null, rpcError(-32600, 'This origin may not call FetchX MCP.'));
-      const who = await signedIn(req, reply);
-      if (!who) return reply;
+      const identified = await identify(req, reply);
+      if (!identified) return reply;
+      const {who} = identified;
       const message = req.body;
       if (Array.isArray(message)) return failure(reply, 400, null, rpcError(-32600, 'Send one JSON-RPC message per request; batches are not supported.'));
       if (!plain(message) || message.jsonrpc !== '2.0') return failure(reply, 400, null, rpcError(-32600, 'The body must be a JSON-RPC 2.0 message.'));
@@ -177,12 +228,19 @@ export function registerMcp(app, platform, {oauth}) {
     }
     const result = complete => ({jsonrpc: '2.0', id, result: {resultType: 'complete', ...complete, _meta: {[META_SERVER]: SERVER_INFO}}});
     if (method === 'server/discover') {
-      return send(reply, 200, result({supportedVersions: [...SUPPORTED], capabilities: {tools: {listChanged: false}}, instructions: INSTRUCTIONS,
+      return send(reply, 200, result({supportedVersions: [...SUPPORTED], capabilities: CAPABILITIES, instructions,
         ttlMs: TTL_MS, cacheScope: 'public'}));
     }
-    if (method === 'tools/list') return send(reply, 200, result({tools: TOOL_LIST, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'tools/list') return send(reply, 200, result({tools: toolList, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/list') return send(reply, 200, result({resources: APP_RESOURCES, ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/templates/list') return send(reply, 200, result({resourceTemplates: [], ttlMs: TTL_MS, cacheScope: 'public'}));
+    if (method === 'resources/read') {
+      const found = typeof params.uri === 'string' ? readAppResource(params.uri) : null;
+      return found ? send(reply, 200, result({...found, ttlMs: TTL_MS, cacheScope: 'public'})) : failure(reply, 200, id, notFound(params.uri));
+    }
     if (method === 'tools/call') {
-      const answer = await callTool(req, params, who, {modern: true});
+      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply);
+      const answer = await callTool(req, params, who, {modern: true, meta});
       return answer.error ? failure(reply, 200, id, answer.error) : send(reply, 200, result(answer.result));
     }
     return failure(reply, 404, id, rpcError(-32601, `Method not found: ${method}`));
@@ -196,13 +254,21 @@ export function registerMcp(app, platform, {oauth}) {
     const answer = result => send(reply, 200, {jsonrpc: '2.0', id, result});
     if (method === 'initialize') {
       const asked = params.protocolVersion;
-      return answer({protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: {tools: {listChanged: false}},
-        serverInfo: SERVER_INFO, instructions: INSTRUCTIONS});
+      return answer({protocolVersion: LEGACY_VERSIONS.includes(asked) ? asked : LEGACY_VERSIONS[0], capabilities: CAPABILITIES,
+        serverInfo: SERVER_INFO, instructions});
     }
     if (method === 'ping') return answer({});
-    if (method === 'tools/list') return answer({tools: TOOL_LIST});
+    if (method === 'tools/list') return answer({tools: toolList});
+    if (method === 'resources/list') return answer({resources: APP_RESOURCES});
+    if (method === 'resources/templates/list') return answer({resourceTemplates: []});
+    if (method === 'resources/read') {
+      const found = typeof params.uri === 'string' ? readAppResource(params.uri) : null;
+      return found ? answer(found) : send(reply, 200, {jsonrpc: '2.0', id, error: notFound(params.uri)});
+    }
     if (method === 'tools/call') {
-      const result = await callTool(req, params, who, {modern: false});
+      const meta = plain(params._meta) ? params._meta : {};
+      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply);
+      const result = await callTool(req, params, who, {modern: false, meta});
       return result.error ? send(reply, 200, {jsonrpc: '2.0', id, error: result.error}) : answer(result.result);
     }
     return send(reply, 200, {jsonrpc: '2.0', id, error: rpcError(-32601, `Method not found: ${method}`)});
@@ -210,11 +276,19 @@ export function registerMcp(app, platform, {oauth}) {
 
   // A tool's answer: its fields as text (next last) and as structured
   // content, a screenshot as an image; a refusal as an isError result.
+  // A FetchX tool, called with no sign-in.
+  const needsSignIn = (params, who) => !who && typeof params.name === 'string' && SIGNED_IN_TOOLS.has(params.name);
+
   async function callTool(req, params, who, {modern}) {
     const name = params.name;
+    if (studio && typeof name === 'string' && STUDIO_TOOL_NAMES.has(name)) return callStudio(req, params, who, {modern});
     const handler = typeof name === 'string' && Object.hasOwn(tools, name) ? tools[name] : null;
     if (!handler) return {error: rpcError(-32602, `Unknown tool: ${typeof name === 'string' ? name.slice(0, 100) : name}`)};
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
+    if (!who) {
+      process.stderr.write(JSON.stringify({event: 'mcp_sign_in_asked', request_id: req.id, tool: name, modern}) + '\n');
+      return {result: signInResult(name)};
+    }
     const started = Date.now();
     let fields;
     let image = null;
@@ -235,5 +309,14 @@ export function registerMcp(app, platform, {oauth}) {
       error: isError ? fields.error?.code ?? null : null, fetch_id: fields.fetch_id ?? null, batch_id: fields.batch_id ?? null,
       modern, ms: Date.now() - started}) + '\n');
     return {result: {content, structuredContent: ordered, isError}};
+  }
+  // One of Studio's tools: forwarded with its arguments only.
+  async function callStudio(req, params, who, {modern}) {
+    if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
+    const started = Date.now();
+    const result = await studio.call(params.name, params.arguments ?? {});
+    process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: params.name, project: who?.project ?? null, key_id: who?.keyId ?? null,
+      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, studio: true, modern, ms: Date.now() - started}) + '\n');
+    return {result};
   }
 }
