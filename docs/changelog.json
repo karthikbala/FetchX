@@ -21,6 +21,10 @@
         },
         {
           "type": "changed",
+          "text": "A captcha in a form your actions fill in is now solved right before the click (or Enter) that sends the form, so a separate solve_captcha step is no longer needed there. It is listed in data.actions[i].captcha and costs the usual 10 credits, only on a successful request. If the widget's own callback sends the form, your click is not made a second time."
+        },
+        {
+          "type": "changed",
           "text": "data.actions[i].captcha[].type can also be geetest, lemin or aws_waf, and the vendor a blocked step names (attempts[].challenge, the route's last vendor) can be geetest or lemin. With allow_hosts, GeeTest's (geetest.com, geevisit.com) and Lemin's (leminnow.com) widget traffic is let through and listed in data.challenge_hosts, as the other widgets' is."
         }
       ]
