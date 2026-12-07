@@ -18,6 +18,6 @@
   "privacyPolicyUrl": "https://fetchx.ai/privacy",
   "termsOfServiceUrl": "https://fetchx.ai/terms",
   "network": {
-    "hosts": ["mcp.fetchx.ai", "studio.fetchx.ai", "app.fetchx.ai", "fetchx.ai"]
+    "hosts": ["mcp.fetchx.ai", "app.fetchx.ai", "fetchx.ai"]
   }
 }

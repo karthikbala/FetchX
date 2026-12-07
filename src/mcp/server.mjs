@@ -1,6 +1,6 @@
 // FetchX's MCP server at /mcp (Streamable HTTP, JSON answers, no sessions),
 // listed as FetchX Studio: Studio's free crawler-building tools
-// (src/mcp/studio.mjs, forwarded to the Studio server, no sign-in) and
+// (src/mcp/studio.mjs, answered here, no sign-in) and
 // FetchX's own tools (src/mcp/tools.mjs), which act for the user's workspace
 // and so need an agent signed in with FetchX's OAuth (src/control-oauth.mjs,
 // an fxa_ token) or holding an API key (fxk_).
@@ -23,7 +23,7 @@ import {GatewayError} from '../policy.mjs';
 import {API_SCOPES, ANY_SCOPE} from '../api/v1.mjs';
 import {API_VERSION} from '../api/version.mjs';
 import {createTools, toolError, ToolInputError, SIGNED_IN_TOOLS, TOOL_LIST} from './tools.mjs';
-import {createStudio, studioSettings, STUDIO_TOOL_NAMES, STUDIO_TOOLS} from './studio.mjs';
+import {createStudio, studioEnabled, STUDIO_TOOL_NAMES, STUDIO_TOOLS} from './studio.mjs';
 import {APP_RESOURCES, readAppResource} from './app.mjs';
 
 export const MODERN_VERSIONS = Object.freeze(['2026-07-28']);
@@ -99,17 +99,35 @@ function registerOpenAiChallenge(app, config) {
   app.get('/.well-known/openai-apps-challenge', async (req, reply) => reply.code(200).header('cache-control', 'no-store').type('text/plain; charset=utf-8').send(token));
 }
 
-export function registerMcp(app, platform, {oauth, fetchImpl}) {
+// The Studio kit that studio_start links to: one Python file, and its
+// version record. No sign-in; nothing about the caller is kept.
+function registerStudioKit(app, kits, base) {
+  const unavailable = reply => reply.code(503).header('cache-control', 'no-store').header('retry-after', '300')
+    .send({error: {code: 'studio_kit_unavailable', message: 'The Studio kit isn\'t available right now. Try again in a few minutes.'}});
+  app.get('/kit/studio_kit.py', async (req, reply) => {
+    const kit = await kits.current();
+    if (!kit) return unavailable(reply);
+    return reply.code(200).header('cache-control', 'no-cache').header('x-kit-version', kit.version).header('x-content-type-options', 'nosniff')
+      .type('text/x-python; charset=utf-8').send(kit.body);
+  });
+  app.get('/kit/version.json', async (req, reply) => {
+    const kit = await kits.current();
+    if (!kit) return unavailable(reply);
+    return reply.code(200).header('cache-control', 'no-cache').send({version: kit.version, sha256: kit.sha256, bytes: kit.bytes, url: `${base}/kit/studio_kit.py`});
+  });
+}
+
+export function registerMcp(app, platform, {oauth}) {
   const {config} = platform;
   const tools = createTools({front: platform.front, batches: platform.batches, ledger: platform.ledger,
     waitMs: Number.isSafeInteger(config.mcp.waitSeconds) ? config.mcp.waitSeconds * 1000 : 45_000});
-  const settings = studioSettings(config);
-  const studioFetch = fetchImpl ?? platform.studioFetch;
-  const studio = settings ? createStudio(settings, studioFetch ? {fetchImpl: studioFetch} : {}) : null;
+  const base = new URL(config.mcp.resource).origin;
+  const studio = studioEnabled(config) ? createStudio({knowledge: platform.studio, kits: platform.studioKits, ledger: platform.ledger, base}) : null;
   const toolList = Object.freeze(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]);
   const instructions = instructionsFor(Boolean(studio));
   const path = new URL(config.mcp.resource).pathname;
   registerOpenAiChallenge(app, config);
+  if (studio) registerStudioKit(app, platform.studioKits, base);
 
   // The caller: an OAuth access token (fxa_, only good here) or an API key.
   async function caller(req) {
@@ -310,11 +328,18 @@ export function registerMcp(app, platform, {oauth, fetchImpl}) {
       modern, ms: Date.now() - started}) + '\n');
     return {result: {content, structuredContent: ordered, isError}};
   }
-  // One of Studio's tools: forwarded with its arguments only.
+  // One of Studio's tools: answered here, with nothing kept about the caller.
   async function callStudio(req, params, who, {modern}) {
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
     const started = Date.now();
-    const result = await studio.call(params.name, params.arguments ?? {});
+    let result;
+    try {
+      result = await studio.call(params.name, params.arguments ?? {});
+    } catch (error) {
+      process.stderr.write(JSON.stringify({event: 'mcp_tool_failed', tool: params.name, name: error?.name ?? null}) + '\n');
+      const fields = {error: {code: 'internal_error', message: 'FetchX Studio could not answer.'}, next: 'Try again in a minute.'};
+      result = {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError: true};
+    }
     process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: params.name, project: who?.project ?? null, key_id: who?.keyId ?? null,
       error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, studio: true, modern, ms: Date.now() - started}) + '\n');
     return {result};

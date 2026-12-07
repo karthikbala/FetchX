@@ -33,7 +33,8 @@ export async function openStore() {
   const store = new Store(databaseUrl);
   await store.init();
   await store.pool.query(`TRUNCATE fetch_settlements, webhook_deliveries, webhook_secrets, credit_reservations, credit_charges, credit_adjustments,
-    paid_credit_payment_holds, budget_overrides, budget_audit, status_notices, fetch_batches, fetch_batch_items, batch_webhook_deliveries, fetch_feedback CASCADE`);
+    paid_credit_payment_holds, budget_overrides, budget_audit, status_notices, fetch_batches, fetch_batch_items, batch_webhook_deliveries, fetch_feedback,
+    studio_site_events, studio_routes, studio_kits CASCADE`);
   await store.pool.query('DELETE FROM paid_credit_grants');
   await seedProject(store.pool, {trial: 100});
   return store;

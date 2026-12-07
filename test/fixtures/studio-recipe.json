@@ -1,0 +1,21 @@
+{
+  "domain": "books.toscrape.com",
+  "task_type": "book.listing",
+  "tier": 1,
+  "endpoint": {"method": "GET", "url": "https://books.toscrape.com/"},
+  "transport": {"route_class": "auto", "render": "never", "max_credits": 5},
+  "pagination": {"kind": "next_link", "next_link_path": "li.next a", "max_pages": 50},
+  "extraction_path": {
+    "format": "html",
+    "records": "article.product_pod",
+    "fields": {
+      "title": {"path": "h3 a@title"},
+      "price": {"path": "p.price_color", "transform": ["number"]},
+      "rating": {"path": "p.star-rating@class", "transform": ["regex:star-rating (\\w+)", "word_number"]},
+      "url": {"path": "h3 a@href", "transform": ["absolute_url"]}
+    }
+  },
+  "cost": {"credits_per_call": 1, "calls_per_run": 50},
+  "notes": "Hand-written reference recipe: server-rendered HTML, 20 books a page, next link in li.next.",
+  "provenance": {"author": "human"}
+}

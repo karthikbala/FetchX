@@ -48,7 +48,7 @@ The platform calls the engine over a private network with a service token ([the 
 | `src/budgets.mjs` | The platform's budgets, adjustable in the admin portal ([budgets](docs/budgets.md)) |
 | `src/api/v1.mjs` | The public API routes and error format |
 | `src/control*.mjs` | Console accounts, projects, keys, Connect, Stripe and the admin portal (forwarded to the engine) |
-| `src/mcp/` | The MCP server at mcp.fetchx.ai (FetchX Studio): FetchX's tools, and Studio's free tools forwarded to the Studio server |
+| `src/mcp/` | The MCP server at mcp.fetchx.ai (FetchX Studio): FetchX's tools, Studio's free crawler-building tools and their shared site knowledge, and the Studio kit download |
 | `plugins/fetchx-studio/` | The FetchX Studio plugin: skills, agent and manifests for Claude and ChatGPT |
 | `clients/` | JavaScript and Python clients, the Python SDK (`clients/python-sdk/`), and the Connect helper for agents |
 | `website/` | fetchx.ai: marketing pages, docs and the console (Astro on Cloudflare Pages) |
