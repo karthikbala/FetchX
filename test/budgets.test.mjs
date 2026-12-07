@@ -140,6 +140,7 @@ test('admin budgets: one list and one audit log; platform budgets kept here, eng
   assert.deepEqual(r.json().budgets.map(b => `${b.owner}:${b.key}`),
     ['engine:captcha.maxDailyMicroUsd', ...BUDGETS.map(b => `platform:${b.key}`)]);
   assert.equal(r.json().autoscaler, null);
+  assert.equal(r.json().accounts, null, 'no Evomi account read by the fake engine');
 
   // A platform budget is changed here; the engine never hears of it.
   const before = engine.admin.length;

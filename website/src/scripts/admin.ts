@@ -158,6 +158,17 @@ function usedCell(budget: Json) {
   return cell(el('span', { class: 'fx-admin-num', text: budgetText(budget, budget.used) }), el('small', { text: label }),
     share !== null || over ? tag(over ? 'used up' : `${share}%`, over ? 'is-off' : share! >= 80 ? 'is-warn' : 'is-ok') : null);
 }
+// Evomi's balance and billed usage, as the engine last read them from Evomi's account API.
+function accountsText(e: Json | null) {
+  if (!e) return 'Evomi balance: not read (no Evomi account API key in the engine config).';
+  const mb = (n: number) => `${Math.round(n).toLocaleString('en-US')} MB`;
+  const balance = e.balance_mb === null
+    ? `Evomi balance: not read yet${e.error ? ` (${e.error})` : ''}.`
+    : `${e.empty ? 'Evomi balance USED UP' : e.low ? 'Evomi balance LOW' : 'Evomi balance'}: ${mb(e.balance_mb)}, read ${when(e.checked_at)}${e.error ? ` (last read failed: ${e.error})` : ''}. Below ${mb(e.low_balance_mb)} it shows as low; below ${mb(e.min_balance_mb)} auto mode stops drawing Evomi until it is topped up.`;
+  const u = e.usage_24h;
+  const usage = u ? ` Last 24 h: ${mb(u.moved_mb)} moved, billed as ${mb(u.billed_mb)}${u.multiplier ? ` (${u.multiplier}x with filters)` : ''}.` : '';
+  return balance + usage;
+}
 async function loadBudgets() {
   const data = await api('/admin/budgets');
   const budgets = data.budgets as Json[];
@@ -166,6 +177,7 @@ async function loadBudgets() {
   $('[data-autoscaler-status]')!.textContent = a
     ? `Autoscaler, reported ${when(a.received_at)}: worker VM budget ${'€' + microText(a.monthly_budget_micro_eur)} of a ${'€' + microText(a.monthly_budget_ceiling_micro_eur)} host ceiling, ${'€' + microText(a.committed_micro_eur)} committed in ${a.month_utc}; ${a.workers} of ${a.max_additional_workers} extra workers (host ceiling ${a.max_additional_workers_ceiling})${a.enabled ? '' : '; the autoscaler is disabled'}.`
     : 'The autoscaler has not reported to this gateway yet. It reports each time it reads the pool metrics, and never goes above the ceilings in its host config.';
+  $('[data-provider-accounts]')!.textContent = accountsText(data.accounts?.evomi ?? null);
   $('[data-budget-groups]')!.replaceChildren(...GROUPS.filter(([group]) => budgets.some(b => b.group === group)).map(([group, title]) =>
     el('div', { class: 'fx-admin-card' }, el('h2', { text: title }),
       el('div', { class: 'fx-admin-table-wrap' }, el('table', { class: 'fx-admin-table' },
