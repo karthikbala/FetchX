@@ -3,7 +3,7 @@
   "name": "ai.fetchx/fetchx",
   "title": "FetchX Studio",
   "description": "Build web crawlers from a chat: free route finding and checks; FetchX reads pages when sites block.",
-  "version": "1.28.3",
+  "version": "1.28.4",
   "websiteUrl": "https://fetchx.ai/docs/mcp",
   "remotes": [
     {

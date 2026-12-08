@@ -263,9 +263,14 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.equal(narrowAccount.balance, null);
 
   // ChatGPT's document prefers private_key_jwt but lists none too: it signs in as a public client with PKCE.
-  const chatgpt = await signIn(user, {client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK});
+  // Its app connector sends a state of about 760 characters, which comes back whole.
+  const longState = 'cg_' + randomBytes(570).toString('base64url');
+  const chatgpt = await signIn(user, {client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK, state: longState});
   assert.equal(chatgpt.reviewed.client_name, 'ChatGPT');
   assert.equal(chatgpt.back.origin + chatgpt.back.pathname, CHATGPT_CALLBACK);
+  assert.equal(chatgpt.back.searchParams.get('state'), longState);
+  const tooLong = await authorize(flowQuery({client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK, state: 'x'.repeat(4097)}).query);
+  assert.equal(tooLong.statusCode, 400);
   const chatgptTokens = await exchange(chatgpt.code, chatgpt.secret, {client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK});
   assert.equal(chatgptTokens.status, 200, JSON.stringify(chatgptTokens.body));
   assert.equal((await mcp(chatgptTokens.body.access_token)).statusCode, 200);

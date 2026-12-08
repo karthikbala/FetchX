@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.28.4",
+      "date": "2026-12-08",
+      "title": "Apps that send a long OAuth state can sign in",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "Sign-in at https://mcp.fetchx.ai takes an OAuth state of up to 4096 printable characters, up from 512, and Connect's return state the same. ChatGPT's app connector sends a state of about 760 characters, so FetchX answered Sign-in could not start and the app could not connect."
+        }
+      ]
+    },
+    {
       "version": "1.28.3",
       "date": "2026-12-08",
       "title": "ChatGPT signs in to FetchX's MCP server with its own client document",
