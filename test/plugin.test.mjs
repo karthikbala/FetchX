@@ -4,7 +4,7 @@ import test from 'node:test';
 import {inflateRawSync} from 'node:zlib';
 import {STUDIO_TOOLS} from '../src/mcp/studio.mjs';
 import {TOOL_LIST} from '../src/mcp/tools.mjs';
-import {check, openaiFiles, zip} from '../scripts/plugin-package.mjs';
+import {check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
 
 const plugin = path => readFileSync(new URL(`../plugins/fetchx-studio/${path}`, import.meta.url), 'utf8');
 
@@ -31,7 +31,15 @@ test('the skills name only tools the server has', () => {
 test('the OpenAI ZIP leaves out the Claude-only files and unpacks to the same bytes', () => {
   const names = openaiFiles();
   assert.ok(names.includes('plugin.json') && names.includes('mcp.json') && names.includes('skills/build-crawler/SKILL.md'));
-  assert.ok(!names.some(name => name.startsWith('.claude-plugin/') || name === '.mcp.json' || name.startsWith('agents/')));
+  assert.ok(!names.some(name => name.startsWith('.claude-plugin/') || name === '.mcp.json' || name.startsWith('agents/') || name.startsWith('openai/')));
+  // OpenAI's copy of the skills leaves out the advice on getting past bot checks; Claude's keeps it.
+  assert.ok(!names.includes('skills/build-crawler/references/blocked-sites.md'));
+  assert.equal(openaiSource('skills/build-crawler/SKILL.md'), 'openai/skills/build-crawler/SKILL.md');
+  assert.equal(openaiSource('skills/read-web-data/SKILL.md'), 'skills/read-web-data/SKILL.md');
+  for (const name of names.filter(name => name.startsWith('skills/'))) {
+    const text = readFileSync(new URL(`../plugins/fetchx-studio/${openaiSource(name)}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /blocked-sites\.md|--route residential|got past|turn away data cent/, name);
+  }
   const entries = [{name: 'a.txt', data: Buffer.from('hello hello hello')}, {name: 'dir/b.json', data: Buffer.from('{"x":1}')}];
   const archive = zip(entries);
   assert.deepEqual(zip(entries), archive);
