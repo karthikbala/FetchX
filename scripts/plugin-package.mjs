@@ -82,6 +82,16 @@ export function check() {
   if (prompts.length > 3 || new Set(prompts).size !== prompts.length || prompts.some(p => p.length > 128 || p.includes('@'))) {
     fail('interface.defaultPrompt takes up to 3 unique prompts of 128 characters, with no @mentions');
   }
+  // OpenAI's first MCP review takes exactly five positive and three negative test cases from the ZIP.
+  const cases = openai.extensions?.['com.openai']?.review?.test_cases ?? {};
+  const filled = (item, fields) => fields.every(field => typeof item?.[field] === 'string' && item[field].trim());
+  if (!Array.isArray(cases.positive) || cases.positive.length !== 5 || !cases.positive.every(item => filled(item, ['description', 'prompt', 'tools_triggered', 'expected_behavior']))) {
+    fail('review.test_cases.positive needs exactly 5 cases, each with description, prompt, tools_triggered and expected_behavior');
+  }
+  if (!Array.isArray(cases.negative) || cases.negative.length !== 3 || !cases.negative.every(item => filled(item, ['description', 'prompt']))) {
+    fail('review.test_cases.negative needs exactly 3 cases, each with description and prompt');
+  }
+  if (!openai.extensions?.['com.openai']?.publication?.release_notes) fail('publication.release_notes is required');
   for (const field of ['brandColor', 'brandColorDark']) {
     if (ui[field] && !/^#[0-9A-Fa-f]{6}$/.test(ui[field])) fail(`interface.${field} must be #RRGGBB`);
   }
