@@ -7,7 +7,7 @@
   },
   "releases": [
     {
-      "version": "1.28.2",
+      "version": "1.28.3",
       "date": "2026-12-08",
       "title": "ChatGPT signs in to FetchX's MCP server with its own client document",
       "changes": [
@@ -18,6 +18,17 @@
         {
           "type": "changed",
           "text": "FetchX Studio's studio_start answer adds no_shell, and its description and the server's instructions now say so too: in a chat app that can't run commands, read the user's page with extract_data instead of showing them the kit's commands."
+        }
+      ]
+    },
+    {
+      "version": "1.28.2",
+      "date": "2026-12-08",
+      "title": "The page your last action led to is read once it has loaded",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "When your last action starts a new page (a form sent, a link followed, navigate) and that page is still loading when the action's navigation wait ends, FetchX now waits for it to finish loading, within timeout_ms, before taking data.body. Before, it took the page half-built, so a search's results could come back without the end of the page and still be charged. A page still loading when the time runs out now fails the request with timeout, and nothing is charged. A last action with navigation_timeout_ms 0 still gets the page as it is when it ends."
         }
       ]
     },
