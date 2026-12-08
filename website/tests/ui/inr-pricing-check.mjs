@@ -14,7 +14,7 @@ const packs = {
   inr: [17500, 75000, 180000, 900000].map((amount_minor, index) => ({ id: ['credits-10000-inr', 'credits-50000-inr', 'credits-150000-inr', 'credits-1000000-inr'][index], name: ['10,000 credits', '50,000 credits', '150,000 credits', '1,000,000 credits'][index], amount_minor, currency: 'inr', credits: [10000, 50000, 150000, 1000000][index], saving: [null, '14.3%', '31.4%', '48.6%'][index] })),
   usd: [200, 800, 2000, 10000].map((amount_minor, index) => ({ id: ['credits-10000', 'credits-50000', 'credits-150000', 'credits-1000000'][index], name: ['10,000 credits', '50,000 credits', '150,000 credits', '1,000,000 credits'][index], amount_minor, currency: 'usd', credits: [10000, 50000, 150000, 1000000][index], saving: [null, '20%', '33.3%', '50%'][index] })),
 };
-let market = 'inr', pending = null, available = 0, missingCatalog = false, pausedCatalog = false, mixedCatalog = false, abortFirst = true;
+let market = 'inr', pending = null, available = 0, missingCatalog = false, pausedCatalog = false, mixedCatalog = false, cardOption = false, abortFirst = true;
 let delayPricing, releasePricing;
 const purchases = [], posts = [], hosted = [], errors = [], external = [];
 page.on('pageerror', error => errors.push(error.message));
@@ -37,8 +37,12 @@ await page.route('**/api/control/**', async route => {
   if (path === '/projects/' + project.id + '/fetch') return send({ items: [], next_cursor: null });
   const balance = { credits: 1000 + available, reserved: 0, available: 1000 + available, trial: 1000, purchased: available, held: false };
   if (path.endsWith('/usage')) return send({ balance: { credits: balance.available, trial: 1000, purchased: available, reserved: 0, payment_hold: false }, used: { credits: 0, succeeded: 0, failed: 0, captcha_solved: 0 }, by_step: [], daily: [] });
+  // cardOption: a gateway that lets India pay by card in USD too, listing both currencies.
+  const offered = cardOption && market === 'inr' ? ['inr', 'usd'] : [market];
+  const catalog = offered.flatMap(currency => packs[currency].map(plan => cardOption ? { ...plan, payment_method: currency === 'inr' ? 'upi' : 'card' } : plan));
   if (path === '/workspace/billing') return send({ balance, prices: { http: 1 }, usage: { credits: 0, by_project: [] }, stripe: {
-    mode: 'live', currency: market, plans: missingCatalog ? [] : [...packs[market], ...(mixedCatalog ? [packs.usd[0]] : [])].map(plan => ({ ...plan, can_purchase: !pausedCatalog })), purchases,
+    mode: 'live', currency: market, ...(cardOption ? { currencies: offered } : {}),
+    plans: missingCatalog ? [] : [...catalog, ...(mixedCatalog ? [packs.usd[0]] : [])].map(plan => ({ ...plan, can_purchase: !pausedCatalog })), purchases,
     pending_checkout: pending && !['paid', 'failed', 'expired'].includes(pending.state) ? { ...pending, idempotency_key: pending.key, plan_id: pending.plan.id, currency: pending.plan.currency, amount_minor: pending.plan.amount_minor, credits: pending.plan.credits } : null,
     can_checkout: !pausedCatalog && (!pending || ['paid', 'failed', 'expired'].includes(pending.state)), can_resume_checkout: !!pending && ['awaiting_payment', 'creating'].includes(pending.state),
     ...(missingCatalog || pausedCatalog ? { checkout_unavailable_reason: 'stripe_currency_unavailable' } : {}),
@@ -48,7 +52,7 @@ await page.route('**/api/control/**', async route => {
     assert.deepEqual(Object.keys(body).sort(), ['idempotency_key', 'plan_id']);
     assert.equal(request.headers()['x-csrf-token'], 'synthetic-csrf');
     const saved = pending && !['paid', 'failed', 'expired'].includes(pending.state);
-    const plan = saved ? pending.plan : packs[market].find(plan => plan.id === body.plan_id);
+    const plan = saved ? pending.plan : catalog.find(plan => plan.id === body.plan_id);
     assert.ok(plan);
     assert.ok(saved || !pausedCatalog, 'Paused prices cannot create a fresh checkout');
     if (saved) assert.equal(body.idempotency_key, pending.key);
@@ -90,7 +94,7 @@ try {
   assert.ok(!loading.includes('$') && !loading.includes('₹'), 'Initial HTML must not flash another market currency');
   releasePricing(); delayPricing = null;
   await expect(page.locator('[data-local-pricing]')).toHaveAttribute('data-pricing-currency', 'inr');
-  await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in INR · Pay with UPI');
+  await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in INR · Pay with UPI, or by card in USD');
   for (const [credits, price, rate, discount] of [[10000, '₹175', '₹17.50 / 1,000 credits', 'Entry pack'], [50000, '₹750', '₹15.00 / 1,000 credits', '14.3% lower unit price'], [150000, '₹1,800', '₹12.00 / 1,000 credits', '31.4% lower unit price'], [1000000, '₹9,000', '₹9.00 / 1,000 credits', '48.6% lower unit price']]) {
     const card = page.locator(`[data-pricing-credits="${credits}"]`);
     await expect(card.locator('[data-pricing-amount]')).toHaveText(price);
@@ -110,6 +114,7 @@ try {
   await expect(page.locator('.pp-auth-switch')).toHaveAttribute('href', /plan=credits-50000-inr$/);
   await go('/app/billing?plan=credits-10000-inr');
   await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
+  await expect(stripe('methods')).toBeHidden();
   await expect(stripe('plans')).toContainText('₹175');
   await expect(stripe('plans')).toContainText('14.3% lower unit price');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
@@ -175,6 +180,39 @@ try {
   await openHostedCheckout(stripe('resume'), 4);
   assert.equal(pending.key, originalUsdKey, 'Country changes must recover the original checkout without replacing its currency or key');
   assert.equal(posts.at(-1).currency, 'usd');
+  // India chooses UPI in INR or card in USD.
+  pending.state = 'expired'; missingCatalog = false; cardOption = true;
+  await go('/app/billing');
+  await expect(stripe('methods')).toBeVisible();
+  await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
+  await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
+  await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
+  await expect(stripe('plans')).toContainText('14.3% lower unit price');
+  assert.ok(!(await stripe('plans').innerText()).includes('$'));
+  await page.getByRole('radio', { name: /^Card/ }).check();
+  await expect(stripe('mode-help')).toContainText('Prices and payment are in USD. Pay by card');
+  await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
+  await expect(stripe('plans')).toContainText('$2.00');
+  await expect(stripe('plans')).toContainText('50% lower unit price');
+  assert.ok(!(await stripe('plans').innerText()).includes('₹'));
+  for (const width of [320, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Payment choice overflow at ${width}`);
+    const audit = await new AxeBuilder({ page }).include('[data-stripe-billing]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(audit.violations, []);
+    await page.screenshot({ path: `${out}/inr-card-choice-${width}.png`, fullPage: true });
+  }
+  await openHostedCheckout(page.locator('[data-stripe-plan="credits-10000"]'), 5);
+  assert.equal(posts.at(-1).plan_id, 'credits-10000'); assert.equal(posts.at(-1).currency, 'usd');
+  await expect(stripe('resume')).toContainText('Resume saved USD checkout');
+  // A pack named in the link opens its own currency.
+  pending.state = 'expired';
+  await go('/app/billing?plan=credits-50000');
+  await expect(page.getByRole('radio', { name: /^Card/ })).toBeChecked();
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toBeVisible();
+  await go('/app/billing?plan=credits-50000-inr');
+  await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
+  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toBeVisible();
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
-  console.log('INR UI fixture passed: no price flash, country catalog, exact INR prices/discounts, 320/360/1200px, accessibility, plan hints, uncertain/pending/failed/success UPI, paused catalog display/recovery, no USD fallback, mixed-catalog refusal, USD control and original-currency recovery');
+  console.log('INR UI fixture passed: no price flash, country catalog, exact INR prices/discounts, 320/360/1200px, accessibility, plan hints, uncertain/pending/failed/success UPI, paused catalog display/recovery, no USD fallback, mixed-catalog refusal, USD control, original-currency recovery, and the India UPI or card choice');
 } finally { await browser.close(); }

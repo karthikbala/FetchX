@@ -75,7 +75,7 @@ After the inbox write, the gateway retrieves canonical Stripe objects through th
 
 The browser calls the existing trusted same-origin bridge. Each request requires the owner session and acts on that user's workspace; Checkout POST additionally requires session-bound CSRF.
 
-- `GET /control/workspace/billing` returns the workspace `{id, created_at}`, its `balance` (`credits`, `available`, `reserved`, `trial`, `purchased`, `held`), `prices`, this UTC month's `usage` (`period`, `credits`, `by_project` with each project's requests and credits) and, when Checkout is configured, `stripe`: the catalog, per-pack `can_purchase`, current pending checkout and recent purchase history.
+- `GET /control/workspace/billing` returns the workspace `{id, created_at}`, its `balance` (`credits`, `available`, `reserved`, `trial`, `purchased`, `held`), `prices`, this UTC month's `usage` (`period`, `credits`, `by_project` with each project's requests and credits) and, when Checkout is configured, `stripe`: the currencies the visitor can pay in (`currencies`; in India UPI in INR and card in USD, elsewhere card in USD), the catalog with each pack's `currency`, `payment_method` and `can_purchase`, current pending checkout and recent purchase history. See [INR UPI](inr-upi-backend.md).
 - `POST /control/workspace/billing/stripe/checkout` accepts `{plan_id,idempotency_key}` with a lowercase UUID. Save the key before submitting. An open response includes a Stripe-hosted `checkout_url` in a no-store response.
 - `GET /control/workspace/billing/stripe/checkout/:key` reads saved evidence without calling Stripe. A return to the website does not update payment state.
 

@@ -5,7 +5,7 @@ import {
  stripeId,stripeObject,stripeSettings,stripeWorkspaceAllowed,verifiedStripeEvent,verifiedStripeRelay,
 } from './control-stripe-provider.mjs';
 import {StripeEvents,checkoutMatches,stripeEventSubject} from './control-stripe-events.mjs';
-import {BROKER_MAX_BODY,RELAY_PATH,STRIPE_WEBHOOK_PATH,checkoutForm,customerForm,billingCurrency,currencyPaymentMethod} from './control-stripe-broker-protocol.mjs';
+import {BROKER_MAX_BODY,RELAY_PATH,STRIPE_WEBHOOK_PATH,checkoutForm,customerForm,billingCurrency,billingCurrencies,currencyPaymentMethod} from './control-stripe-broker-protocol.mjs';
 // Stripe-hosted Checkout page paths. Stripe moved new sessions from /c/pay/ to
 // /g/pay/ (Nov 2026); both stay on checkout.stripe.com with the exact session id.
 const STRIPE_HOSTED_PATHS=Object.freeze(['/c/pay/','/g/pay/']);
@@ -87,7 +87,12 @@ export class ControlStripe {
  async billing(workspace,{country}={}){
   const config=this.settings();
   if(!config)return null;
-  const currency=billingCurrency(country),catalog=config.catalog.filter(plan=>plan.currency===currency),currencySales=currency==='usd'||config.inrSalesEnabled===true;
+  // Offer every currency the visitor may pay in whose packs exist and whose sales are open
+  // (India: UPI in INR and card in USD). With none open, the local packs show as unavailable.
+  const open=currency=>currency==='usd'||config.inrSalesEnabled===true;
+  const offered=billingCurrencies(country).filter(currency=>open(currency)&&config.catalog.some(plan=>plan.currency===currency));
+  const currencies=offered.length?offered:[billingCurrency(country)];
+  const catalog=currencies.flatMap(currency=>config.catalog.filter(plan=>plan.currency===currency));
   const sales=config.salesEnabled&&stripeWorkspaceAllowed(config,workspace),scope=[config.mode,config.accountId,workspace];
   const [drafts,history]=await Promise.all([
    this.store.pool.query(`SELECT id,operation_key,state,plan,created_at FROM control_stripe_orders
@@ -97,16 +102,16 @@ export class ControlStripe {
   ]);
   if(!sales&&!drafts.rowCount&&!history.rowCount)return null;
   const held=sales&&config.mode==='live'&&await this.purchases.paymentHeld(workspace);
-  const baseReady=sales&&!held,ready=baseReady&&currencySales;
+  const baseReady=sales&&!held;
   const row=drafts.rows[0];
   const pending=row?{plan_id:row.plan.id,currency:row.plan.currency,amount_minor:row.plan.amountMinor,credits:row.plan.credits,idempotency_key:row.operation_key,state:savedCheckoutState(row)}:null;
-  const plans=(sales?catalog:[]).map(plan=>({...planView(plan),can_purchase:ready}));
+  const plans=(sales?catalog:[]).map(plan=>({...planView(plan),payment_method:currencyPaymentMethod(plan.currency),can_purchase:baseReady&&open(plan.currency)}));
   const canResume=!!pending&&baseReady&&pending.state!=='reconciliation_required';
   const eligible=plans.some(plan=>plan.can_purchase);
   const purchases=history.rows.map(({plan,state,paid_at})=>({
    plan_id:plan.id,name:plan.name,amount_minor:plan.amountMinor,currency:plan.currency,credits:plan.credits,status:state,paid_at,
   }));
-  return {mode:config.mode,currency,plans,pending_checkout:pending,can_checkout:eligible&&!pending,can_manage:false,purchases,
+  return {mode:config.mode,currency:currencies[0],currencies,plans,pending_checkout:pending,can_checkout:eligible&&!pending,can_manage:false,purchases,
    ...(pending?{can_resume_checkout:canResume}:{}),
    ...(sales&&!eligible&&!canResume?{checkout_unavailable_reason:held?'paid_credit_payment_hold':'stripe_currency_unavailable'}:{})};
  }
@@ -168,7 +173,7 @@ export class ControlStripe {
   if(row&&(row.state==='complete'||row.state==='expired'||row.state==='failed'))return checkoutView(row,savedCheckoutState(row));
   if(!row){
    const plan=config.catalog.find(item=>item.id===planId);
-   if(!plan||plan.currency!==billingCurrency(country))fail('stripe_plan_invalid',400);
+   if(!plan||!billingCurrencies(country).includes(plan.currency))fail('stripe_plan_invalid',400);
    if(plan.currency==='inr'&&config.inrSalesEnabled!==true)fail('stripe_checkout_disabled',404);
    await this.assertNotHeld(workspace,config);
    await this.provider.assertAccount(config);

@@ -33,7 +33,7 @@ function render(root: HTMLElement, currency: BillingCurrency) {
     card.querySelector('[data-pricing-saving]')!.textContent = pack.saving ? `${pack.saving} lower unit price` : 'Entry pack';
     card.querySelector<HTMLAnchorElement>('[data-pricing-link]')!.href = '/signup?plan=' + pack.id;
   }
-  root.querySelector('[data-pricing-status]')!.textContent = currency === 'inr' ? 'Prices in INR · Pay with UPI' : 'Prices in USD · Pay by card';
+  root.querySelector('[data-pricing-status]')!.textContent = currency === 'inr' ? 'Prices in INR · Pay with UPI, or by card in USD' : 'Prices in USD · Pay by card';
   root.querySelector('[data-pricing-note]')!.textContent = `Savings compare the price per 1,000 credits with the ${formatMoney(packs[0].amount_minor, currency)} pack. Sign in to see eligibility, limits, and checkout availability.`;
   root.setAttribute('aria-busy', 'false');
 }

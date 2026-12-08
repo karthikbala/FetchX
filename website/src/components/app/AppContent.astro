@@ -38,6 +38,7 @@ const { view } = Astro.props as { view: ConsoleView };
   <section class="pp-card pp-info-card pp-stripe-billing" data-stripe-billing aria-labelledby="stripe-billing-heading" hidden>
     <div class="pp-stripe-heading"><h2 id="stripe-billing-heading">Buy credits</h2><span class="pp-soft-tag" data-stripe-mode></span></div>
     <p data-stripe-mode-help></p>
+    <fieldset class="pp-mode-field pp-stripe-methods" data-stripe-methods hidden><legend>Pay with</legend><div class="pp-mode-options" data-stripe-method-options></div></fieldset>
     <div class="pp-stripe-notice"><p data-stripe-status role="status"></p><div class="pp-stripe-actions"><button type="button" class="pp-button pp-button-secondary" data-stripe-check hidden>Check checkout status</button><button type="button" class="pp-button pp-button-primary" data-stripe-resume hidden>Resume saved checkout <Icon name="arrow" size={15}/></button></div></div>
     <p class="pp-inline-error" data-stripe-error role="alert" hidden></p>
     <div class="pp-stripe-plans" data-stripe-plans></div>

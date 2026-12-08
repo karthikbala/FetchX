@@ -3,12 +3,15 @@
 import { formatCredits, formatMoney, formatPerThousand, isBillingCurrency, type BillingCurrency } from '../data/credit-packages';
 
 type Mode = 'test' | 'live';
-type Plan = { id: string; name: string; amount_minor: number; currency: BillingCurrency; credits: number; can_purchase?: boolean };
+type PaymentMethod = 'upi' | 'card';
+type Plan = { id: string; name: string; amount_minor: number; currency: BillingCurrency; credits: number; payment_method?: PaymentMethod; can_purchase?: boolean };
 type Pending = { key: string; planId: string; state?: string; currency?: BillingCurrency; amount_minor?: number; credits?: number };
 type Purchase = Omit<Plan, 'id'> & { plan_id: string; status: 'paid' | 'test_paid_unapplied' | 'reversed'; paid_at: string };
 type Billing = {
   mode: Mode;
+  // The local currency, shown first. Visitors in India can also pay by card in USD.
   currency: BillingCurrency;
+  currencies: BillingCurrency[];
   plans: Plan[];
   purchases?: Purchase[];
   pending_checkout?: { idempotency_key: string; plan_id: string; state: string; currency?: BillingCurrency; amount_minor?: number; credits?: number } | null;
@@ -20,6 +23,8 @@ type Billing = {
 type Context = {
   workspace: string;
   stripe: Billing;
+  // The currency (and so payment method) whose packs are shown.
+  currency: BillingCurrency;
   pending: Pending | null;
   returnHint: string | null;
   notice: string;
@@ -36,6 +41,8 @@ type Options = {
 const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validKey = (value: unknown): value is string => typeof value === 'string' && keyPattern.test(value);
 const validPlanId = (value: unknown): value is string => typeof value === 'string' && /^[a-z][a-z0-9_-]{0,39}$/.test(value);
+const paymentMethodFor = (currency: BillingCurrency): PaymentMethod => currency === 'inr' ? 'upi' : 'card';
+const methodText = new Map<BillingCurrency, [string, string]>([['inr', ['UPI', 'Prices in INR']], ['usd', ['Card', 'Credit or debit card, prices in USD']]]);
 const checkoutMessages = new Map([
   ['creating', 'A checkout attempt is saved. Check its status or resume the same checkout.'],
   ['awaiting_payment', 'This checkout is awaiting payment. You can resume the saved session.'],
@@ -64,9 +71,14 @@ function isPlan(value: unknown): value is Plan {
 }
 function readBilling(value: unknown): Billing | null {
   const billing = value as Billing | null;
-  if (!billing || (billing.mode !== 'test' && billing.mode !== 'live') || !Array.isArray(billing.plans) ||
-      !isBillingCurrency(billing.currency) || !billing.plans.every(plan => isPlan(plan) && plan.currency === billing.currency)) return null;
-  return billing;
+  if (!billing || (billing.mode !== 'test' && billing.mode !== 'live') || !Array.isArray(billing.plans) || !isBillingCurrency(billing.currency)) return null;
+  // Every currency the visitor can pay in, local first. A gateway without the list offers one currency.
+  const currencies: unknown = billing.currencies === undefined ? [billing.currency] : billing.currencies;
+  if (!Array.isArray(currencies) || currencies.length < 1 || currencies.length > 2 || currencies[0] !== billing.currency ||
+      !currencies.every(isBillingCurrency) || new Set(currencies).size !== currencies.length ||
+      !billing.plans.every(plan => isPlan(plan) && currencies.includes(plan.currency) &&
+        (plan.payment_method === undefined || plan.payment_method === paymentMethodFor(plan.currency)))) return null;
+  return { ...billing, currencies };
 }
 function hostedCheckoutUrl(value: unknown, mode: Mode) {
   if (typeof value !== 'string' || value.length > 4096) return null;
@@ -84,6 +96,7 @@ function errorCode(error: unknown) {
 export function mountStripeBilling(root: HTMLElement, options: Options) {
   const find = <T extends HTMLElement = HTMLElement>(name: string) => root.querySelector<T>(`[data-stripe-${name}]`)!;
   const mode = find('mode'), modeHelp = find('mode-help'), plans = find('plans');
+  const methods = find('methods'), methodOptions = find('method-options');
   const status = find('status'), error = find('error'), history = find('history');
   const purchases = find('purchases');
   const check = find<HTMLButtonElement>('check'), resume = find<HTMLButtonElement>('resume');
@@ -135,13 +148,21 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     return !!pending && stripe.payment_hold !== true && resumable.has(pending.state || '') &&
       (remote ? remote.key === pending.key && stripe.can_resume_checkout === true : salesAvailable(stripe) && canBuy(stripe, pending.planId));
   }
-  const readinessMessages = new Map([
-    ['stripe_currency_unavailable', 'INR checkout is currently unavailable. Please check back before starting a purchase.'],
-    ['paid_credit_payment_hold', 'Billing is on hold. Contact FetchX to review this workspace’s payments.'],
-  ]);
+  function readiness(stripe: Billing) {
+    if (stripe.checkout_unavailable_reason === 'stripe_currency_unavailable')
+      return `${stripe.currency.toUpperCase()} checkout is currently unavailable. Please check back before starting a purchase.`;
+    if (stripe.checkout_unavailable_reason === 'paid_credit_payment_hold') return 'Billing is on hold. Contact FetchX to review this workspace’s payments.';
+    return '';
+  }
+  const shownPlans = (context: Context) => context.stripe.plans.filter(plan => plan.currency === context.currency);
+  // Keeps the chosen currency while it is offered; otherwise the preferred one, then the local one.
+  function chooseCurrency(context: Context, preferred?: BillingCurrency) {
+    const offered = context.stripe.currencies;
+    context.currency = preferred && offered.includes(preferred) ? preferred : offered.includes(context.currency) ? context.currency : offered[0];
+  }
   function render(context: Context) {
     const { pending, stripe, busy } = context;
-    const canStart = salesAvailable(stripe) && stripe.can_checkout === true && !pending && stripe.plans.some(plan => plan.can_purchase === true);
+    const canStart = salesAvailable(stripe) && stripe.can_checkout === true && !pending && shownPlans(context).some(plan => plan.can_purchase === true);
     const actionsDisabled = !!busy || !active(context);
     check.hidden = !pending;
     resume.hidden = !canResume(context);
@@ -152,7 +173,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       button.disabled = actionsDisabled;
     }
     status.textContent = busy || context.notice ||
-      readinessMessages.get(stripe.checkout_unavailable_reason || '') ||
+      readiness(stripe) ||
       (pending && checkoutMessages.get(pending.state || '')) ||
       (pending ? 'A checkout key is saved. Check its status to continue.' : canStart ? 'Choose a package to continue to Stripe Checkout.' :
         'Buying credits is currently unavailable for this workspace.');
@@ -160,11 +181,6 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   function configure(context: Context) {
     const stripe = context.stripe;
     mode.textContent = stripe.mode === 'test' ? 'STRIPE SANDBOX' : 'LIVE BILLING';
-    modeHelp.textContent = stripe.mode === 'test'
-      ? 'Sandbox payments use Stripe test payment details and leave the workspace balance unchanged.'
-      : stripe.currency === 'inr'
-        ? 'Prices and payment are in INR. Pay with UPI in Stripe Checkout. Purchased credits do not expire.'
-        : 'Prices and payment are in USD. Pay by card in Stripe Checkout. Purchased credits do not expire.';
     purchases.replaceChildren();
     const savedPurchases = Array.isArray(stripe.purchases) ? stripe.purchases : [];
     for (const purchase of savedPurchases) {
@@ -178,8 +194,41 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       purchases.append(item);
     }
     history.hidden = !purchases.childElementCount;
+    methodOptions.replaceChildren();
+    methods.hidden = stripe.currencies.length < 2;
+    for (const currency of stripe.currencies.length > 1 ? stripe.currencies : []) {
+      const [title, detail] = methodText.get(currency)!;
+      const label = document.createElement('label'), input = document.createElement('input');
+      const face = document.createElement('span'), name = document.createElement('strong'), note = document.createElement('small');
+      input.type = 'radio';
+      input.name = 'stripe-payment-method';
+      input.value = currency;
+      input.checked = currency === context.currency;
+      input.dataset.stripeMethod = paymentMethodFor(currency);
+      input.addEventListener('change', () => {
+        if (!input.checked || current !== context) return;
+        context.currency = currency;
+        showPlans(context);
+      });
+      name.textContent = title;
+      note.textContent = detail;
+      face.append(name, note);
+      label.append(input, face);
+      methodOptions.append(label);
+    }
+    showPlans(context);
+  }
+  // Shows the packs of the chosen currency.
+  function showPlans(context: Context) {
+    const stripe = context.stripe, currency = context.currency;
+    modeHelp.textContent = stripe.mode === 'test'
+      ? 'Sandbox payments use Stripe test payment details and leave the workspace balance unchanged.'
+      : currency === 'inr'
+        ? 'Prices and payment are in INR. Pay with UPI in Stripe Checkout. Purchased credits do not expire.'
+        : 'Prices and payment are in USD. Pay by card in Stripe Checkout. Purchased credits do not expire.';
+    const shown = shownPlans(context);
     plans.replaceChildren();
-    planButtons = stripe.plans.map(plan => {
+    planButtons = shown.map(plan => {
       const card = document.createElement('article');
       card.className = 'pp-stripe-plan';
       if (plan.id === options.preferredPlan) card.classList.add('pp-stripe-plan-preferred');
@@ -195,7 +244,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       button.textContent = `Choose ${plan.name}`;
       button.addEventListener('click', () => { void checkout(context, plan.id); });
       card.append(name, price, total);
-      const entry = stripe.plans.reduce((first, item) => item.credits < first.credits ? item : first, plan);
+      const entry = shown.reduce((first, item) => item.credits < first.credits ? item : first, plan);
       const saving = Math.round((1 - plan.amount_minor / plan.credits / (entry.amount_minor / entry.credits)) * 1000) / 10;
       if (saving > 0) {
         const discount = document.createElement('p');
@@ -225,6 +274,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     if (!updated || updated.mode !== context.stripe.mode) { reset(); return; }
     context.stripe = updated;
     if (!context.pending) context.pending = serverPending(updated);
+    chooseCurrency(context);
     configure(context);
   }
   async function applyStatus(context: Context, pending: Pending, response: Record<string, unknown>) {
@@ -344,6 +394,8 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     root.hidden = true;
     plans.replaceChildren();
     planButtons = [];
+    methodOptions.replaceChildren();
+    methods.hidden = true;
     purchases.replaceChildren();
     status.textContent = '';
     showError('');
@@ -353,10 +405,12 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     reset();
     const stripe = readBilling(value);
     if (!stripe || !options.canInteract()) return;
-    const context: Context = { workspace, stripe, pending: null, returnHint, notice: '', busy: '', poll: undefined, pollsRemaining: 6 };
+    const context: Context = { workspace, stripe, currency: stripe.currency, pending: null, returnHint, notice: '', busy: '', poll: undefined, pollsRemaining: 6 };
     returnHint = null;
     const saved = savedCheckout(context), pending = serverPending(stripe);
     context.pending = saved && pending?.key !== saved.key ? saved : pending;
+    // A pack named in the link picks its currency; otherwise an open checkout's currency, then the local one.
+    chooseCurrency(context, stripe.plans.find(plan => plan.id === options.preferredPlan)?.currency ?? context.pending?.currency);
     current = context;
     root.hidden = false;
     configure(context);

@@ -1,6 +1,6 @@
 # INR UPI backend contract
 
-India pricing uses independent one-time Stripe INR Prices; all other/unknown countries use the existing USD card offers. The control bridge supplies `X-FetchX-Client-Country` from trusted edge country metadata. Only exact `IN` selects INR. The browser submits a plan ID and idempotency key; it cannot submit an amount, currency or payment method.
+India pricing uses independent one-time Stripe INR Prices paid with UPI. Visitors in India can also pay by card with the USD offers; all other/unknown countries use only the USD card offers. The control bridge supplies `X-FetchX-Client-Country` from trusted edge country metadata. Only exact `IN` offers INR. The browser submits a plan ID and idempotency key; it cannot submit an amount, currency or payment method: the plan decides all three.
 
 | Offer ID | Currency | Minor units | Credits | Method |
 | --- | --- | ---: | ---: | --- |
@@ -13,7 +13,7 @@ India pricing uses independent one-time Stripe INR Prices; all other/unknown cou
 | credits-150000-inr | inr | 180000 | 150,000 | upi |
 | credits-1000000-inr | inr | 900000 | 1,000,000 | upi |
 
-The `stripe.currency` billing field identifies the current display currency. New `stripe.plans` contains only that currency. If the INR catalog is absent, India gets an unavailable INR catalog rather than a USD fallback. Pending checkout and checkout response fields include the saved currency, amount and credits. Historical purchase amounts retain their original currencies. Saved orders can be recovered with their original key and form after geography changes; the current country only controls creation of a new order.
+`stripe.currencies` lists the currencies the visitor can buy in now, local first: `["inr","usd"]` in India (UPI, then card) and `["usd"]` elsewhere. `stripe.currency` is its first entry, the one the console shows first, and each entry of `stripe.plans` carries its `currency` and `payment_method` (`upi` or `card`). A currency is listed only when its packs are in the catalog and its sales are open, so India pays by card in USD while INR is paused or absent. When no currency is open to the visitor, `stripe.currency` is the local currency, its packs (if any) are listed with `can_purchase: false` and `checkout_unavailable_reason` is `stripe_currency_unavailable`. A new checkout accepts a plan only in a currency the visitor's country allows. Pending checkout and checkout response fields include the saved currency, amount and credits. Historical purchase amounts retain their original currencies. Saved orders can be recovered with their original key and form after geography changes; the current country only controls creation of a new order.
 
 USD canonical forms and broker command signatures retain their existing bytes. INR canonical forms select `upi`; the Worker translates the deprecated canonical payment-method field to Stripe Endive's `allowed_payment_method_types[0]`. Amount, currency, approved Price, credit allowance and payment method are checked together. Adaptive pricing, arbitrary prices, coupons, taxes and currency conversion are not enabled by this contract.
 
