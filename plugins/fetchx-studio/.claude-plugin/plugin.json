@@ -2,7 +2,7 @@
   "name": "fetchx-studio",
   "displayName": "FetchX Studio",
   "version": "1.0.0",
-  "description": "Build web crawlers the easy way. FetchX Studio asks what data you want, finds the cheapest way to get it from the site (often free, from your own connection), checks the records against values you can see on the page, and writes a crawler that runs again with no AI. FetchX steps in only when a site blocks free requests.",
+  "description": "Build web crawlers the easy way. FetchX Studio asks what data you want, finds the cheapest way to get it from the site (often free, from your own connection), checks the records against values you can see on the page, and writes a crawler that runs again with no AI. FetchX steps in only when a site needs it to get the data.",
   "author": {
     "name": "FetchX",
     "email": "hello@fetchx.ai",
@@ -12,12 +12,9 @@
   "repository": "https://github.com/karthikbala/FetchX",
   "license": "MIT",
   "keywords": ["web-scraping", "crawler", "scraper", "data-extraction", "web-data", "datasets", "mcp", "fetchx"],
-  "icon": "./assets/icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://fetchx.ai/docs/mcp",
   "supportUrl": "https://fetchx.ai/contact",
   "privacyPolicyUrl": "https://fetchx.ai/privacy",
-  "termsOfServiceUrl": "https://fetchx.ai/terms",
-  "network": {
-    "hosts": ["mcp.fetchx.ai", "app.fetchx.ai", "fetchx.ai"]
-  }
+  "termsOfServiceUrl": "https://fetchx.ai/terms"
 }

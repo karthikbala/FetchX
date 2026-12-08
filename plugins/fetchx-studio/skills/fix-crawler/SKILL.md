@@ -1,6 +1,6 @@
 ---
 name: fix-crawler
-description: Repair a FetchX Studio crawler that stopped working, returns empty or wrong records, or started hitting a block. Use when a crawler built with FetchX Studio fails its checks, a run reports drift or "failed its checks", or the user says their crawler or scraper broke.
+description: Repair a FetchX Studio crawler that stopped working, returns empty or wrong records, or reaches a site that now needs FetchX to get the data. Use when a crawler built with FetchX Studio fails its checks, a run reports drift or "failed its checks", or the user says their crawler or scraper broke.
 ---
 
 # Fix a broken FetchX Studio crawler
@@ -23,7 +23,7 @@ Work down this list and stop at the first fix that passes verify:
 | A field is empty or missing | The site renamed a class or a JSON key | `kit probe` the page again, read where the ground-truth values sit now, and update that field's path. |
 | No records at all | The page moved its data to a script blob or an API | `kit probe`, then `kit find`. The data may now be in a different place on the same page. |
 | 404, or a redirect to the home page | The URL pattern changed | Ask the user for a current page URL, then update `endpoint.url`. |
-| 403, 429 or a bot check | The site started screening visitors | Run `kit blocked` and follow [the blocked-site steps](../build-crawler/references/blocked-sites.md). Ask the user before any FetchX step. |
+| 403, 429 or a bot check | The site started screening visitors | Run `kit blocked` and follow [the steps for sites that need FetchX](../build-crawler/references/blocked-sites.md). Ask the user before any FetchX step. |
 | Only page 1 comes back | Paging changed | `kit diff` on page 1 and page 2, then update `pagination`. |
 | Values don't match the ground truth | The user's values are out of date | Ask the user to read 2 to 4 current values off a real page, and update the contract. |
 

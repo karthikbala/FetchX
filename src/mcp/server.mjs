@@ -124,7 +124,9 @@ export function registerMcp(app, platform, {oauth}) {
     waitMs: Number.isSafeInteger(config.mcp.waitSeconds) ? config.mcp.waitSeconds * 1000 : 45_000});
   const base = new URL(config.mcp.resource).origin;
   const studio = studioEnabled(config) ? createStudio({knowledge: platform.studio, kits: platform.studioKits, ledger: platform.ledger, base}) : null;
-  const toolList = Object.freeze(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]);
+  // annotations.title repeats each tool's title: some directories read the name from the annotations.
+  const toolList = Object.freeze((studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST])
+    .map((tool) => Object.freeze({...tool, annotations: {title: tool.title, ...tool.annotations}})));
   const instructions = instructionsFor(Boolean(studio));
   const path = new URL(config.mcp.resource).pathname;
   registerOpenAiChallenge(app, config);

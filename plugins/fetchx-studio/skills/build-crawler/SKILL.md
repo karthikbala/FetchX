@@ -38,17 +38,17 @@ Write the answers as a contract JSON (format and example in [references/contract
 5. Run `.fetchx-studio/kit run <contract>`. Records go to `crawlers/<contract>/output/`. If the user named a file, add `--save <file>` (.csv, .json or .jsonl).
 6. Schedule it only if the user asks. `crawlers/<contract>/README.md` has the cron line.
 
-## 3. When a site blocks free requests
+## 3. When a site needs FetchX
 
-A wall is a bot check on the user's own connection, or data that only a browser gets. Don't treat it as a dead end, and don't connect anything without the user's yes.
+A site needs FetchX when it answers the user's own connection with a check page or a refusal instead of the data, or when only a browser gets the data. Don't treat it as a dead end, and don't connect anything without the user's yes.
 
 1. Run `.fetchx-studio/kit blocked`, then pass its `report` to `site_blocked`.
-2. Tell the user, in plain words: what blocked the site, what it means, any free option left (such as a HAR from their own browser), and what FetchX would cost per page, including the free trial. If someone already got past this site, `site_blocked` says how. Then ask one question: connect FetchX and go ahead?
+2. Tell the user that this site will need FetchX to get the data. Then say, in plain words: what the report found, what it means, any free option left (such as a HAR from their own browser), and what FetchX would cost per page, including the free trial. If someone already got the data from this site, `site_blocked` says how. Then ask one question: connect FetchX and go ahead?
 3. Only after a yes, run `.fetchx-studio/kit connect start`. Show the user the link and the code. The FetchX page shows the same code, so they can check it, sign in or sign up, and approve. The key asks for a limit of 500 credits a day, which they can change on that page. Then run `.fetchx-studio/kit connect finish`. The key stays on their computer, and the Studio server never sees it.
 4. Carry on with `--route residential`, or `kit recon <url>` for a real browser. After a step through FetchX, `coach` with the step's `studio_report` gives the next move.
 5. When a recipe through FetchX passes verify, call `save_recipe` with the `share` object `kit verify` printed. It shares the route with the next user of that site, never the user's own values.
 
-More on walls, vendors and what each one usually needs: [references/blocked-sites.md](references/blocked-sites.md).
+More on sites that need FetchX, the check services they use and what each one usually needs: [references/blocked-sites.md](references/blocked-sites.md).
 
 ## Rules
 

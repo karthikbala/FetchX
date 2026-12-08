@@ -1,6 +1,6 @@
-# When a site blocks free requests
+# When a site needs FetchX
 
-Most sites answer a plain request from the user's own connection, and the kit never needs FetchX. This file covers the rest: what a wall is, the free options to try first, and what FetchX does when they run out.
+Most sites answer a plain request from the user's own connection, and the kit never needs FetchX. This file covers the rest: what the kit's verdicts mean, the free options to try first, and what FetchX does when they run out.
 
 ## What the kit's verdict means
 

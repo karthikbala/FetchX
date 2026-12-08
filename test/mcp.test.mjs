@@ -105,7 +105,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   // Every tool carries a title, the hints the directories read, and (FetchX's) the sign-in it needs.
   for (const tool of anonymousList.body.result.tools) {
     assert.ok(tool.title && typeof tool.annotations.readOnlyHint === 'boolean' && typeof tool.annotations.destructiveHint === 'boolean'
-      && typeof tool.annotations.openWorldHint === 'boolean', tool.name);
+      && typeof tool.annotations.openWorldHint === 'boolean' && tool.annotations.title === tool.title, tool.name);
     assert.deepEqual(tool._meta.securitySchemes, [{type: 'oauth2', scopes: ['fetch:write', 'fetch:read', 'usage:read']}], tool.name);
   }
   const wrong = await mcp.post({jsonrpc: '2.0', id: 1, method: 'tools/list'}, {token: 'fxa_' + 'a'.repeat(43)});
