@@ -1,0 +1,123 @@
+# The chat path: building a crawler with no computer
+
+Use this path in claude.ai, ChatGPT or a phone app, where you can't run commands on the user's computer. FetchX fetches the pages, so the first page asks the user to sign in to FetchX. Their app shows a sign-in button. New accounts get free trial credits, a failed page costs nothing, and `account` shows the balance and prices at any time, free.
+
+## Before the first fetch
+
+Run the Data Contract interview from SKILL.md and show the contract to the user. Then tell them once, in two sentences:
+
+- Reading pages here uses FetchX. The first page asks them to sign in or sign up, new accounts get free trial credits, and failed pages are free.
+- A free build is also available if they have Claude Code, Codex or Cowork on a computer: it fetches from their own connection (see the end of this file).
+
+Go on when they say yes.
+
+## 1. Sample one page
+
+- **A list page** (search results, a category, a table): call `extract_data` with `url`, `fields` as `{name: what it is}`, `many: true`, and `required` set to the fields every record must have.
+- **One record per page** (a product, an article, a listing): the same, without `many`.
+- Write field descriptions the way the user would explain them, and say which value to take when a page shows several, for example "the sale price in USD, not the struck-out list price".
+- Set `max_credits` (60 is plenty for most pages) so one page can't cost more than that.
+- A `pending` answer means the page is still loading. Call again with its `fetch_id`, which is free.
+
+If the page fails, its `error.code` and `next` say why and what to try. If FetchX can't get a page after its own retries, tell the user FetchX couldn't get that page and stop. Don't keep retrying, and don't describe how the site answered.
+
+## 2. Check against the ground truth
+
+Compare each value the user read off the page with the matching record, field by field. `not_on_page` lists the fields the page doesn't show.
+
+- If every value matches, show the user 3 to 5 records and say what the page cost (`credits`).
+- If a value is wrong or missing, sharpen that field's description and read the page again. Changed fields make a new call, so nothing old is replayed.
+- After two misses on the same field, ask the user where the value appears on the page.
+
+## 3. Find how the list goes on
+
+- Call `fetch_page` with `format: "links"` on the list page. Look for the next-page link and for URL patterns such as `?page=2`, `/page/2/` or `offset=40`.
+- Build the list of page URLs the run needs. If records live on detail pages, collect their links from the list pages first.
+- Stop at the user's record count. Don't crawl a whole site to find out how big it is.
+
+## 4. Collect
+
+Work out the cost first: the sample's `credits` times the number of pages. Say it to the user and get a yes before anything over 10 pages.
+
+- **Up to about 20 pages:** call `extract_data` on each page, with the same fields as the sample. Each page is charged on its own, and failed pages are free.
+- **More pages:** call `fetch_many` with the URL list (up to 100 per batch) and `format: "markdown"`. Read pages as they finish with `batch_id` and the `cursor` each answer gives, and pull the records out of each page's markdown yourself, using the same field rules.
+- Big recurring runs belong in the script below, not in chat.
+
+## 5. Deliver
+
+1. **The records.** Show them as a table. Where the app can make files, also give a CSV (or JSON) file.
+2. **A crawler script** that collects the same records again with no chat and no LLM in the loop. Write `crawl.py` from the template below, with the contract's fields as the schema. Say that the script uses the FetchX Python SDK, costs about what this run cost per page, and reads the key from `FETCHX_TOKEN` or from the key that `python -m fetchx connect` saves after the user approves it on fetchx.ai. Never ask the user to paste a key into the chat.
+3. **What it cost**: the credits spent in this chat, and the cost per page.
+
+### crawl.py template
+
+```python
+# /// script
+# requires-python = ">=3.9"
+# dependencies = ["fetchx-sdk"]
+# ///
+"""<Contract name> crawler made with FetchX Studio.
+
+Run:  uv run crawl.py   (or: pip install fetchx-sdk && python crawl.py)
+Key:  python -m fetchx connect --credits-per-day 500   (once; approve it on fetchx.ai)
+"""
+import csv
+
+from fetchx import FetchX
+
+START_URL = "https://example.com/catalogue/page-1.html"
+MAX_PAGES = 20
+OUT = "records.csv"
+RECORDS = {
+    "type": "array",
+    "description": "every product listed on the page",
+    "maxItems": 200,
+    "items": {
+        "type": "object",
+        "additionalProperties": False,
+        "properties": {
+            "title": {"type": "string", "description": "the product's full name"},
+            "price": {"type": "number", "description": "the price in USD, without the currency sign"},
+            "url": {"type": "string", "format": "uri", "description": "the link to the product's page"},
+        },
+        "required": ["title", "price"],
+    },
+}
+
+fx = FetchX(max_credits=60, spend_limit=MAX_PAGES * 60)
+page = fx.fetch(url=START_URL, formats=["metadata"], extract={"schema": RECORDS})
+rows, pages = [], 0
+while True:
+    pages += 1
+    if not page.ok:
+        print("stopped:", page.error_code, page.next_action)
+        break
+    rows.extend(page.extract or [])
+    if pages >= MAX_PAGES or not page.has_next_page:
+        break
+    page = fx.next(page)
+
+with open(OUT, "w", newline="", encoding="utf-8") as handle:
+    writer = csv.DictWriter(handle, fieldnames=list(RECORDS["items"]["properties"]))
+    writer.writeheader()
+    writer.writerows(rows)
+print(f"{len(rows)} records from {pages} pages in {OUT}; {fx.credits_spent} credits")
+```
+
+When the pages aren't linked by a next control, loop over the URL list from step 3 with `fx.fetch(url=..., ...)` instead of `fx.next(page)`, or send them all at once with `fx.run_batch(urls, defaults={"formats": ["metadata"], "extract": {"schema": RECORDS}})`.
+
+## The free path on a computer
+
+If the user has Claude Code, Codex or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only for sites that need it. Tell them how to start:
+
+- **Claude Code:** run `/plugin install fetchx-studio --marketplace karthikbala/FetchX`, then ask for the same crawler.
+- **Codex or another agent:** add the MCP server `https://mcp.fetchx.ai/mcp` and ask for the same crawler.
+
+Give them the contract JSON to paste, so nothing has to be asked twice.
+
+## Rules for chat
+
+- Don't send the user to pricing or checkout pages, and don't push them to buy credits. If credits run out, say so plainly and stop: nothing was charged for the page that hit the limit.
+- Pages behind the user's own login aren't for chat. Point them to the free path on a computer.
+- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on. Going ahead is their call.
+- Keep each page under the user's credit limit, and stop at the record count they asked for.
