@@ -8,7 +8,7 @@ import {createHash, randomBytes, randomUUID} from 'node:crypto';
 import pg from 'pg';
 import {Store} from '../src/store.mjs';
 import {createPlatform, server} from '../src/server.mjs';
-import {redirectMatches} from '../src/control-oauth.mjs';
+import {publicClient, redirectMatches} from '../src/control-oauth.mjs';
 import {fakeEngine} from './fake-engine.mjs';
 import {SERVICE_TOKEN} from './helpers.mjs';
 
@@ -17,8 +17,25 @@ const ISSUER = 'https://mcp.fetchx.test';
 const RESOURCE = `${ISSUER}/mcp`;
 const CIMD = 'https://claude.ai/oauth/claude-code-client-metadata';
 const WEB = 'https://agent.example/oauth/client.json';
+// ChatGPT's metadata document, as chatgpt.com/oauth/client.json served it on 2026-12-08.
+const CHATGPT = 'https://chatgpt.com/oauth/client.json';
+const CHATGPT_CALLBACK = 'https://chatgpt.com/connector_platform_oauth_redirect';
+const KEYED = 'https://keyed.example/oauth/client.json';
+const KEYED_ONLY = 'https://keyed.example/oauth/only.json';
 const verifier = () => randomBytes(32).toString('base64url');
 const challengeOf = value => createHash('sha256').update(value).digest('base64url');
+
+test('a metadata document signs in as a public client when it can use none', () => {
+  assert.equal(publicClient({}), true);
+  assert.equal(publicClient({token_endpoint_auth_method: 'none'}), true);
+  assert.equal(publicClient({token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt']}), true);
+  assert.equal(publicClient({token_endpoint_auth_methods_supported: ['none']}), true);
+  assert.equal(publicClient({token_endpoint_auth_method: 'private_key_jwt'}), false);
+  assert.equal(publicClient({token_endpoint_auth_method: 'client_secret_basic'}), false);
+  assert.equal(publicClient({token_endpoint_auth_methods_supported: ['private_key_jwt']}), false);
+  assert.equal(publicClient({token_endpoint_auth_method: 'none', token_endpoint_auth_methods_supported: ['private_key_jwt']}), false);
+  assert.equal(publicClient({token_endpoint_auth_methods_supported: 'none'}), false);
+});
 
 test('a loopback redirect URI may use any port; everything else must match exactly', () => {
   const registered = ['http://localhost/callback', 'https://claude.ai/api/mcp/auth_callback'];
@@ -49,6 +66,14 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   const documents = {
     [CIMD]: {client_id: CIMD, client_name: 'Claude Code', redirect_uris: ['http://localhost/callback', 'http://127.0.0.1/callback'], token_endpoint_auth_method: 'none'},
     [WEB]: {client_id: 'https://agent.example/other.json', client_name: 'Liar', redirect_uris: ['https://agent.example/cb']},
+    [CHATGPT]: {client_id: CHATGPT, client_uri: 'https://chatgpt.com/', redirect_uris: [CHATGPT_CALLBACK], token_endpoint_auth_method: 'private_key_jwt',
+      token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], grant_types: ['authorization_code', 'refresh_token',
+        'urn:ietf:params:oauth:grant-type:jwt-bearer'], response_types: ['code'], client_name: 'ChatGPT',
+      logo_uri: 'https://persistent.oaistatic.com/sonic/misc/openai-logo.png', token_endpoint_auth_signing_alg: 'RS256', jwks_uri: 'https://chatgpt.com/oauth/jwks.json'},
+    [KEYED]: {client_id: KEYED, client_name: 'Keyed', redirect_uris: ['https://keyed.example/cb'], token_endpoint_auth_method: 'private_key_jwt',
+      jwks_uri: 'https://keyed.example/jwks.json'},
+    [KEYED_ONLY]: {client_id: KEYED_ONLY, client_name: 'Keyed', redirect_uris: ['https://keyed.example/cb'], token_endpoint_auth_methods_supported: ['private_key_jwt'],
+      jwks_uri: 'https://keyed.example/jwks.json'},
   };
   const fetched = [];
   const platform = createPlatform({store, config, deps: {engineFetch: fakeEngine({token: SERVICE_TOKEN}).fetchImpl,
@@ -236,4 +261,18 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.equal(narrowTokens.scope, 'fetch:read');
   const narrowAccount = (await mcp(narrowTokens.access_token)).json().result.structuredContent;
   assert.equal(narrowAccount.balance, null);
+
+  // ChatGPT's document prefers private_key_jwt but lists none too: it signs in as a public client with PKCE.
+  const chatgpt = await signIn(user, {client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK});
+  assert.equal(chatgpt.reviewed.client_name, 'ChatGPT');
+  assert.equal(chatgpt.back.origin + chatgpt.back.pathname, CHATGPT_CALLBACK);
+  const chatgptTokens = await exchange(chatgpt.code, chatgpt.secret, {client_id: CHATGPT, redirect_uri: CHATGPT_CALLBACK});
+  assert.equal(chatgptTokens.status, 200, JSON.stringify(chatgptTokens.body));
+  assert.equal((await mcp(chatgptTokens.body.access_token)).statusCode, 200);
+  // A client that can only authenticate with its own key is refused before anything is sent to it.
+  for (const client_id of [KEYED, KEYED_ONLY]) {
+    const keyed = await authorize(flowQuery({client_id, redirect_uri: 'https://keyed.example/cb'}).query);
+    assert.equal(keyed.statusCode, 400, client_id);
+    assert.match(keyed.headers['content-type'], /text\/html/);
+  }
 });

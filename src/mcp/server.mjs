@@ -40,7 +40,8 @@ const FETCHX_INSTRUCTIONS = 'FetchX\'s tools read web pages, including JavaScrip
   + 'and account for the balance and prices. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
   + 'Only fetch pages the user asked for or that their task needs.';
 const STUDIO_INSTRUCTIONS = 'FetchX Studio builds web crawlers from the data the user describes. When you can run commands on the user\'s computer, '
-  + 'studio_start gives the Studio kit, which builds and verifies the crawler there for free; site_blocked, coach and save_recipe are for sites that block free requests. ';
+  + 'studio_start gives the Studio kit, which builds and verifies the crawler there for free; site_blocked, coach and save_recipe are for sites that block free requests. '
+  + 'In a chat app that can\'t run commands, read the user\'s pages with extract_data instead of giving them commands. ';
 const instructionsFor = studio => (studio ? STUDIO_INSTRUCTIONS : '') + FETCHX_INSTRUCTIONS;
 
 const SIGN_IN_NEEDED = 'Sign in to FetchX to use this tool';

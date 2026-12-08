@@ -152,6 +152,20 @@ export async function fetchClientMetadata(url, {resolve = host => lookup(host, {
 const clientName = value => typeof value === 'string' && value.trim() && value.trim().length <= 80 && !/[\u0000-\u001f\u007f]/.test(value)
   ? value.trim() : null;
 
+// Whether a metadata document's client can sign in as a public client (no
+// client authentication, PKCE), the only kind FetchX's token endpoint takes.
+// A document may list the methods it can use (OpenID Connect RP Metadata
+// Choices); the server then picks one it supports and the single
+// token_endpoint_auth_method is only the client's preference. ChatGPT's lists
+// ["none", "private_key_jwt"] and prefers private_key_jwt, and it uses none
+// with a server that offers only none. Without a list, the single method
+// decides (absent means none, as FetchX has always read it).
+export function publicClient(document) {
+  const methods = document.token_endpoint_auth_methods_supported;
+  if (methods !== undefined) return Array.isArray(methods) && methods.includes('none');
+  return document.token_endpoint_auth_method === undefined || document.token_endpoint_auth_method === 'none';
+}
+
 // The redirect URIs a client may use: https, or http on a loopback address
 // (the same rule as Connect's return addresses).
 function redirectUris(value) {
@@ -282,8 +296,7 @@ export class ControlOAuth {
     }
     const uris = plain(document) ? redirectUris(document.redirect_uris) : null;
     const name = plain(document) ? clientName(document.client_name) : null;
-    const publicClient = plain(document) && (document.token_endpoint_auth_method === undefined || document.token_endpoint_auth_method === 'none');
-    if (!plain(document) || document.client_id !== clientId || !uris || !name || !publicClient) return null;
+    if (!plain(document) || document.client_id !== clientId || !uris || !name || !publicClient(document)) return null;
     const client = {client_id: clientId, client_name: name, redirect_uris: uris};
     if (this.cache.size > 200) this.cache.clear();
     this.cache.set(clientId, {client, until: Date.now() + METADATA_CACHE_MS});
