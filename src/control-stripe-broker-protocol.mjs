@@ -18,7 +18,10 @@ export const PACK_OFFERS=Object.freeze(Object.fromEntries([
 ])));
 // The USD packs, which the payments worker requires in live mode.
 export const PACK_AMOUNTS=Object.freeze(Object.fromEntries(Object.entries(PACK_OFFERS).filter(([,v])=>v.currency==='usd').map(([id,v])=>[id,v.amountMinor])));
-export const billingCurrency=country=>country==='IN'?'inr':'usd';
+// Visitors in India choose UPI in INR or card in USD; every other or unknown country pays by card in USD.
+// The first currency is the local one the console shows first.
+export const billingCurrencies=country=>country==='IN'?['inr','usd']:['usd'];
+export const billingCurrency=country=>billingCurrencies(country)[0];
 export const currencyPaymentMethod=currency=>currency==='inr'?'upi':currency==='usd'?'card':null;
 export const EVENT_SUBJECTS=Object.freeze({
  'checkout.session.completed':'checkout.session',

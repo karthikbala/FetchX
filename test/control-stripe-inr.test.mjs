@@ -96,8 +96,9 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   assert.equal((await usage()).available,11000,'the trial and the purchase share one balance');
  });
  await t.test('INR UPI validates canonical evidence and grants once after actual success',async()=>{
-  const india=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(india.currency,'inr');assert.equal(india.plans.length,4);assert.ok(india.plans.every(p=>p.currency==='inr'));
-  await assert.rejects(start('credits-10000',randomUUID(),'IN'),{code:'stripe_plan_invalid'});await assert.rejects(start('credits-10000-inr'),{code:'stripe_plan_invalid'});
+  const india=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(india.currency,'inr');assert.deepEqual(india.currencies,['inr','usd']);
+  assert.deepEqual(india.plans.map(p=>p.currency+'/'+p.payment_method),[...Array(4).fill('inr/upi'),...Array(4).fill('usd/card')]);assert.ok(india.plans.every(p=>p.can_purchase));
+  await assert.rejects(start('credits-10000-inr'),{code:'stripe_plan_invalid'});await assert.rejects(start('credits-10000-inr',randomUUID(),'US'),{code:'stripe_plan_invalid'});
   await start('credits-10000-inr',randomUUID(),'IN');const session=last();assert.equal(session.currency,'inr');assert.equal(session.amount_total,17500);
   Object.assign(session,{status:'complete',url:null});assert.equal((await deliver('checkout.session.completed',session)).result.applied,1);assert.equal((await usage()).purchased,10000);
   inr=settle(session);assert.match(inr.charge.id,/^py_/);assert.match(usd.charge.id,/^ch_/);inr.charge.payment_method_details.type='card';const rejected=await deliver('checkout.session.async_payment_succeeded',session);assert.equal(rejected.result.pending,1);assert.equal((await usage()).purchased,10000);
@@ -105,6 +106,22 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   await deliver('checkout.session.completed',session);await deliver('checkout.session.async_payment_succeeded',session);assert.equal((await usage()).purchased,20000);
   const grant=(await store.pool.query('SELECT currency,amount_minor,credits FROM paid_credit_grants WHERE checkout_session_id=$1',[session.id])).rows[0];
   assert.deepEqual(grant,{currency:'inr',amount_minor:17500,credits:'10000'});
+ });
+ await t.test('a visitor in India can pay by card in USD through the same card checkout',async()=>{
+  const workspace=workspaces[1],balance=()=>ledger.balance(projects[1]),before=(await balance()).purchased;
+  const india=await stripe.billing(workspace,{country:'IN'});assert.ok(india.plans.some(p=>p.id==='credits-50000'&&p.payment_method==='card'&&p.can_purchase));
+  const key=randomUUID(),created=await start('credits-50000',key,'IN',workspace);assert.equal(created.currency,'usd');assert.equal(created.amount_minor,800);
+  const session=last(),sent=new URLSearchParams(wire.at(-1).body);
+  assert.equal(session.currency,'usd');assert.equal(sent.get('allowed_payment_method_types[0]'),'card');assert.equal(sent.has('allowed_payment_method_types[1]'),false);
+  const saved=(await store.pool.query('SELECT request_body FROM control_stripe_orders WHERE operation_key=$1',[key])).rows[0].request_body;
+  assert.equal(new URLSearchParams(saved).get('payment_method_types[0]'),'card');
+  const paid=settle(session);paid.charge.payment_method_details.type='upi';
+  const rejected=await deliver('checkout.session.completed',session);assert.equal(rejected.result.pending,1);assert.equal((await balance()).purchased,before,'a UPI charge cannot fund a USD card pack');
+  paid.charge.payment_method_details.type='card';assert.equal((await stripe.reconcile({eventId:rejected.event.id})).applied,1);
+  assert.equal((await balance()).purchased,before+50000);assert.equal((await stripe.status(workspace,key)).state,'paid');
+  const grant=(await store.pool.query('SELECT currency,amount_minor,credits FROM paid_credit_grants WHERE checkout_session_id=$1',[session.id])).rows[0];
+  assert.deepEqual(grant,{currency:'usd',amount_minor:800,credits:'50000'});
+  assert.ok((await stripe.billing(workspace,{country:'IN'})).can_checkout);
  });
  await t.test('UPI refund status is read fresh and clearing its hold cannot clear an existing dispute',async()=>{
   const refund={id:id('pyr'),object:'refund',amount:1,currency:'inr',charge:inr.charge.id,payment_intent:inr.intent.id,status:'pending'};objects.set('/refunds/'+refund.id,refund);
@@ -118,12 +135,17 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
  await t.test('INR sales can pause independently while USD sales and saved INR Checkout recovery remain available',async()=>{
   const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last();stripeConfig.inrSalesEnabled=false;
   const india=await stripe.billing(workspaces[0],{country:'IN'}),usa=await stripe.billing(workspaces[1],{country:'US'});
-  assert.equal(india.currency,'inr');assert.ok(india.plans.every(p=>!p.can_purchase));assert.equal(india.can_resume_checkout,true);
+  // India keeps paying by card in USD while INR is paused.
+  assert.equal(india.currency,'usd');assert.deepEqual(india.currencies,['usd']);assert.ok(india.plans.every(p=>p.currency==='usd'&&p.can_purchase));
+  assert.equal(india.can_resume_checkout,true);assert.equal(india.can_checkout,false,'the saved INR checkout stays the open one');
   assert.equal((await start('credits-10000-inr',key,'IN')).checkout_url,session.url);assert.equal(usa.can_checkout,true);
   session.status='expired';session.url=null;await deliver('checkout.session.expired',session);
   await assert.rejects(start('credits-10000-inr',randomUUID(),'IN'),{code:'stripe_checkout_disabled'});
-  assert.equal((await stripe.billing(workspaces[0],{country:'IN'})).checkout_unavailable_reason,'stripe_currency_unavailable');
-  stripeConfig.inrSalesEnabled=true;
+  const card=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(card.can_checkout,true);assert.equal(card.checkout_unavailable_reason,undefined);
+  stripeConfig.catalog=catalog.filter(p=>p.currency==='inr');
+  const none=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(none.currency,'inr');assert.equal(none.plans.length,4);assert.ok(none.plans.every(p=>!p.can_purchase));
+  assert.equal(none.checkout_unavailable_reason,'stripe_currency_unavailable');
+  stripeConfig.catalog=catalog;stripeConfig.inrSalesEnabled=true;
  });
  await t.test('UPI QR failure keeps an open Checkout recoverable until real Session expiry',async()=>{
   const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last(),intentId=id('pi');session.payment_intent=intentId;

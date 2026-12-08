@@ -301,9 +301,10 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
   const prior=lastSession();prior.status='expired';prior.url=null;await receive('checkout.session.expired',prior);
   config.controlPlane.stripe={...settings('live'),inrSalesEnabled:true,catalog:[PLAN,INR_PLAN]};
   const india={'x-fetchx-client-country':'IN'},indiaBilling=await control('GET',path,a.actor,undefined,india);
-  assert.equal(indiaBilling.json().stripe.currency,'inr');assert.deepEqual(indiaBilling.json().stripe.plans.map(p=>p.id),[INR_PLAN.id]);
-  assert.deepEqual((await readBilling()).stripe.plans.map(p=>p.id),[PLAN.id]);
-  assert.equal((await control('POST',checkout,a.actor,{idempotency_key:randomUUID(),plan_id:PLAN.id},india)).statusCode,400);
+  // India chooses UPI in INR or card in USD; elsewhere only card in USD.
+  assert.equal(indiaBilling.json().stripe.currency,'inr');assert.deepEqual(indiaBilling.json().stripe.currencies,['inr','usd']);
+  assert.deepEqual(indiaBilling.json().stripe.plans.map(p=>[p.id,p.payment_method]),[[INR_PLAN.id,'upi'],[PLAN.id,'card']]);
+  assert.deepEqual((await readBilling()).stripe.plans.map(p=>p.id),[PLAN.id]);assert.deepEqual((await readBilling()).stripe.currencies,['usd']);
   assert.equal((await start(randomUUID(),a.actor,INR_PLAN.id)).statusCode,400);
   const key=randomUUID(),before=(await balance()).purchased,created=await control('POST',checkout,a.actor,{idempotency_key:key,plan_id:INR_PLAN.id},india);
   assert.equal(created.statusCode,200,created.body);assert.equal(created.json().currency,'inr');

@@ -139,6 +139,7 @@ try {
   await page.locator('[data-signup-verify] button').click();
   await expect(page).toHaveURL(base + '/app/billing?plan=credits-50000');
   await expect(stripe('mode')).toHaveText('STRIPE SANDBOX');
+  await expect(stripe('methods')).toBeHidden();
   await expect(balance('total')).toHaveText(['20', '20']);
   await expect(balance('trial')).toHaveText(['20', '20']);
   await expect(balance('purchased')).toHaveText(['0', '0']);

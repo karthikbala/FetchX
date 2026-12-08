@@ -5,7 +5,7 @@ import {paymentWorker} from '../payments-worker/worker.mjs';
 import {ControlStripe} from '../src/control-stripe.mjs';
 import {stripeEventSubject} from '../src/control-stripe-events.mjs';
 import {StripeProvider,stripeSettings,verifiedStripeRelay} from '../src/control-stripe-provider.mjs';
-import {BROKER_PATH,RELAY_PATH,STRIPE_VERSION,audience,brokerMessage,checkoutForm,customerForm,epoch,PACK_OFFERS,billingCurrency} from '../src/control-stripe-broker-protocol.mjs';
+import {BROKER_PATH,RELAY_PATH,STRIPE_VERSION,audience,brokerMessage,checkoutForm,customerForm,epoch,PACK_OFFERS,billingCurrency,billingCurrencies} from '../src/control-stripe-broker-protocol.mjs';
 
 const workerOrigin='https://payments.example',websiteOrigin='https://www.example',relayUrl='https://gateway.example'+RELAY_PATH;
 const stripeOrigin='https://api.stripe.com/v1';
@@ -288,20 +288,30 @@ test('INR broker Checkout keeps rupees, UPI and the immutable request key throug
  }
 });
 
-test('approved offer currencies cannot be substituted and country selection never falls back from India to USD',async()=>{
+test('approved offer currencies cannot be substituted and India chooses UPI in INR or card in USD',async()=>{
  const f=fixture({offer:inrPlan}),workspace=f.config.controlPlane.stripe.allowedWorkspaces[0];
  f.config.controlPlane.stripe.catalog=[plan,inrPlan];
  const store={pool:{query:async()=>({rows:[],rowCount:0})}};
  const billing=new ControlStripe({store,config:f.config,paidCreditReady:async()=>true});
  const india=await billing.billing(workspace,{country:'IN'}),other=await billing.billing(workspace,{country:'US'}),unknown=await billing.billing(workspace);
- assert.equal(india.currency,'inr');assert.deepEqual(india.plans.map(p=>p.id),[inrPlan.id]);
- assert.equal(other.currency,'usd');assert.deepEqual(other.plans.map(p=>p.id),[plan.id]);assert.deepEqual(unknown,other);
- await assert.rejects(billing.checkout({workspace,key:randomUUID(),planId:plan.id,origin:websiteOrigin,country:'IN'}),{code:'stripe_plan_invalid'});
+ assert.equal(india.currency,'inr');assert.deepEqual(india.currencies,['inr','usd']);
+ assert.deepEqual(india.plans.map(p=>[p.id,p.payment_method,p.can_purchase]),[[inrPlan.id,'upi',true],[plan.id,'card',true]]);
+ assert.equal(other.currency,'usd');assert.deepEqual(other.currencies,['usd']);assert.deepEqual(other.plans.map(p=>[p.id,p.payment_method]),[[plan.id,'card']]);assert.deepEqual(unknown,other);
  await assert.rejects(billing.checkout({workspace,key:randomUUID(),planId:inrPlan.id,origin:websiteOrigin,country:'US'}),{code:'stripe_plan_invalid'});
+ await assert.rejects(billing.checkout({workspace,key:randomUUID(),planId:inrPlan.id,origin:websiteOrigin}),{code:'stripe_plan_invalid'});
+ // Without INR packs, India still pays by card in USD.
  f.config.controlPlane.stripe.catalog=[plan];
- const missing=await billing.billing(workspace,{country:'IN'});assert.equal(missing.currency,'inr');assert.deepEqual(missing.plans,[]);
+ const cardOnly=await billing.billing(workspace,{country:'IN'});assert.equal(cardOnly.currency,'usd');assert.deepEqual(cardOnly.currencies,['usd']);
+ assert.deepEqual(cardOnly.plans.map(p=>p.id),[plan.id]);assert.equal(cardOnly.checkout_unavailable_reason,undefined);
+ // With no currency open to the visitor, the local packs show as unavailable.
+ f.config.controlPlane.stripe.catalog=[inrPlan];
+ const missing=await billing.billing(workspace,{country:'US'});assert.equal(missing.currency,'usd');assert.deepEqual(missing.plans,[]);
  assert.equal(missing.checkout_unavailable_reason,'stripe_currency_unavailable');
- assert.equal(billingCurrency('XX'),'usd');
+ f.config.controlPlane.stripe.inrSalesEnabled=false;
+ const paused=await billing.billing(workspace,{country:'IN'});assert.equal(paused.currency,'inr');assert.deepEqual(paused.currencies,['inr']);
+ assert.deepEqual(paused.plans.map(p=>[p.id,p.can_purchase]),[[inrPlan.id,false]]);assert.equal(paused.checkout_unavailable_reason,'stripe_currency_unavailable');
+ f.config.controlPlane.stripe.inrSalesEnabled=true;
+ assert.equal(billingCurrency('XX'),'usd');assert.deepEqual(billingCurrencies('IN'),['inr','usd']);assert.deepEqual(billingCurrencies(undefined),['usd']);
  for(const fields of [{currency:'usd'},{amountMinor:200},{credits:50000},{id:plan.id}]){
   f.config.controlPlane.stripe.catalog=[{...inrPlan,...fields}];assert.equal(stripeSettings(f.config),null);
  }
