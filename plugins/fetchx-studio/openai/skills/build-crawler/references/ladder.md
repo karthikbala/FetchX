@@ -20,7 +20,7 @@ Work up from the top and stop at the first tier that returns the ground-truth va
   - `kit probe <url>` on endpoints the page's scripts mention. `start` lists them.
   - `kit recon <url>`: FetchX renders the page in a real browser (paid, needs FetchX) and shows where the values sit and which of the page's own requests carried them.
 - **Tier 3:** `kit replay <ref>` sends a found request again without a browser. Replay it exactly as found first, even if some headers look empty. `kit minimize <ref>` drops every header and parameter the site doesn't need. `kit diff <ref1> <ref2>` on page 1 and page 2 shows the paging parameter.
-- **Tier 4:** a token in the page or from a public endpoint goes in `auth_strategy` as `session_handoff`. Never use the user's own login, and never a bot-check clearance cookie.
+- **Tier 4:** a token in the page or from a public endpoint goes in `auth_strategy` as `session_handoff`. Never use the user's own login, and never a clearance cookie (cf_clearance, datadome, _abck, _px and the like).
 
 ## Patterns that pay off
 
