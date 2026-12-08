@@ -1,0 +1,7 @@
+{
+ "version": "0.6.0+02cf0d25c3",
+ "sha256": "b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1",
+ "bytes": 201798,
+ "file": "studio_kit.py",
+ "built_from": "FetchX Studio 8ffa856 (python -m studio.kit.build)"
+}

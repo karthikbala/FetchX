@@ -193,6 +193,10 @@ async function main() {
   if (budgets.rejected.length) process.stderr.write(`budgets_rejected:${budgets.rejected.join(',')}\n`);
   const platform = createPlatform({store, config});
   if (!platform.engine.configured) process.stderr.write('engine_not_configured\n');
+  // The Studio kit this release ships (studio_start hands it out).
+  await platform.studioKits.installBundled()
+    .then(kit => kit.installed && process.stderr.write(`studio_kit_installed:${kit.version}\n`))
+    .catch(error => process.stderr.write(`studio_kit_install_failed:${error.message}\n`));
   const app = server(platform);
   const events = eventsServer(platform);
   platform.webhooks.start();

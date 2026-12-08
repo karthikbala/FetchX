@@ -68,15 +68,25 @@ A sign-in is a key in the app's own project (named after the app), so the consol
 
 FetchX Studio's free tools (`studio_start`, `site_blocked`, `coach`, `save_recipe`) run in the gateway. Their shared site knowledge is in the platform database: `studio_site_events` (what users met on a site: domain, status codes, bot-check vendor, what was tried; deleted after 90 days) and `studio_routes` (routes that got past a blocked site, stripped of anything personal; a route that needs a login keeps no recipe). Nothing in either names a user, project, key or address.
 
-`studio_start` hands out the Studio kit: one Python file, built from [karthikbala/fetchx-studio](https://github.com/karthikbala/fetchx-studio) and served at `https://mcp.fetchx.ai/kit/studio_kit.py` (and `/kit/version.json`). Until one is installed, `studio_start` and the download answer `studio_kit_unavailable`. To ship a kit, build it in a Studio checkout with Python 3.10+ and the FetchX SDK installed, then install it inside the platform container:
+`studio_start` hands out the Studio kit: one Python file that the user's coding agent runs on the user's own computer, served at `https://mcp.fetchx.ai/kit/studio_kit.py` (and `/kit/version.json`). Each release ships one, `src/mcp/studio-kit/studio_kit.py` with its `version.json`, and the gateway installs it when it starts if the database doesn't hold that version yet (the log says `studio_kit_installed:<version>`; `studio_kit_install_failed:<why>` if it couldn't). Until a kit is installed, `studio_start` and the download answer `studio_kit_unavailable`.
+
+To ship a new kit, build it in a FetchX Studio checkout with Python 3.10+, `fetchx-sdk<0.3` and `pydantic`, copy both files over the ones in `src/mcp/studio-kit/`, set `built_from` in `version.json` to the Studio commit, and release FetchX:
 
 ```
 python -m studio.kit.build out/                     # in the Studio checkout: out/studio_kit.py and out/version.json
-sudo docker exec -i crawling-platform-gateway-1 node src/operator.mjs studio-kit install - < out/studio_kit.py
-sudo docker exec crawling-platform-gateway-1 node src/operator.mjs studio-kit list
 ```
 
-The gateway hands out the newest install within a minute. `studio-kit use <version>` goes back to an earlier one. Check that `curl -s https://mcp.fetchx.ai/kit/version.json` shows the version and SHA-256 that `version.json` in `out/` shows.
+The platform suite (`test/studio.test.mjs`) checks that the file matches `version.json`. After the deploy, `curl -s https://mcp.fetchx.ai/kit/version.json` shows the version and SHA-256 from `version.json`.
+
+Operators can also hand out another kit without a release, inside the platform container (the newest install is handed out within a minute):
+
+```
+sudo docker exec -i crawling-platform-gateway-1 node src/operator.mjs studio-kit install - < out/studio_kit.py
+sudo docker exec crawling-platform-gateway-1 node src/operator.mjs studio-kit list
+sudo docker exec crawling-platform-gateway-1 node src/operator.mjs studio-kit use <version>   # back to an earlier kit
+```
+
+Going back with `use` holds across restarts until a release ships a kit with a new version.
 
 ## Directory review accounts
 

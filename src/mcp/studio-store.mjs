@@ -8,12 +8,16 @@
 //                       anything personal; a route that needs a login keeps
 //                       only its route class and cost, never the recipe.
 //   studio_kits         the Studio kit (one Python file) that studio_start
-//                       hands out, installed by an operator
-//                       (`node src/operator.mjs studio-kit install <file>`).
+//                       hands out. Each release ships one (studio-kit/ here)
+//                       and installs it at start; an operator can install
+//                       another (`node src/operator.mjs studio-kit install`).
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
 
 const EVENT_DAYS = 90;
 const MAX_KIT_BYTES = 8 * 1024 * 1024;
+export const BUNDLED_KIT = fileURLToPath(new URL('./studio-kit/studio_kit.py', import.meta.url));
 
 export async function initStudio(pool) {
   await pool.query(`
@@ -150,6 +154,18 @@ export class StudioKits {
         installed_by = EXCLUDED.installed_by, installed_at = now()`, [kit.version, kit.sha256, kit.bytes, body, actor]);
     this.cached = null;
     return kit;
+  }
+
+  // The kit this release ships, installed when the database doesn't hold it
+  // yet (a new release's kit becomes the one handed out). Going back to an
+  // earlier kit with `use` holds until a release brings a new one.
+  async installBundled(file = BUNDLED_KIT) {
+    const body = await readFile(file);
+    const kit = readKit(body);
+    const {rows: [row]} = await this.pool.query('SELECT sha256 FROM studio_kits WHERE version = $1', [kit.version]);
+    if (row?.sha256 === kit.sha256) return {...kit, installed: false};
+    await this.install(body, 'release');
+    return {...kit, installed: true};
   }
 
   // Hands out an installed kit again (going back to an earlier one).

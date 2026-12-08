@@ -7,7 +7,7 @@
 //                                  directory review accounts (password sign-in, capped workspace);
 //                                  create and reset print the password once
 //   studio-kit install <file|-> | list | use <version>
-//                                  the Studio kit studio_start hands out (built from karthikbala/fetchx-studio)
+//                                  the Studio kit studio_start hands out (each release ships one, src/mcp/studio-kit/)
 // Provider rules, probes and site knowledge are the engine's (its own operator CLI, or the admin portal).
 import {readFile} from 'node:fs/promises';
 import {Store} from './store.mjs';

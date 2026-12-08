@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {databaseUrl, openStore, platformFor, testConfig, TOKEN} from './helpers.mjs';
 import {fingerprint, needsLogin, normalizeRecipe, REMOVED, sameSite, siteOf, stripRecipe} from '../src/mcp/studio-recipe.mjs';
-import {readKit} from '../src/mcp/studio-store.mjs';
+import {BUNDLED_KIT, readKit} from '../src/mcp/studio-store.mjs';
 import {fit} from '../src/mcp/studio.mjs';
 
 const RESOURCE = 'https://mcp.fetchx.test/mcp';
@@ -293,6 +293,27 @@ test('Studio: with no kit installed, studio_start and the download say so; a lat
   assert.equal((await off.inject({method: 'GET', url: '/kit/studio_kit.py'})).statusCode, 404);
   const unknown = await client(off).post({jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'studio_start', arguments: {}}});
   assert.match(unknown.body.error.message, /Unknown tool/);
+});
+
+test('the kit this release ships matches its version file; the gateway installs it once and a later use holds', {skip: !databaseUrl}, async t => {
+  const body = readFileSync(BUNDLED_KIT);
+  const meta = JSON.parse(readFileSync(new URL('../src/mcp/studio-kit/version.json', import.meta.url), 'utf8'));
+  const kit = readKit(body);
+  assert.deepEqual(kit, {version: meta.version, sha256: meta.sha256, bytes: meta.bytes});
+  assert.match(body.toString('utf8', 0, 4096), /Nothing here calls the Studio server/);
+  const {app, platform, mcp} = await studioPlatform(t, mcpConfig(), {kit: false});
+  assert.deepEqual(await platform.studioKits.installBundled(), {...kit, installed: true});
+  assert.deepEqual(await platform.studioKits.installBundled(), {...kit, installed: false});
+  const served = await app.inject({method: 'GET', url: '/kit/version.json'});
+  assert.deepEqual(served.json(), {version: kit.version, sha256: kit.sha256, bytes: kit.bytes, url: 'https://mcp.fetchx.test/kit/studio_kit.py'});
+  const file = await app.inject({method: 'GET', url: '/kit/studio_kit.py'});
+  assert.equal(createHash('sha256').update(file.rawPayload).digest('hex'), kit.sha256);
+  assert.equal((await mcp.call('studio_start', {})).kit.version, kit.version);
+  // An operator going back to another kit holds across restarts until a release brings a new one.
+  await platform.studioKits.install(KIT, 'test');
+  await platform.studioKits.installBundled();
+  assert.equal((await platform.studioKits.list())[0].version, '0.6.0+abc123');
+  assert.equal((await platform.studioKits.list()).find(row => row.version === kit.version).installed_by, 'release');
 });
 
 test('Studio: a starting recipe goes out whole, never cut; one too large to send whole is not offered', {skip: !databaseUrl}, async t => {
