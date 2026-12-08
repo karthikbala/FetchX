@@ -26,7 +26,9 @@ const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const keyColumns=limits=>({credit_limit_day:limits?.credits_per_day??null,credit_limit_month:limits?.credits_per_month??null,expires_at:limits?.expires_at??null});
 const limitsOf=value=>plain(value)?{credits_per_day:value.credits_per_day??null,credits_per_month:value.credits_per_month??null,expires_at:value.expires_at??null}:{...NO_LIMITS};
 const RETURN_CODE=/^[a-f0-9]{64}$/;
-export const RETURN_STATE=/^[\x21-\x7e]{1,512}$/;
+// The state an app gets back: printable ASCII, up to 4096 characters (ChatGPT's
+// app connector sends about 760).
+export const RETURN_STATE=/^[\x21-\x7e]{1,4096}$/;
 export const CONNECT_SCOPES=SCOPES;
 // How long an OAuth authorization code works once the user approves.
 export const OAUTH_CODE_TTL=300;

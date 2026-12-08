@@ -209,7 +209,7 @@ test('Connect requires account approval, issues once under concurrency, and hono
    await error(startReturning({return_to}),400,'return_to_invalid');
   await error(startReturning({state:'abc'}),400,'return_state_invalid');
   await error(startReturning({return_to:'https://studio.example/back',state:'has space'}),400,'return_state_invalid');
-  await error(startReturning({return_to:'https://studio.example/back',state:'x'.repeat(513)}),400,'return_state_invalid');
+  await error(startReturning({return_to:'https://studio.example/back',state:'x'.repeat(4097)}),400,'return_state_invalid');
   for(const return_to of ['http://127.0.0.1:53121/callback','http://localhost:9/cb?x=1','http://[::1]:8080/','https://localhost:3000/cb'])
    assert.equal(returnAddress(return_to),return_to,return_to);
   // Starts are rate limited per address; this test's own budget.

@@ -13,6 +13,8 @@ import {crc32, deflateRawSync} from 'node:zlib';
 
 const ROOT = fileURLToPath(new URL('../plugins/fetchx-studio/', import.meta.url));
 const MCP_URL = 'https://mcp.fetchx.ai/mcp';
+const OAUTH_AUTHORIZE = 'https://mcp.fetchx.ai/oauth/authorize';
+const OAUTH_TOKEN = 'https://mcp.fetchx.ai/oauth/token';
 const CLAUDE_ONLY = new Set(['.claude-plugin', '.mcp.json', 'agents']);
 const LIMITS = {displayName: 30, shortDescription: 30, longDescription: 4000, developerName: 80};
 const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL'];
@@ -59,7 +61,11 @@ export function check() {
   const [server] = servers;
   if (server?.type !== 'streamable-http' || server?.url !== MCP_URL) fail(`mcp.json server must be streamable-http at ${MCP_URL}`);
   if (server?.headers && Object.keys(server.headers).length) fail('mcp.json server must not carry headers');
-  if (server?.extensions?.['com.openai']?.auth?.type !== 'mixed') fail('mcp.json auth must be mixed (free Studio tools, sign-in for FetchX tools)');
+  const auth = server?.extensions?.['com.openai']?.auth;
+  if (auth?.type !== 'mixed') fail('mcp.json auth must be mixed (free Studio tools, sign-in for FetchX tools)');
+  // OpenAI's upload check refuses OAuth (and mixed) auth that doesn't name both endpoints.
+  if (auth?.authorizationUrl !== OAUTH_AUTHORIZE || auth?.tokenUrl !== OAUTH_TOKEN) fail(`mcp.json auth must declare authorizationUrl ${OAUTH_AUTHORIZE} and tokenUrl ${OAUTH_TOKEN}`);
+  if (!['cimd', 'dcr', 'provided'].includes(auth?.client?.mode)) fail('mcp.json auth.client.mode must be cimd, dcr or provided');
   const claudeServers = Object.values(claudeMcp.mcpServers ?? {});
   if (claudeServers.length !== 1 || claudeServers[0].type !== 'http' || claudeServers[0].url !== MCP_URL) fail(`.mcp.json must declare one http server at ${MCP_URL}`);
 
