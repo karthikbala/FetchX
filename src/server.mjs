@@ -17,6 +17,7 @@ import {FetchFront} from './fetch/front.mjs';
 import {WebhookSender} from './fetch/webhooks.mjs';
 import {BatchRunner, BatchService} from './fetch/batches.mjs';
 import {FeedbackService} from './fetch/feedback.mjs';
+import {StudioKits, StudioKnowledge} from './mcp/studio-store.mjs';
 import {BrowserSessionFront, refuseUpgrade} from './fetch/browser-sessions.mjs';
 import {registerApi, registerRequestIds, apiError, API_SCOPES, ANY_SCOPE, UNAVAILABLE_RETRY_SECONDS} from './api/v1.mjs';
 import {registerLifecycle} from './api/lifecycle.mjs';
@@ -52,8 +53,9 @@ export function createPlatform({store, config, deps = {}}) {
   if (mcpSettings(config)?.consentOrigin && platform.controlIdentity) {
     platform.oauth = new ControlOAuth({identity: platform.controlIdentity, config, ...(deps.oauthFetchMetadata ? {fetchMetadata: deps.oauthFetchMetadata} : {})});
   }
-  // How /mcp reaches FetchX Studio's server for its free tools (tests pass a fake).
-  if (deps.studioFetch) platform.studioFetch = deps.studioFetch;
+  // FetchX Studio: the shared site knowledge behind its free tools on /mcp, and the kit they hand out.
+  platform.studio = new StudioKnowledge(store.pool);
+  platform.studioKits = new StudioKits(store.pool);
   platform.batchRunner = new BatchRunner({batches: platform.batches, engine: platform.engine, intervalMs: deps.batchIntervalMs});
   platform.batches.kickRunner = () => { if (platform.batchRunner.timer) void platform.batchRunner.kick(); };
   platform.webhooks = new WebhookSender({store, front: platform.front, batches: platform.batches, config, intervalMs: deps.webhookIntervalMs,
@@ -191,6 +193,10 @@ async function main() {
   if (budgets.rejected.length) process.stderr.write(`budgets_rejected:${budgets.rejected.join(',')}\n`);
   const platform = createPlatform({store, config});
   if (!platform.engine.configured) process.stderr.write('engine_not_configured\n');
+  // The Studio kit this release ships (studio_start hands it out).
+  await platform.studioKits.installBundled()
+    .then(kit => kit.installed && process.stderr.write(`studio_kit_installed:${kit.version}\n`))
+    .catch(error => process.stderr.write(`studio_kit_install_failed:${error.message}\n`));
   const app = server(platform);
   const events = eventsServer(platform);
   platform.webhooks.start();
@@ -209,7 +215,7 @@ async function main() {
   const refresh = setInterval(() => loadBudgets(store.pool, config).catch(() => process.stderr.write('budgets_refresh_failed\n')),
     30_000);
   refresh.unref();
-  const retention = setInterval(() => Promise.all([platform.front.prune(), platform.batches.prune(), platform.feedback.prune()])
+  const retention = setInterval(() => Promise.all([platform.front.prune(), platform.batches.prune(), platform.feedback.prune(), platform.studio.prune()])
     .catch(() => process.stderr.write('retention_failed\n')), 3_600_000);
   retention.unref();
   const port = (name, fallback) => {

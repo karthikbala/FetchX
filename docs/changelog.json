@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.28.1",
+      "date": "2026-12-08",
+      "title": "FetchX Studio's free tools answered by FetchX",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "FetchX Studio's free tools on https://mcp.fetchx.ai/mcp (studio_start, site_blocked, coach, save_recipe) are answered by FetchX itself, from FetchX Studio's shared site knowledge, instead of a separate Studio server; they still need no sign-in. studio_start links to the Studio kit at https://mcp.fetchx.ai/kit/studio_kit.py (its version and SHA-256 at /kit/version.json), and answers the error code studio_kit_unavailable while no kit is available. save_recipe's answer adds shared (false when the recipe needs a login and is kept private), and a shared recipe keeps no free-text notes."
+        }
+      ]
+    },
+    {
       "version": "1.28.0",
       "date": "2026-12-07",
       "title": "More challenges solved in the browser: GeeTest, Lemin, AWS WAF's CAPTCHA page, reCAPTCHA Enterprise and HUMAN's Press & Hold",

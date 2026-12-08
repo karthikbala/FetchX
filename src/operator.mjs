@@ -6,6 +6,8 @@
 //   review-accounts create <email> [credits] [days] | list | reset <email> [days] | end <email>
 //                                  directory review accounts (password sign-in, capped workspace);
 //                                  create and reset print the password once
+//   studio-kit install <file|-> | list | use <version>
+//                                  the Studio kit studio_start hands out (each release ships one, src/mcp/studio-kit/)
 // Provider rules, probes and site knowledge are the engine's (its own operator CLI, or the admin portal).
 import {readFile} from 'node:fs/promises';
 import {Store} from './store.mjs';
@@ -15,6 +17,7 @@ import {grantOperator, revokeOperator, listOperators} from './control-admin.mjs'
 import {ControlIdentity} from './control-identity.mjs';
 import {ReviewAccounts} from './control-review.mjs';
 import {loadBudgets} from './budgets.mjs';
+import {StudioKits} from './mcp/studio-store.mjs';
 
 const loadConfig = async () => JSON.parse(await readFile(process.env.PLATFORM_CONFIG ?? '/run/secrets/platform.json', 'utf8'));
 const actor = process.env.FETCHX_OPERATOR ?? 'operator-cli';
@@ -68,8 +71,17 @@ try {
     else if (action === 'reset') print(await accounts.reset({email: arg, days: number(rest[0])}));
     else if (action === 'end') print(await accounts.end({email: arg}));
     else throw new Error('usage: review-accounts create <email> [credits] [days] | list | reset <email> [days] | end <email>');
+  } else if (command === 'studio-kit') {
+    const kits = new StudioKits(store.pool);
+    if (action === 'install' && arg) {
+      const chunks = [];
+      if (arg === '-') for await (const chunk of process.stdin) chunks.push(chunk);
+      print(await kits.install(arg === '-' ? Buffer.concat(chunks) : await readFile(arg), actor));
+    } else if (action === 'list') print(await kits.list());
+    else if (action === 'use' && arg) print(await kits.use(arg, actor));
+    else throw new Error('usage: studio-kit install <file|-> | list | use <version>');
   } else {
-    throw new Error('usage: status | credits <workspace|project> <n> <note> | workspaces | operators ... | review-accounts ...');
+    throw new Error('usage: status | credits <workspace|project> <n> <note> | workspaces | operators ... | review-accounts ... | studio-kit ...');
   }
 } finally {
   await store.close();

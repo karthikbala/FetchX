@@ -46,10 +46,10 @@ In Claude and ChatGPT, `extract_data` shows its records as a card in the chat: a
 
 Only in apps that can run commands (Claude Code, Cowork, Codex):
 
-- **The Studio kit.** `studio_start` gives a link to one Python file served by FetchX Studio, with its SHA-256. The install command downloads it into `.fetchx-studio/` in your project, checks the hash and runs it with [uv](https://docs.astral.sh/uv/), which installs its Python packages. The kit's source is readable in that file.
+- **The Studio kit.** `studio_start` gives a link to one Python file served from mcp.fetchx.ai, with its SHA-256. The install command downloads it into `.fetchx-studio/` in your project, checks the hash and runs it with [uv](https://docs.astral.sh/uv/), which installs its Python packages. The kit's source is readable in that file.
 - **Requests to the site** go from your own connection, like a browser visit.
 - **Files** the kit writes: `.fetchx-studio/` (its state, git-ignored) and `crawlers/<name>/` (the crawler, its README and its output).
-- **A FetchX key**, only if you approve one on fetchx.ai for a blocked site. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it), and never sent to the Studio server.
+- **A FetchX key**, only if you approve one on fetchx.ai for a blocked site. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it), and never sent to FetchX Studio's tools.
 
 ## What is sent, and to whom
 
@@ -57,7 +57,7 @@ Only in apps that can run commands (Claude Code, Cowork, Codex):
   - `studio_start`: the name of your agent, if it gives one.
   - `site_blocked`: a report with the site's domain, the HTTP statuses, the bot-check vendor, the names of your fields and which steps were tried. It never holds a page, a URL path, a cookie or a value you gave.
   - `coach`: the same kind of summary for one step.
-  - `save_recipe`: the working route, with cookies, authorization, tokens and your own values (search terms, IDs and the values you read off a page) removed, on your computer and again on the server. A route that needs a login is never handed to another user.
+  - `save_recipe`: the working route, with cookies, authorization, tokens and your own values (search terms, IDs and the values you read off a page) removed, on your computer and again on the server, along with any notes. A route that needs a login is never handed to another user.
 - **To FetchX** (after you sign in): the URLs and options of each fetch. FetchX fetches the page and keeps the result for its retention period. When you ask for JSON, the page text is sent through OpenRouter to the AI model that reads it, with data collection denied. Your headers, cookies and keys are never sent there.
 - **Your own cookies or Authorization header** are sent only when you say yes. Bot-check clearance cookies and personal logins are never used for a route.
 

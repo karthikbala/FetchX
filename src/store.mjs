@@ -6,6 +6,7 @@ import {initControlAdmin} from './control-admin.mjs';
 import {initControlStripe} from './control-stripe.mjs';
 import {initPurchases} from './billing/purchases.mjs';
 import {initLedger} from './billing/ledger.mjs';
+import {initStudio} from './mcp/studio-store.mjs';
 import {migrateWorkspaces} from './billing/workspaces.mjs';
 import {initFetchFront} from './fetch/front.mjs';
 import {initBatches} from './fetch/batches.mjs';
@@ -76,6 +77,7 @@ export class Store {
     await initFeedback(this.pool);
     await initBudgets(this.pool);
     await initStatus(this.pool);
+    await initStudio(this.pool);
   }
 
   async close() {

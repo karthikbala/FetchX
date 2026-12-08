@@ -68,7 +68,8 @@ test('fields become an extract schema: one record, every record, required fields
 test('MCP: sign-in challenge, both eras, header checks and the four tools', {skip: !databaseUrl}, async t => {
   const store = await openStore();
   await setCredits(store, 100_000);
-  const {app, engine} = await platformFor(store, {config: mcpConfig(), script: request => {
+  // Studio's tools off (config.mcp.studio.enabled false): only FetchX's four.
+  const {app, engine} = await platformFor(store, {config: mcpConfig({studio: {enabled: false}}), script: request => {
     if (request.url.includes('blocked')) return {status: 'failed', error_code: 'blocked', page_status: 'challenge'};
     if (request.url.includes('slow')) return {hold: new Promise(() => {})};
     if (request.extract) return {extract: {title: 'Data', price: null}, extract_tokens: 1200};
@@ -264,56 +265,6 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.ok(Array.isArray(account.connection.scopes));
   assert.equal(account.balance.credits >= 0, true);
   assert.ok(account.prices.per_page.http >= 1);
-});
-
-test('MCP: Studio\'s free tools are listed first and forwarded with no sign-in and nothing about the caller', {skip: !databaseUrl}, async t => {
-  const store = await openStore();
-  const sent = [];
-  const studioFetch = async (url, init) => {
-    sent.push({url, init, body: JSON.parse(init.body)});
-    const {params, id} = JSON.parse(init.body);
-    if (params.name === 'coach') return new Response('upstream broke', {status: 502});
-    if (params.name === 'save_recipe') return Response.json({jsonrpc: '2.0', id, error: {code: -32602, message: 'recipe doesn\'t validate'}});
-    const text = JSON.stringify({kit: {version: '0.7.0', url: 'https://studio.fetchx.test/kit/studio_kit.py'}, next: 'Install the kit.'});
-    return Response.json({jsonrpc: '2.0', id, result: {content: [{type: 'text', text}], isError: false}});
-  };
-  const {app, engine} = await platformFor(store, {config: mcpConfig({studio: {url: 'https://studio.fetchx.test/mcp', timeoutSeconds: 5}}), deps: {studioFetch}});
-  t.after(async () => { await app.close(); await store.close(); });
-  const mcp = client(app);
-
-  const list = await mcp.legacy('tools/list', undefined, {token: null});
-  assert.deepEqual(list.body.result.tools.map(tool => tool.name), ['studio_start', 'site_blocked', 'coach', 'save_recipe', 'fetch_page', 'extract_data', 'fetch_many', 'account']);
-  for (const tool of list.body.result.tools) {
-    assert.ok(tool.title && typeof tool.annotations.readOnlyHint === 'boolean' && typeof tool.annotations.destructiveHint === 'boolean', tool.name);
-    assert.ok(tool.name.length <= 64 && tool.description.length > 40, tool.name);
-    assert.equal(tool._meta.securitySchemes[0].type, tool.name.match(/^(studio_start|site_blocked|coach|save_recipe)$/) ? 'noauth' : 'oauth2', tool.name);
-  }
-  const init = await mcp.legacy('initialize', {protocolVersion: '2025-06-18'}, {token: null});
-  assert.match(init.body.result.instructions, /FetchX Studio builds web crawlers/);
-
-  // No token, and none sent on: Studio gets the tool's arguments only.
-  const started = await mcp.legacy('tools/call', {name: 'studio_start', arguments: {agent: 'claude-code'}}, {token: null});
-  assert.equal(started.status, 200);
-  assert.equal(started.body.result.isError, false);
-  assert.equal(started.body.result.structuredContent.kit.version, '0.7.0');
-  assert.equal(sent[0].url, 'https://studio.fetchx.test/mcp');
-  assert.deepEqual(sent[0].body.params, {name: 'studio_start', arguments: {agent: 'claude-code'}});
-  assert.equal(sent[0].init.headers.authorization, undefined);
-  assert.equal(sent[0].init.redirect, 'error');
-  // Signed in: still forwarded without the token.
-  const signedIn = await mcp.modern('tools/call', {name: 'studio_start', arguments: {}});
-  assert.equal(signedIn.body.result.isError, false);
-  assert.equal(sent[1].init.headers.authorization, undefined);
-  assert.equal(JSON.stringify(sent[1]).includes(TOKEN), false);
-
-  // Studio down or refusing: an isError result, never a crash.
-  const down = await mcp.legacy('tools/call', {name: 'coach', arguments: {studio_report: {domain: 'example.com'}}}, {token: null});
-  assert.equal(down.body.result.isError, true);
-  assert.equal(down.body.result.structuredContent.error.code, 'studio_unavailable');
-  const refused = await mcp.legacy('tools/call', {name: 'save_recipe', arguments: {recipe: {}, fields: []}}, {token: null});
-  assert.equal(refused.body.result.isError, true);
-  assert.equal(refused.body.result.structuredContent.error.code, 'invalid_arguments');
-  assert.equal(engine.jobs.size, 0);
 });
 
 test('MCP: the OpenAI domain challenge is served only when configured', {skip: !databaseUrl}, async t => {
