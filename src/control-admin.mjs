@@ -95,7 +95,7 @@ export function registerAdminRoutes(route,{gateway,config,authenticated,body,noQ
   noQuery(req);await operator(req);
   const engine=await gateway.engine.admin('GET','/budgets');
   await loadBudgets(store.pool,gateway.config);
-  return {budgets:[...(engine.budgets??[]),...listBudgets(gateway.config).map(b=>({...b,used:null}))],autoscaler:engine.autoscaler??null};
+  return {budgets:[...(engine.budgets??[]),...listBudgets(gateway.config).map(b=>({...b,used:null}))],autoscaler:engine.autoscaler??null,accounts:engine.accounts??null};
  });
  route('PUT','/admin/budgets/:key',async req=>{
   noQuery(req);const auth=await operator(req),key=budgetKey(req.params.key),input=body(req,Object.keys(req.body??{}));
