@@ -12,12 +12,9 @@
   "repository": "https://github.com/karthikbala/FetchX",
   "license": "MIT",
   "keywords": ["web-scraping", "crawler", "scraper", "data-extraction", "web-data", "datasets", "mcp", "fetchx"],
-  "icon": "./assets/icon.png",
+  "icon": "./.claude-plugin/icon.png",
   "documentationUrl": "https://fetchx.ai/docs/mcp",
   "supportUrl": "https://fetchx.ai/contact",
   "privacyPolicyUrl": "https://fetchx.ai/privacy",
-  "termsOfServiceUrl": "https://fetchx.ai/terms",
-  "network": {
-    "hosts": ["mcp.fetchx.ai", "app.fetchx.ai", "fetchx.ai"]
-  }
+  "termsOfServiceUrl": "https://fetchx.ai/terms"
 }

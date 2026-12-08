@@ -3,33 +3,40 @@
 //   node scripts/plugin-package.mjs check            checks both manifests, the skills and the listing limits
 //   node scripts/plugin-package.mjs openai <out.zip> also writes the ZIP for platform.openai.com/plugins
 //
-// The plugin folder serves two directories. Claude reads .claude-plugin/plugin.json and .mcp.json (and the
-// agents/ folder); OpenAI reads the Agent Plugins manifest plugin.json and mcp.json. OpenAI's ZIP leaves the
-// Claude-only files out, since its portal wants skills only (agents become skills) and exactly one server.
-// Files under openai/ replace the file at the same path in OpenAI's ZIP, and OPENAI_OMIT leaves files out:
-// OpenAI's skill review refuses advice on getting past a site's bot checks, which the Claude skills keep.
+// plugins/fetchx-studio is the Claude plugin, and Claude's directory scans that whole folder, so it holds only
+// what Claude reads: .claude-plugin/plugin.json, .mcp.json, agents/, skills/ and assets/. OpenAI's ZIP is
+// built from it plus plugins/fetchx-studio-openai: that folder holds OpenAI's Agent Plugins manifest
+// (plugin.json, mcp.json) and files that replace the Claude plugin's file at the same path. The ZIP leaves the
+// Claude-only files out, since OpenAI's portal wants skills only (agents become skills) and exactly one
+// server, and OPENAI_OMIT leaves out the Claude skills' advice on sites that need FetchX, which OpenAI's
+// skill review refused.
 import {readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {crc32, deflateRawSync} from 'node:zlib';
 
-const ROOT = fileURLToPath(new URL('../plugins/fetchx-studio/', import.meta.url));
+const PLUGINS = fileURLToPath(new URL('../plugins/', import.meta.url));
+const CLAUDE_DIR = 'fetchx-studio';
+const OPENAI_DIR = 'fetchx-studio-openai';
+const ROOT = join(PLUGINS, CLAUDE_DIR);
+const OPENAI_ROOT = join(PLUGINS, OPENAI_DIR);
 const MCP_URL = 'https://mcp.fetchx.ai/mcp';
 const OAUTH_AUTHORIZE = 'https://mcp.fetchx.ai/oauth/authorize';
 const OAUTH_TOKEN = 'https://mcp.fetchx.ai/oauth/token';
 const CLAUDE_ONLY = new Set(['.claude-plugin', '.mcp.json', 'agents']);
-const OPENAI_DIR = 'openai';
+// Files of the OpenAI folder that the Claude plugin has no counterpart for.
+const OPENAI_ADDS = new Set(['plugin.json', 'mcp.json']);
 const OPENAI_OMIT = new Set(['skills/build-crawler/references/blocked-sites.md']);
 const LIMITS = {displayName: 30, shortDescription: 30, longDescription: 4000, developerName: 80};
 const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL'];
 const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]{16})/;
 
-const json = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'));
+const json = (path, root = ROOT) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 
-function files(dir = ROOT) {
+function files(root = ROOT, dir = root) {
   return readdirSync(dir).sort().flatMap(name => {
     const path = join(dir, name);
-    return statSync(path).isDirectory() ? files(path) : [relative(ROOT, path).split(sep).join('/')];
+    return statSync(path).isDirectory() ? files(root, path) : [relative(root, path).split(sep).join('/')];
   });
 }
 
@@ -50,9 +57,9 @@ export function check() {
   const problems = [];
   const fail = message => problems.push(message);
   const claude = json('.claude-plugin/plugin.json');
-  const openai = json('plugin.json');
+  const openai = json('plugin.json', OPENAI_ROOT);
   const claudeMcp = json('.mcp.json');
-  const openaiMcp = json('mcp.json');
+  const openaiMcp = json('mcp.json', OPENAI_ROOT);
 
   if (claude.name !== openai.name) fail(`plugin names differ: ${claude.name} and ${openai.name}`);
   if (claude.version !== openai.version) fail(`versions differ: ${claude.version} and ${openai.version}`);
@@ -100,9 +107,10 @@ export function check() {
     if (ui[field] && !/^#[0-9A-Fa-f]{6}$/.test(ui[field])) fail(`interface.${field} must be #RRGGBB`);
   }
   const all = files();
+  const openaiTree = openaiFiles();
   for (const field of ['logo', 'composerIcon']) {
     const path = ui[field] ?? '';
-    if (!path.startsWith('./assets/') || !all.includes(path.slice(2))) fail(`interface.${field} must name a file under ./assets/`);
+    if (!path.startsWith('./assets/') || !openaiTree.includes(path.slice(2))) fail(`interface.${field} must name a file under ./assets/`);
   }
   if (claude.icon && !all.includes(claude.icon.replace(/^\.\//, ''))) fail('.claude-plugin/plugin.json icon is missing');
 
@@ -114,13 +122,11 @@ export function check() {
     if (!meta?.name || meta.name !== folder) fail(`${path}: frontmatter name must be ${folder}`);
     if (!meta?.description || meta.description.length > 1024) fail(`${path}: frontmatter needs a description of at most 1024 characters`);
   }
-  // Links are checked in each directory's own tree: Claude's (everything outside openai/) and OpenAI's ZIP.
-  const claudeTree = all.filter(path => path.split('/')[0] !== OPENAI_DIR);
-  const openaiTree = openaiFiles();
+  // Links are checked in each directory's own tree: the Claude plugin folder and OpenAI's ZIP.
   const linkCheck = (tree, source, label) => {
     for (const path of tree) {
       if (!/\.(md|json|svg)$/.test(path)) continue;
-      const text = readFileSync(join(ROOT, source(path)), 'utf8');
+      const text = readFileSync(join(PLUGINS, source(path)), 'utf8');
       if (SECRET.test(text)) fail(`${source(path)} looks like it holds a key or secret`);
       for (const [, link] of text.matchAll(/\]\(((?!https?:|#|mailto:)[^)\s]+)\)/g)) {
         const target = relative(ROOT, join(ROOT, path, '..', link.split('#')[0])).split(sep).join('/');
@@ -128,29 +134,28 @@ export function check() {
       }
     }
   };
-  linkCheck(claudeTree, path => path, '');
+  linkCheck(all, path => `${CLAUDE_DIR}/${path}`, '');
   linkCheck(openaiTree, openaiSource, 'OpenAI ZIP: ');
-  for (const path of all.filter(path => path.startsWith(`${OPENAI_DIR}/`))) {
-    if (!all.includes(path.slice(OPENAI_DIR.length + 1))) fail(`${path} overrides nothing`);
+  for (const path of files(OPENAI_ROOT)) {
+    if (!OPENAI_ADDS.has(path) && !all.includes(path)) fail(`${OPENAI_DIR}/${path} replaces nothing in ${CLAUDE_DIR}`);
   }
   for (const path of openaiTree.filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))) {
-    const meta = frontmatter(readFileSync(join(ROOT, openaiSource(path)), 'utf8'));
+    const meta = frontmatter(readFileSync(join(PLUGINS, openaiSource(path)), 'utf8'));
     if (meta?.name !== path.split('/')[1] || !meta?.description || meta.description.length > 1024) fail(`OpenAI ZIP: ${path} needs its name and a description`);
   }
   return problems;
 }
 
-// The files OpenAI's ZIP holds: everything but the Claude-only ones and OPENAI_OMIT, with openai/ overrides.
+// The files OpenAI's ZIP holds: the Claude plugin's files but the Claude-only ones and OPENAI_OMIT, plus the
+// OpenAI folder's own.
 export function openaiFiles() {
-  const all = files();
-  const own = all.filter(path => path.startsWith(`${OPENAI_DIR}/`)).map(path => path.slice(OPENAI_DIR.length + 1));
-  const base = all.filter(path => !CLAUDE_ONLY.has(path.split('/')[0]) && path.split('/')[0] !== OPENAI_DIR && !OPENAI_OMIT.has(path));
-  return [...new Set([...base, ...own])].sort();
+  const base = files().filter(path => !CLAUDE_ONLY.has(path.split('/')[0]) && !OPENAI_OMIT.has(path));
+  return [...new Set([...base, ...files(OPENAI_ROOT)])].sort();
 }
 
-// Where a file of OpenAI's ZIP comes from: its openai/ override if there is one.
+// Where a file of OpenAI's ZIP comes from, relative to plugins/: the OpenAI folder's copy if there is one.
 export function openaiSource(name) {
-  return files().includes(`${OPENAI_DIR}/${name}`) ? `${OPENAI_DIR}/${name}` : name;
+  return files(OPENAI_ROOT).includes(name) ? `${OPENAI_DIR}/${name}` : `${CLAUDE_DIR}/${name}`;
 }
 
 // A plain ZIP (deflate), with fixed timestamps so the same tree gives the same bytes.
@@ -188,7 +193,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (problems.length) process.exit(1);
   if (command === 'openai') {
     if (!out?.endsWith('.zip')) { console.error('usage: node scripts/plugin-package.mjs openai <out.zip>'); process.exit(2); }
-    const entries = openaiFiles().map(name => ({name, data: readFileSync(join(ROOT, openaiSource(name)))}));
+    const entries = openaiFiles().map(name => ({name, data: readFileSync(join(PLUGINS, openaiSource(name)))}));
     writeFileSync(out, zip(entries));
     console.log(`${out}: ${entries.length} files (${entries.map(entry => entry.name).join(', ')})`);
   } else if (command === 'check') {
