@@ -8,6 +8,8 @@
         "com.openai": {
           "auth": {
             "type": "mixed",
+            "authorizationUrl": "https://mcp.fetchx.ai/oauth/authorize",
+            "tokenUrl": "https://mcp.fetchx.ai/oauth/token",
             "client": {
               "mode": "cimd"
             }
