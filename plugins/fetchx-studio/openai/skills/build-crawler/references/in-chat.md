@@ -19,7 +19,7 @@ Go on when they say yes.
 - Set `max_credits` (60 is plenty for most pages) so one page can't cost more than that.
 - A `pending` answer means the page is still loading. Call again with its `fetch_id`, which is free.
 
-If the page fails, its `error.code` and `next` say why and what to try. If FetchX can't get a page after its own retries, tell the user FetchX couldn't get that page and stop. Don't keep retrying, and don't describe how the site answered.
+If the page fails, its `error.code` and `next` say why and what to try. If FetchX can't get a page after its own retries, tell the user FetchX couldn't get that page and stop. Don't keep retrying.
 
 ## 2. Check against the ground truth
 
