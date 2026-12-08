@@ -139,6 +139,9 @@ test('Studio: start, the kit download, a blocked site, a saved recipe and its re
   for (const tool of list.slice(0, 4)) assert.equal(tool._meta.securitySchemes[0].type, 'noauth');
   const init = await mcp.post({jsonrpc: '2.0', id: 2, method: 'initialize', params: {protocolVersion: '2025-06-18'}});
   assert.match(init.body.result.instructions, /FetchX Studio builds web crawlers/);
+  // A chat app with no shell (ChatGPT took studio_start there and showed terminal commands): read the page with extract_data.
+  assert.match(init.body.result.instructions, /chat app that can't run commands, read the user's pages with extract_data/);
+  assert.match(list[0].description, /chat app that can't .*extract_data instead/s);
 
   const start = await mcp.call('studio_start', {agent: 'codex'});
   assert.equal(start.isError, false);
@@ -146,6 +149,7 @@ test('Studio: start, the kit download, a blocked site, a saved recipe and its re
     bytes: KIT.length});
   assert.ok(start.install.includes(`curl -fsSL ${start.kit.url}`) && start.install.includes(`install --sha256 ${start.kit.sha256}`));
   assert.match(start.next, /site_blocked/);
+  assert.match(start.no_shell, /don't show the user these commands: read their page with extract_data/);
   const file = await app.inject({method: 'GET', url: '/kit/studio_kit.py'});
   assert.equal(file.statusCode, 200);
   assert.equal(createHash('sha256').update(file.rawPayload).digest('hex'), start.kit.sha256);

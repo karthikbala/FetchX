@@ -7,6 +7,21 @@
   },
   "releases": [
     {
+      "version": "1.28.3",
+      "date": "2026-12-08",
+      "title": "ChatGPT signs in to FetchX's MCP server with its own client document",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "Sign-in at https://mcp.fetchx.ai accepts an app whose Client ID Metadata Document prefers private_key_jwt but lists none among its token_endpoint_auth_methods_supported, as ChatGPT's does: such an app signs in as a public client with PKCE, the only kind FetchX's token endpoint takes. Before, FetchX answered Unknown app and ChatGPT could connect only through dynamic client registration. An app that can only authenticate with its own key is still refused."
+        },
+        {
+          "type": "changed",
+          "text": "FetchX Studio's studio_start answer adds no_shell, and its description and the server's instructions now say so too: in a chat app that can't run commands, read the user's page with extract_data instead of showing them the kit's commands."
+        }
+      ]
+    },
+    {
       "version": "1.28.2",
       "date": "2026-12-08",
       "title": "The page your last action led to is read once it has loaded",

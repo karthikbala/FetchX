@@ -26,7 +26,8 @@ export const STUDIO_TOOLS = Object.freeze([
     description: 'Start building a web crawler with FetchX Studio. Returns the download link, SHA-256 and install command of the Studio kit: one Python file, run '
       + 'with uv on the user\'s computer, that builds a crawler from the data the user describes, verifies it against values the user can see on a real page, '
       + 'and writes a standalone crawler that runs without an LLM. The kit fetches pages from the user\'s own connection for free; FetchX is needed only for a '
-      + `site that blocks it. Calling this sends nothing about the user. Use it when the agent can run commands on the user's computer. ${NO_SIGN_IN}`,
+      + 'site that blocks it. Calling this sends nothing about the user. Use it when the agent can run commands on the user\'s computer; in a chat app that '
+      + `can't (claude.ai, ChatGPT, a phone app), read the user's page with extract_data instead of giving them commands. ${NO_SIGN_IN}`,
     inputSchema: {type: 'object', additionalProperties: false, properties: {
       agent: {type: 'string', maxLength: 40, description: 'The client\'s name, e.g. claude-code, codex or cowork.'},
     }},
@@ -286,6 +287,9 @@ export function createStudio({knowledge, kits, ledger, base}) {
         + 'network access (its sandbox blocks network by default); if the sandbox can\'t write uv\'s cache, set UV_CACHE_DIR=.fetchx-studio/uv-cache.',
       next: `Install the kit (one command above), then \`${KIT} guide\` and follow it: interview the user, then \`${KIT} start <contract.json>\`. Easy sites need `
         + 'nothing more from these tools; call site_blocked only when the kit reports a blocked site.',
+      no_shell: 'If you can\'t run commands on the user\'s computer (claude.ai, ChatGPT, a phone app), don\'t show the user these commands: read their page with '
+        + 'extract_data (the fields they want, many: true for a list page), check the records against what the page shows, and offer the kit for later, '
+        + 'on a computer with Claude Code, Codex or Cowork. The first extract_data call asks them to sign in to FetchX; new accounts get trial credits.',
     });
   }
 
