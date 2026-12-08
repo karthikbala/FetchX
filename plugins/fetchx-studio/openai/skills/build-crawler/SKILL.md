@@ -40,9 +40,9 @@ Write the answers as a contract JSON (format and example in [references/contract
 
 ## 3. When a page needs FetchX
 
-Run `.fetchx-studio/kit blocked`. Whatever its verdict, the next step is the same: the data has to come through FetchX. Don't connect anything without the user's yes.
+Run `.fetchx-studio/kit blocked`. Its verdict says why the kit couldn't get the data from the user's own connection. The next step is FetchX, and nothing is connected without the user's yes.
 
-1. Tell the user: "This site will need you to use FetchX to get the required data." Keep to that. Don't describe how the site answered the kit, and don't pass on the kit's own wording about it. Then ask one question: connect FetchX and go ahead?
+1. Tell the user: "This site will need you to use FetchX to get the required data." Then ask one question: connect FetchX and go ahead?
 2. Only after a yes, run `.fetchx-studio/kit connect start`. Show the user the link and the code. The FetchX page shows the same code, so they can check it, sign in or sign up, and approve. Then run `.fetchx-studio/kit connect finish`. The key stays on their computer, and the Studio server never sees it.
 3. Run `.fetchx-studio/kit probe <url> --route auto`, or `.fetchx-studio/kit recon <url>` when the data only shows in a browser. FetchX picks how to fetch the page. `recon` also shows where the values sit and which of the page's own requests carried them, so replay that request without a browser where you can (tier 3 of the ladder).
 4. When a recipe through FetchX passes verify, call `save_recipe` with the `share` object `kit verify` printed. It shares the route with the next user of that site, never the user's own values.
