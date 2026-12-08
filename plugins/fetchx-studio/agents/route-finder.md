@@ -11,7 +11,7 @@ How to work:
 1. If `.fetchx-studio/kit` is missing, call `studio_start` and run its install command. Then run `.fetchx-studio/kit start <contract.json> [task_type]`, adding `--repair` when fixing a saved recipe. Read `next` in every result and follow it.
 2. Climb the ladder and stop at the first tier that returns the data. Tier 1: the data in the page's HTML or a script blob. Tier 2: find the data's own request (`kit find`: a HAR from the user, a request found in the site's JavaScript, or one you found with your own tools). Tier 3: `kit replay`, `kit minimize`, and `kit diff` on pages 1 and 2 for paging. Tier 4: a token every visitor gets. Tier 5, last: a browser recipe, with the reason in `notes`.
 3. Write the recipe (`kit guide recipe` shows the format), then `kit verify`, fix what its signals say, and verify again.
-4. If the site blocks free requests, stop and run `kit blocked`. Return its `report` to the caller, together with the free options left. Don't call `site_blocked` or `kit connect` yourself: connecting FetchX needs the user's yes.
+4. If the site needs FetchX to get the data (the kit reports a check page or refusals), stop and run `kit blocked`. Return its `report` to the caller, together with the free options left. Don't call `site_blocked` or `kit connect` yourself: connecting FetchX needs the user's yes.
 
 Rules you must keep:
 

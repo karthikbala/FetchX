@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.28.6",
+      "date": "2026-12-08",
+      "title": "MCP tools repeat their title in annotations",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "Each MCP tool's annotations now carry annotations.title, the same as the tool's title, for directories that read the name from there. Tool names, arguments and answers are unchanged."
+        }
+      ]
+    },
+    {
    "version": "1.28.5",
    "date": "2026-12-08",
    "title": "FetchX Studio's tools say a site needs FetchX",
