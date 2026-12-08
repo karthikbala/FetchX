@@ -321,7 +321,7 @@ export function createTools({front, batches, ledger, waitMs = 45_000, maxChars =
     const prices = ledger.publicPrices();
     out.prices = {unit: prices.unit, per_page: Object.fromEntries(Object.entries(prices.steps).map(([step, value]) => [step, value.credits])),
       captcha: prices.captcha?.credits, extract_per_unit: prices.extract?.credits, extract_unit_tokens: prices.extract?.unit_tokens};
-    out.next = 'Prices are credits per page that succeeds: failed pages, bot walls and regional pages FetchX recognises are free. A workspace\'s projects share its balance.';
+    out.next = 'Prices are credits per page that succeeds: failed pages and wrong pages FetchX recognises, such as a regional page, are free. A workspace\'s projects share its balance.';
     return {result: out};
   }
 
@@ -377,7 +377,7 @@ export const TOOL_LIST = Object.freeze([
     name: 'fetch_page',
     title: 'Read a web page',
     description: 'Read one web page through FetchX, as markdown (default), text, html, links or a screenshot. FetchX starts with plain HTTP and moves to a real browser '
-      + 'and residential networks only when the page needs them (JavaScript pages, sites that turn away ordinary clients). '
+      + 'and residential networks only when the page needs them (JavaScript pages, sites that need FetchX to get the data). '
       + 'A long page comes back in parts: read on with fetch_id and offset, free. A page still loading comes back pending: call again with its fetch_id, free. '
       + 'Cost: the way FetchX needed, from 1 credit (plain HTTP) to 25 (browser on a residential IP) plus residential traffic and captchas; failed pages are free. '
       + 'Call account for prices and the balance.',

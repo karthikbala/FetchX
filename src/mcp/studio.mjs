@@ -26,7 +26,7 @@ export const STUDIO_TOOLS = Object.freeze([
     description: 'Start building a web crawler with FetchX Studio. Returns the download link, SHA-256 and install command of the Studio kit: one Python file, run '
       + 'with uv on the user\'s computer, that builds a crawler from the data the user describes, verifies it against values the user can see on a real page, '
       + 'and writes a standalone crawler that runs without an LLM. The kit fetches pages from the user\'s own connection for free; FetchX is needed only for a '
-      + 'site that blocks it. Calling this sends nothing about the user. Use it when the agent can run commands on the user\'s computer; in a chat app that '
+      + 'site that needs it to get the data. Calling this sends nothing about the user. Use it when the agent can run commands on the user\'s computer; in a chat app that '
       + `can't (claude.ai, ChatGPT, a phone app), read the user's page with extract_data instead of giving them commands. ${NO_SIGN_IN}`,
     inputSchema: {type: 'object', additionalProperties: false, properties: {
       agent: {type: 'string', maxLength: 40, description: 'The client\'s name, e.g. claude-code, codex or cowork.'},
@@ -36,8 +36,8 @@ export const STUDIO_TOOLS = Object.freeze([
   },
   {
     name: 'site_blocked',
-    title: 'Explain a blocked site',
-    description: 'Explains a site that blocks free requests, from the report `kit blocked` prints: what blocked it, the free options left, what FetchX would cost '
+    title: 'Explain why a site needs FetchX',
+    description: 'Explains why a site needs FetchX to get the data, from the report `kit blocked` prints: what the site sent back, the free options left, what FetchX would cost '
       + 'per page, and any route or recipe that already worked on that site. The report holds the site\'s domain, status codes and what was tried, never '
       + `pages, URLs or the user's values; FetchX Studio keeps it as shared site knowledge. ${NO_SIGN_IN}`,
     inputSchema: {type: 'object', additionalProperties: false, required: ['report'], properties: {
@@ -48,8 +48,8 @@ export const STUDIO_TOOLS = Object.freeze([
   },
   {
     name: 'coach',
-    title: 'Next step on a blocked site',
-    description: 'The next step on a blocked site after a kit step through FetchX (probe, recon, replay or verify), from the `studio_report` object that step '
+    title: 'Next step through FetchX',
+    description: 'The next step on a site that needs FetchX, after a kit step through FetchX (probe, recon, replay or verify), from the `studio_report` object that step '
       + `printed: the site's domain, the route, the status and whether the user's values were found. ${NO_SIGN_IN}`,
     inputSchema: {type: 'object', additionalProperties: false, required: ['studio_report'], properties: {
       studio_report: objectArgument('The `studio_report` object the kit step printed.'),
@@ -60,7 +60,7 @@ export const STUDIO_TOOLS = Object.freeze([
   {
     name: 'save_recipe',
     title: 'Share a working recipe',
-    description: 'Adds a recipe that got past a blocked site to FetchX Studio\'s shared site knowledge, so the next user of that site starts from it. Pass the '
+    description: 'Adds a recipe that worked on a site that needs FetchX to FetchX Studio\'s shared site knowledge, so the next user of that site starts from it. Pass the '
       + '`share` object `kit verify` printed: the kit has removed the user\'s own values, cookies and secrets, and a recipe that needs a login is kept private. '
       + NO_SIGN_IN,
     inputSchema: {type: 'object', additionalProperties: false, required: ['recipe', 'fields'], properties: {
@@ -286,7 +286,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
       needs: 'uv (https://docs.astral.sh/uv/, or `brew install uv`), which installs the kit\'s Python packages by itself. In Codex, run the kit\'s commands with '
         + 'network access (its sandbox blocks network by default); if the sandbox can\'t write uv\'s cache, set UV_CACHE_DIR=.fetchx-studio/uv-cache.',
       next: `Install the kit (one command above), then \`${KIT} guide\` and follow it: interview the user, then \`${KIT} start <contract.json>\`. Easy sites need `
-        + 'nothing more from these tools; call site_blocked only when the kit reports a blocked site.',
+        + 'nothing more from these tools; call site_blocked only when the kit says the site needs FetchX.',
       no_shell: 'If you can\'t run commands on the user\'s computer (claude.ai, ChatGPT, a phone app), don\'t show the user these commands: read their page with '
         + 'extract_data (the fields they want, many: true for a list page), check the records against what the page shows, and offer the kit for later, '
         + 'on a computer with Claude Code, Codex or Cowork. The first extract_data call asks them to sign in to FetchX; new accounts get trial credits.',

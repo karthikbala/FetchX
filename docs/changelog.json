@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+   "version": "1.28.5",
+   "date": "2026-12-08",
+   "title": "FetchX Studio's tools say a site needs FetchX",
+   "changes": [
+    {
+     "type": "changed",
+     "text": "The MCP server's instructions and the descriptions of FetchX Studio's tools describe a site the kit can't read from the user's connection as a site that needs FetchX to get the data, rather than as a blocked site. site_blocked is now titled Explain why a site needs FetchX, and coach Next step through FetchX. Tool names, arguments and answers are unchanged."
+    }
+   ]
+  },
+  {
       "version": "1.28.4",
       "date": "2026-12-08",
       "title": "Apps that send a long OAuth state can sign in",
