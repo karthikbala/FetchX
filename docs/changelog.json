@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.28.2",
+      "date": "2026-12-08",
+      "title": "The page your last action led to is read once it has loaded",
+      "changes": [
+        {
+          "type": "changed",
+          "text": "When your last action starts a new page (a form sent, a link followed, navigate) and that page is still loading when the action's navigation wait ends, FetchX now waits for it to finish loading, within timeout_ms, before taking data.body. Before, it took the page half-built, so a search's results could come back without the end of the page and still be charged. A page still loading when the time runs out now fails the request with timeout, and nothing is charged. A last action with navigation_timeout_ms 0 still gets the page as it is when it ends."
+        }
+      ]
+    },
+    {
       "version": "1.28.1",
       "date": "2026-12-08",
       "title": "FetchX Studio's free tools answered by FetchX",
