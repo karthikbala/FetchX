@@ -10,7 +10,7 @@
 // Claude-only files out, since OpenAI's portal wants skills only (agents become skills) and exactly one
 // server.
 //
-// The Claude plugin (1.1.0) connects to /mcp/read, FetchX's four page-reading tools, like the Claude directory's
+// The Claude plugin (1.1.x) connects to /mcp/read, FetchX's four page-reading tools, like the Claude directory's
 // connector, and never downloads code by itself: the Studio kit is a one-time setup step the user starts, pinned
 // to a fixed commit of this repository and the file's SHA-256 (KIT_SETUP, in the README and the build-crawler
 // skill). A new kit means a new plugin version: commit the kit, then pin that commit and checksum here.
@@ -37,8 +37,10 @@ const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServ
 // Words Claude's directory scan reads as getting past a site's defences or selling that as a feature, and the
 // Studio tools that live only on /mcp. The Claude plugin's text uses none of them.
 export const CLAUDE_BANNED = /residential|captcha|prox(y|ies)|stealth|unblock|bypass|block|wall\b|bot.?check|anti.?bot|fingerprint|rotat|datadome|_abck|_px\b|studio_start|site_blocked|save_recipe|\bcoach\b/i;
-// The kit's one-time setup: the only download the Claude plugin's text names.
-const KIT_SETUP = /curl -fsSL -o \.fetchx-studio\/studio_kit\.py 'https:\/\/raw\.githubusercontent\.com\/karthikbala\/FetchX\/([0-9a-f]{40})\/src\/mcp\/studio-kit\/studio_kit\.py' && echo '([0-9a-f]{64})  \.fetchx-studio\/studio_kit\.py' \| shasum -a 256 -c - && uv run --script \.fetchx-studio\/studio_kit\.py install/g;
+// The kit's one-time setup: the only download the Claude plugin's text names. Step 1 saves the file from a fixed
+// commit and checks its SHA-256; step 2, a separate command, runs it. No command both downloads and runs code
+// (Claude's scan warns on that as RUNTIME_FETCH_EXEC).
+const KIT_SETUP = /curl -fsSL -o \.fetchx-studio\/studio_kit\.py 'https:\/\/raw\.githubusercontent\.com\/karthikbala\/FetchX\/([0-9a-f]{40})\/src\/mcp\/studio-kit\/studio_kit\.py'\n\s*echo '([0-9a-f]{64})  \.fetchx-studio\/studio_kit\.py' \| shasum -a 256 -c -\n\s*```/g;
 const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]{16})/;
 
 const json = (path, root = ROOT) => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -72,7 +74,7 @@ export function check() {
   const openaiMcp = json('mcp.json', OPENAI_ROOT);
 
   if (claude.name !== openai.name) fail(`plugin names differ: ${claude.name} and ${openai.name}`);
-  // The two plugins ship on their own: Claude's 1.1.0 reads pages through /mcp/read, OpenAI's keeps Studio's tools.
+  // The two plugins ship on their own: Claude's 1.1.x reads pages through /mcp/read, OpenAI's keeps Studio's tools.
   for (const [label, version] of [['Claude', claude.version], ['OpenAI', openai.version]]) {
     if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) fail(`${label} plugin version must be MAJOR.MINOR.PATCH`);
   }
@@ -160,6 +162,9 @@ export function check() {
     const banned = CLAUDE_BANNED.exec(text);
     if (banned) fail(`${CLAUDE_DIR}/${path} says "${banned[0]}", which Claude's directory scan refuses`);
     if (/https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
+    for (const block of text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
+      if (/\b(curl|wget)\b/.test(block[1]) && /\b(uv run|python3?|sh|bash)\b/.test(block[1])) fail(`${CLAUDE_DIR}/${path} has a code block that downloads and runs code`);
+    }
     if (/studio_kit\.py/.test(text) && /\bcurl\b/.test(text)) {
       const setups = [...text.matchAll(KIT_SETUP)];
       if (!setups.length) fail(`${CLAUDE_DIR}/${path} downloads the kit some other way than the pinned setup`);

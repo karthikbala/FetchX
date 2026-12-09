@@ -44,11 +44,23 @@ Building a crawler on your computer uses the Studio kit, one Python file. The pl
 - **Source:** `src/mcp/studio-kit/studio_kit.py` at commit 0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3 of [karthikbala/FetchX](https://github.com/karthikbala/FetchX), a fixed address whose bytes can't change
 - **SHA-256:** `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1` (201,798 bytes), checked before anything runs
 
+Step 1 saves the file and checks it. Nothing runs yet:
+
 ```sh
-mkdir -p .fetchx-studio && curl -fsSL -o .fetchx-studio/studio_kit.py 'https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py' && echo 'b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1  .fetchx-studio/studio_kit.py' | shasum -a 256 -c - && uv run --script .fetchx-studio/studio_kit.py install
+mkdir -p .fetchx-studio
+curl -fsSL -o .fetchx-studio/studio_kit.py 'https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py'
+echo 'b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1  .fetchx-studio/studio_kit.py' | shasum -a 256 -c -
 ```
 
-On Linux without `shasum`, use `sha256sum -c -` in its place. The last step writes `.fetchx-studio/kit`, the command the skills run. uv installs the kit's Python packages from PyPI, as the file's header lists them: httpx 0.27 or later, pydantic 2.8 or later, sqlalchemy 2.0 or later, jmespath 1.0 or later, beautifulsoup4 4.12 or later and lxml 5.0 or later. The kit's source, with the FetchX Python SDK, is packed inside that file and unpacked next to it on first use. A new kit version comes with a new version of this plugin, with its own address and checksum here.
+The last line must print `.fetchx-studio/studio_kit.py: OK`. If it prints anything else, delete the file and stop. On Linux without `shasum`, use `sha256sum -c -` in its place.
+
+Step 2, only after that OK, sets the kit up:
+
+```sh
+uv run --script .fetchx-studio/studio_kit.py install
+```
+
+It writes `.fetchx-studio/kit`, the command the skills run. uv installs the kit's Python packages from PyPI, as the file's header lists them: httpx 0.27 or later, pydantic 2.8 or later, sqlalchemy 2.0 or later, jmespath 1.0 or later, beautifulsoup4 4.12 or later and lxml 5.0 or later. The kit's source, with the FetchX Python SDK, is packed inside that file and unpacked next to it on first use. A new kit version comes with a new version of this plugin, with its own address and checksum here.
 
 ## What runs on your computer
 
