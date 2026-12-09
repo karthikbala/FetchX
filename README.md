@@ -11,13 +11,13 @@ curl https://app.fetchx.ai/v1/fetch \
 
 ## FetchX Studio for Claude, ChatGPT and Codex
 
-[FetchX Studio](plugins/fetchx-studio/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site blocks free requests. In Claude Code:
+[FetchX Studio](plugins/fetchx-studio/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site needs FetchX to get the data. In Claude Code:
 
 ```
 /plugin install fetchx-studio --marketplace karthikbala/FetchX
 ```
 
-Anywhere else, add the MCP server `https://mcp.fetchx.ai/mcp`.
+The Claude plugin reads pages through `https://mcp.fetchx.ai/mcp/read` (FetchX's four page-reading tools), and its README has the Studio kit's one-time setup. ChatGPT's plugin (`plugins/fetchx-studio-openai/`) and any other MCP client use `https://mcp.fetchx.ai/mcp`, which adds Studio's own tools.
 
 ## Two repositories
 
@@ -49,7 +49,7 @@ The platform calls the engine over a private network with a service token ([the 
 | `src/api/v1.mjs` | The public API routes and error format |
 | `src/control*.mjs` | Console accounts, projects, keys, Connect, Stripe and the admin portal (forwarded to the engine) |
 | `src/mcp/` | The MCP server at mcp.fetchx.ai (FetchX Studio): FetchX's tools, Studio's free crawler-building tools and their shared site knowledge, and the Studio kit download |
-| `plugins/fetchx-studio/` | The FetchX Studio plugin: skills, agent and manifests for Claude and ChatGPT |
+| `plugins/fetchx-studio/` | The FetchX Studio plugin for Claude: skills, agent and manifests (ChatGPT's files that differ are in `plugins/fetchx-studio-openai/`) |
 | `clients/` | JavaScript and Python clients, the Python SDK (`clients/python-sdk/`), and the Connect helper for agents |
 | `website/` | fetchx.ai: marketing pages, docs and the console (Astro on Cloudflare Pages) |
 

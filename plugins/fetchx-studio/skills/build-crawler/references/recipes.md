@@ -52,7 +52,7 @@ A recipe is how the crawler fetches one task type: the request, the route, the p
 ## Fields at a glance
 
 - **endpoint:** `method` and `url`, which may hold `{input}` placeholders that the contract's inputs fill. `body_template` holds a POST body, with placeholders allowed.
-- **transport.route_class:** `local` (the user's connection, free), `auto`, `direct`, `datacenter` or `residential` (FetchX). `render` is `never` for tiers 1 to 4 and `always` for tier 5. `max_credits` caps each call.
+- **transport.route_class:** `local` (the user's connection, free), or `auto` or `direct` (through FetchX). `render` is `never` for tiers 1 to 4 and `always` for tier 5. `max_credits` caps each call.
 - **minimal_headers:** only what `kit minimize` kept. Never a Cookie or a personal Authorization.
 - **pagination.kind:** `none`, `page`, `offset`, `cursor` or `next_link`, with `param`, `start`, `step`, `cursor_path`, `next_link_path` (JMESPath for JSON, a CSS selector for HTML), `stop` (JMESPath that is true on the last page) and `max_pages`.
 - **extraction_path.format:**
@@ -76,4 +76,4 @@ The kit writes `crawlers/<contract>/`:
 - the contract and the recipes
 - `README.md`: how to run it and the cron line
 
-Each run checks for drift: empty results, a changed shape, missing fields, walls and cost rises. A run that fails these checks marks the recipe degraded, and the fix-crawler skill repairs it.
+Each run checks for drift: empty results, a changed shape, missing fields and cost rises. A run that fails these checks marks the recipe degraded, and the fix-crawler skill repairs it.

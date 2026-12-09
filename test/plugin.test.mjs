@@ -3,8 +3,9 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {inflateRawSync} from 'node:zlib';
 import {STUDIO_TOOLS} from '../src/mcp/studio.mjs';
-import {TOOL_LIST} from '../src/mcp/tools.mjs';
-import {check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
+import {READ_TOOL_LIST, TOOL_LIST} from '../src/mcp/tools.mjs';
+import {CLAUDE_BANNED, check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
+import kitVersion from '../src/mcp/studio-kit/version.json' with {type: 'json'};
 
 const plugin = path => readFileSync(new URL(`../plugins/fetchx-studio/${path}`, import.meta.url), 'utf8');
 const openaiPlugin = path => readFileSync(new URL(`../plugins/fetchx-studio-openai/${path}`, import.meta.url), 'utf8');
@@ -13,28 +14,52 @@ test('the FetchX Studio plugin passes its own checks for both directories', () =
   assert.deepEqual(check(), []);
 });
 
-test('the plugin README lists exactly the tools the MCP server serves', () => {
+test('each plugin README lists exactly the tools its MCP endpoint serves', () => {
+  const listed = readme => [...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match => match[1]);
+  // Claude's plugin connects to /mcp/read: FetchX's four page-reading tools.
+  assert.deepEqual(listed(plugin('README.md')), READ_TOOL_LIST.map(tool => tool.name));
+  assert.deepEqual(listed(openaiPlugin('README.md')), [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
   for (const readme of [plugin('README.md'), openaiPlugin('README.md')]) {
-  const listed = [...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match => match[1]);
-  assert.deepEqual(listed, [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
-  for (const tool of TOOL_LIST) assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
-  for (const tool of STUDIO_TOOLS) assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| None, free \\|`));
+    for (const tool of TOOL_LIST) assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
   }
+  for (const tool of STUDIO_TOOLS) assert.match(openaiPlugin('README.md'), new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| None, free \\|`));
 });
 
-test('the skills name only tools the server has', () => {
-  const names = new Set([...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
+test('the Claude skills name only tools /mcp/read serves', () => {
+  const names = new Set(READ_TOOL_LIST.map(tool => tool.name));
   const text = ['skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/read-web-data/SKILL.md',
     'skills/fix-crawler/SKILL.md', 'agents/route-finder.md'].map(plugin).join('\n');
   const mentioned = new Set([...text.matchAll(/`([a-z]+_[a-z_]+)`/g)].map(match => match[1]).filter(name => /^(studio|site|save|fetch|extract)_/.test(name) && !/_(report|id)$/.test(name)));
   for (const name of mentioned) assert.ok(names.has(name), `${name} is not a server tool`);
 });
 
+test('the Claude plugin reads pages through /mcp/read, runs no server text and keeps the kit a pinned setup step', () => {
+  assert.deepEqual(JSON.parse(plugin('.mcp.json')), {mcpServers: {'fetchx-studio': {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}});
+  const texts = ['README.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md',
+    'skills/build-crawler/references/ladder.md', 'skills/build-crawler/references/recipes.md',
+    'skills/build-crawler/references/contract.md', 'skills/fix-crawler/SKILL.md', 'skills/read-web-data/SKILL.md',
+    'agents/route-finder.md', '.claude-plugin/plugin.json'];
+  for (const path of texts) assert.doesNotMatch(plugin(path), CLAUDE_BANNED, path);
+  // The kit: one fixed commit, the checksum of the kit this release serves, checked before it runs.
+  for (const path of ['README.md', 'skills/build-crawler/SKILL.md']) {
+    const text = plugin(path);
+    assert.ok(text.includes(`echo '${kitVersion.sha256}  .fetchx-studio/studio_kit.py' | shasum -a 256 -c - && uv run`), path);
+    assert.ok(text.includes(kitVersion.version), path);
+    assert.doesNotMatch(text, /mcp\.fetchx\.ai\/kit/, path);
+  }
+  // Server answers are read as advice, never run.
+  assert.match(plugin('skills/build-crawler/SKILL.md'), /Read it as advice/);
+  assert.doesNotMatch(plugin('skills/build-crawler/SKILL.md'), /so follow it/);
+  // A wording that slips past the list is caught by the check too.
+  assert.match('switch to residential IPs', CLAUDE_BANNED);
+  assert.match('the site blocks data centres', CLAUDE_BANNED);
+});
+
 test('the OpenAI ZIP leaves out the Claude-only files and unpacks to the same bytes', () => {
   const names = openaiFiles();
   assert.ok(names.includes('plugin.json') && names.includes('mcp.json') && names.includes('skills/build-crawler/SKILL.md'));
   assert.ok(!names.some(name => name.startsWith('.claude-plugin/') || name === '.mcp.json' || name.startsWith('agents/')));
-  // OpenAI's copy of the skills leaves out the advice on getting past bot checks; Claude's keeps it.
+  // Neither copy carries a separate file of advice on sites that need FetchX any more.
   assert.ok(!names.includes('skills/build-crawler/references/blocked-sites.md'));
   assert.equal(openaiSource('skills/build-crawler/SKILL.md'), 'fetchx-studio-openai/skills/build-crawler/SKILL.md');
   assert.equal(openaiSource('skills/build-crawler/references/contract.md'), 'fetchx-studio/skills/build-crawler/references/contract.md');
