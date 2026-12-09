@@ -4,17 +4,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {databaseUrl, html, openStore, platformFor, setCredits, testConfig, TOKEN, PROJECT} from './helpers.mjs';
 import {headerValue} from '../src/mcp/server.mjs';
-import {idempotencyKey, schemaFromFields, TOOL_LIST} from '../src/mcp/tools.mjs';
+import {idempotencyKey, schemaFromFields, READ_TOOL_LIST, TOOL_LIST} from '../src/mcp/tools.mjs';
 
 const RESOURCE = 'https://mcp.fetchx.test/mcp';
 const MODERN = '2026-07-28';
 const mcpConfig = (more = {}) => testConfig({mcp: {enabled: true, resource: RESOURCE, issuer: 'https://mcp.fetchx.test', ...more}});
 const meta = {'io.modelcontextprotocol/protocolVersion': MODERN, 'io.modelcontextprotocol/clientCapabilities': {}};
 
-function client(app) {
+function client(app, url = '/mcp') {
   let next = 1;
   const post = async (body, {token = TOKEN, headers = {}} = {}) => {
-    const response = await app.inject({method: 'POST', url: '/mcp', payload: body,
+    const response = await app.inject({method: 'POST', url, payload: body,
       headers: {'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(token ? {authorization: `Bearer ${token}`} : {}), ...headers}});
     let json = null;
     try { json = response.json(); } catch { /* empty */ }
@@ -317,4 +317,62 @@ test('MCP: FetchX Studio\'s records card is served as an MCP App resource, with 
   assert.equal(missing.body.error.code, -32002);
   const modernMissing = await mcp.modern('resources/read', {uri: 'ui://other'}, {token: null});
   assert.equal(modernMissing.body.error.code, -32002);
+});
+
+// Words the /mcp/read listing (Claude's directory) must not use about how FetchX gets a page.
+const READ_BANNED = /captcha|residential|proxy|proxies|stealth|unblock|bypass|block|wall|bot.?check|anti.?bot|fingerprint|need(s)? FetchX|studio_start|site_blocked/i;
+
+test('MCP: /mcp/read lists only the four reading tools, in its own words, on the same sign-in', {skip: !databaseUrl}, async t => {
+  const store = await openStore();
+  await setCredits(store, 100_000);
+  // Studio's tools are on for /mcp; /mcp/read still lists only FetchX's four.
+  const {app, engine} = await platformFor(store, {config: mcpConfig(), script: request => {
+    if (request.extract) return {extract: {title: 'Data'}, extract_tokens: 1200};
+    return {body: html('page text')};
+  }});
+  t.after(async () => { await app.close(); await store.close(); });
+  const full = client(app);
+  const read = client(app, '/mcp/read');
+
+  const fullNames = (await full.legacy('tools/list', undefined, {token: null})).body.result.tools.map(tool => tool.name);
+  assert.ok(fullNames.includes('studio_start') && fullNames.includes('site_blocked'), 'Studio is on at /mcp');
+  for (const listed of [await read.legacy('tools/list', undefined, {token: null}), await read.modern('tools/list', {}, {token: null})]) {
+    assert.equal(listed.status, 200);
+    const tools = listed.body.result.tools;
+    assert.deepEqual(tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account']);
+    for (const tool of tools) {
+      assert.equal(tool.annotations.title, tool.title, tool.name);
+      assert.doesNotMatch(JSON.stringify({title: tool.title, description: tool.description, inputSchema: tool.inputSchema}), READ_BANNED, tool.name);
+    }
+  }
+  assert.deepEqual(READ_TOOL_LIST.map(tool => tool.name), TOOL_LIST.map(tool => tool.name));
+  const init = await read.legacy('initialize', {protocolVersion: '2025-11-25'}, {token: null});
+  assert.equal(init.body.result.serverInfo.title, 'FetchX Studio');
+  assert.doesNotMatch(init.body.result.instructions, READ_BANNED);
+  assert.match(init.body.result.instructions, /^FetchX reads web pages/);
+  const discover = await read.modern('server/discover', {}, {token: null});
+  assert.equal(discover.body.result.instructions, init.body.result.instructions);
+  // The records card is served here too.
+  assert.equal((await read.legacy('resources/list', undefined, {token: null})).body.result.resources.length, 1);
+
+  // Sign-in starts from /mcp/read's own protected-resource metadata.
+  const needsSignIn = await read.legacy('tools/call', {name: 'fetch_page', arguments: {url: 'https://example.com/'}}, {token: null});
+  assert.equal(needsSignIn.status, 401);
+  assert.match(needsSignIn.headers['www-authenticate'], /^Bearer resource_metadata="https:\/\/mcp\.fetchx\.test\/\.well-known\/oauth-protected-resource\/mcp\/read", /);
+  const linking = await read.legacy('tools/call', {name: 'account', arguments: {}, _meta: {'openai/subject': 'v1/abc'}}, {token: null});
+  assert.match(linking.body.result._meta['mcp/www_authenticate'][0], /oauth-protected-resource\/mcp\/read"/);
+  // Studio's tools are not served here, signed in or not.
+  for (const token of [null, TOKEN]) {
+    const studio = await read.legacy('tools/call', {name: 'studio_start', arguments: {}}, {token});
+    assert.equal(studio.body.error.code, -32602, JSON.stringify(studio.body));
+  }
+  assert.equal(engine.jobs.size, 0);
+
+  // Signed in, the tools work as they do at /mcp.
+  const page = await read.call('fetch_page', {url: 'https://example.com/read'});
+  assert.equal(page.isError, false, JSON.stringify(page.structuredContent));
+  assert.match(page.structuredContent.content, /page text/);
+  const account = await read.call('account', {});
+  assert.ok(account.structuredContent.prices.per_page.http >= 1);
+  assert.equal((await app.inject({method: 'GET', url: '/mcp/read'})).statusCode, 405);
 });

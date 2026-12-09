@@ -6,7 +6,7 @@
 // the limits the user sets there. Each sign-in (a grant) is backed by that one
 // key, so its credit limits, usage by key and revocation in the console all
 // apply; revoking the key ends the grant, and revoking the grant revokes the key.
-//   GET  /.well-known/oauth-protected-resource[/mcp]  the resource (RFC 9728)
+//   GET  /.well-known/oauth-protected-resource[/mcp[/read]]  the resources (RFC 9728)
 //   GET  /.well-known/oauth-authorization-server      this server (RFC 8414)
 //   POST /oauth/register   dynamic client registration (RFC 7591), public clients only
 //   GET  /oauth/authorize  PKCE S256 and the resource (RFC 8707) required; on to the approval page
@@ -15,7 +15,10 @@
 // Clients are identified by a Client ID Metadata Document (an https URL, the
 // preferred way) or by a client_id this server registered (fxc_...).
 // Tokens are opaque and stored hashed: fxa_ access tokens (1 hour, good only
-// at the MCP resource) and fxr_ refresh tokens (90 days from their last use).
+// at the MCP resources) and fxr_ refresh tokens (90 days from their last use).
+// The MCP server has two resources on one sign-in: /mcp (all its tools) and
+// /mcp/read (FetchX's page-reading tools only, src/mcp/server.mjs); a token
+// for either works at both.
 import {createHash, randomBytes, randomUUID, timingSafeEqual} from 'node:crypto';
 import https from 'node:https';
 import {lookup} from 'node:dns/promises';
@@ -102,7 +105,13 @@ export function mcpSettings(config) {
     || (mcp.consentOrigin !== undefined && (typeof mcp.consentOrigin !== 'string' || !(config.controlPlane?.origins ?? []).includes(mcp.consentOrigin)))) {
     throw new Error('mcp_configuration_invalid');
   }
-  return {resource: resource.href, issuer: issuer.origin, consentOrigin: mcp.consentOrigin ?? null};
+  return {resource: resource.href, resources: mcpResources(resource.href), issuer: issuer.origin, consentOrigin: mcp.consentOrigin ?? null};
+}
+
+// The MCP resources: the configured /mcp URL and, beside it, /mcp/read.
+export function mcpResources(resource) {
+  const url = new URL(resource);
+  return [url.href, `${url.origin}${url.pathname.replace(/\/$/, '')}/read`];
 }
 
 // A Client ID Metadata Document's URL: https with a path, no fragment, user
@@ -202,6 +211,12 @@ function canonicalResource(value) {
   } catch { return null; }
 }
 
+// The MCP resource a resource indicator names, as configured; null for any other.
+function knownResource(settings, value) {
+  const wanted = typeof value === 'string' ? canonicalResource(value) : null;
+  return wanted ? settings.resources.find(resource => canonicalResource(resource) === wanted) ?? null : null;
+}
+
 export class ControlOAuth {
   // identity: ControlIdentity; config: the platform's; fetchMetadata(url): a
   // client's metadata document (tests pass their own).
@@ -219,10 +234,11 @@ export class ControlOAuth {
     return settings;
   }
 
-  resourceMetadata() {
-    const {resource, issuer} = this.settings();
-    return {resource, authorization_servers: [issuer], scopes_supported: [...CONNECT_SCOPES], bearer_methods_supported: ['header'],
-      resource_name: 'FetchX', resource_documentation: 'https://fetchx.ai/docs/mcp'};
+  // resource: one of the MCP resources (the first, /mcp, when left out).
+  resourceMetadata(resource) {
+    const settings = this.settings();
+    return {resource: knownResource(settings, resource ?? settings.resource), authorization_servers: [settings.issuer], scopes_supported: [...CONNECT_SCOPES],
+      bearer_methods_supported: ['header'], resource_name: 'FetchX', resource_documentation: 'https://fetchx.ai/docs/mcp'};
   }
 
   authorizationServerMetadata() {
@@ -333,16 +349,14 @@ export class ControlOAuth {
     if (single('code_challenge_method') !== 'S256' || !CHALLENGE.test(single('code_challenge') ?? '')) {
       return back('invalid_request', 'PKCE is required: code_challenge (S256) and code_challenge_method=S256.');
     }
-    const resource = single('resource');
-    if (resource !== undefined && canonicalResource(resource) !== canonicalResource(settings.resource)) {
-      return back('invalid_target', `This server issues tokens only for ${settings.resource}.`);
-    }
+    const resource = single('resource') === undefined ? settings.resource : knownResource(settings, single('resource'));
+    if (!resource) return back('invalid_target', `This server issues tokens only for ${settings.resources.join(' and ')}.`);
     // Scopes: what the app asks for, of FetchX's; all of them when it asks for none of them.
     const asked = (single('scope') ?? '').split(' ').filter(Boolean);
     const known = CONNECT_SCOPES.filter(scope => asked.includes(scope));
     const scopes = known.length ? known : [...CONNECT_SCOPES];
     const {approval_url: approval} = await this.connect.startOAuth({client_name: client.client_name, redirect_uri: redirectUri, state: state ?? null,
-      oauth: {client_id: client.client_id, redirect_uri: redirectUri, code_challenge: single('code_challenge'), resource: settings.resource, scopes,
+      oauth: {client_id: client.client_id, redirect_uri: redirectUri, code_challenge: single('code_challenge'), resource, scopes,
         issuer: settings.issuer, consent_origin: settings.consentOrigin}});
     return {redirect: approval};
   }
@@ -374,8 +388,8 @@ export class ControlOAuth {
     const expected = this.identity.digest('oauth-code', requestId);
     if (!timingSafeEqual(Buffer.from(mac, 'hex'), Buffer.from(expected, 'hex'))) oauthFail('invalid_grant', 'The authorization code is not valid.');
     if (typeof form.code_verifier !== 'string' || !PKCE.test(form.code_verifier)) oauthFail('invalid_grant', 'code_verifier is missing or malformed.');
-    if (form.resource !== undefined && canonicalResource(form.resource) !== canonicalResource(settings.resource)) {
-      oauthFail('invalid_target', `This server issues tokens only for ${settings.resource}.`);
+    if (form.resource !== undefined && !knownResource(settings, form.resource)) {
+      oauthFail('invalid_target', `This server issues tokens only for ${settings.resources.join(' and ')}.`);
     }
     const tokens = this.#tokens();
     const outcome = await this.store.tx(async c => {
@@ -422,8 +436,8 @@ export class ControlOAuth {
     const settings = this.settings();
     const presented = typeof form.refresh_token === 'string' && TOKEN('fxr').test(form.refresh_token) ? hash(form.refresh_token) : null;
     if (!presented) oauthFail('invalid_grant', 'The refresh token is not valid.');
-    if (form.resource !== undefined && canonicalResource(form.resource) !== canonicalResource(settings.resource)) {
-      oauthFail('invalid_target', `This server issues tokens only for ${settings.resource}.`);
+    if (form.resource !== undefined && !knownResource(settings, form.resource)) {
+      oauthFail('invalid_target', `This server issues tokens only for ${settings.resources.join(' and ')}.`);
     }
     const tokens = this.#tokens();
     const outcome = await this.store.tx(async c => {
@@ -482,7 +496,7 @@ export class ControlOAuth {
       g.access_expires_at <= clock_timestamp() AS access_expired, k.expires_at AS key_expires_at, k.expires_at <= clock_timestamp() AS key_expired,
       p.status FROM control_oauth_grants g JOIN control_keys k ON k.id = g.key_id JOIN control_projects p ON p.id = g.project
       WHERE g.access_hash = $1 AND g.revoked_at IS NULL AND k.revoked_at IS NULL`, [hash(token)])).rows[0];
-    if (!row || row.access_expired || canonicalResource(row.resource) !== canonicalResource(settings.resource)) throw new GatewayError('unauthorized', 401);
+    if (!row || row.access_expired || !knownResource(settings, row.resource)) throw new GatewayError('unauthorized', 401);
     if (row.key_expired) throw Object.assign(new GatewayError('api_key_expired', 401), {details: {expired_at: new Date(row.key_expires_at).toISOString()}});
     this.identity.assertProject(row);
     await this.identity.hydrateProject(row.project);
@@ -518,9 +532,11 @@ export function registerOAuth(app, oauth, {clientIp}) {
       scope.get(path, async (req, reply) => { cors(reply).header('cache-control', 'public, max-age=300'); return build(); });
       scope.options(path, async (req, reply) => cors(reply).code(204).send());
     };
-    const resource = new URL(app.gateway.config.mcp.resource);
     metadata('/.well-known/oauth-protected-resource', () => oauth.resourceMetadata());
-    if (resource.pathname !== '/') metadata(`/.well-known/oauth-protected-resource${resource.pathname}`, () => oauth.resourceMetadata());
+    for (const resource of mcpResources(app.gateway.config.mcp.resource)) {
+      const {pathname} = new URL(resource);
+      if (pathname !== '/') metadata(`/.well-known/oauth-protected-resource${pathname}`, () => oauth.resourceMetadata(resource));
+    }
     metadata('/.well-known/oauth-authorization-server', () => oauth.authorizationServerMetadata());
     for (const [path, handle] of [['/oauth/register', req => oauth.register(req.body, clientIp(req))], ['/oauth/token', req => oauth.token(req.body ?? {}, clientIp(req))],
       ['/oauth/revoke', req => oauth.revoke(req.body ?? {})]]) {

@@ -449,6 +449,18 @@ export const TOOL_LIST = Object.freeze([
   },
 ]);
 
+// The same four tools as /mcp/read lists them (src/mcp/server.mjs): fetch_page
+// says what it does for the user and leaves the ways FetchX gets a page, and
+// their prices, to account.
+const READ_DESCRIPTIONS = Object.freeze({
+  fetch_page: 'Read one web page through FetchX, as markdown (default), text, html, links or a screenshot. FetchX uses plain HTTP when that is enough '
+    + 'and a real browser when the page needs one, such as a JavaScript page. '
+    + 'A long page comes back in parts: read on with fetch_id and offset, free. A page still loading comes back pending: call again with its fetch_id, free. '
+    + 'Cost: 1 credit for plain HTTP, more when the page needs a browser; failed pages are free. Call account for the price list and the balance.',
+});
+export const READ_TOOL_LIST = Object.freeze(TOOL_LIST.map(tool => (Object.hasOwn(READ_DESCRIPTIONS, tool.name)
+  ? Object.freeze({...tool, description: READ_DESCRIPTIONS[tool.name]}) : tool)));
+
 // The tools that act for the user's FetchX workspace: without a sign-in, a call
 // asks for one (src/mcp/server.mjs).
 export const SIGNED_IN_TOOLS = Object.freeze(new Set(TOOL_LIST.map(tool => tool.name)));
