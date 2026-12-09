@@ -24,11 +24,12 @@
 //   POST   /v1/estimate               what a request or a batch would cost and take, before sending it
 //   GET    /v1/balance                credits available now
 //   GET    /v1/usage                  credits and usage
-//   GET    /v1/logins                 the project's saved site logins (never their passwords)
-//   POST   /v1/logins                 save a site login: FetchX signs in with it when a page asks
+//   GET    /v1/logins                 the project's saved site logins (never their passwords or tokens)
+//   POST   /v1/logins                 save a site login: a password FetchX signs in with when a page asks,
+//                                     or a refresh token FetchX swaps for access tokens (kind oauth)
 //   GET    /v1/logins/:id             one saved login
-//   PATCH  /v1/logins/:id             change its site, username, password or name (a new password starts over)
-//   DELETE /v1/logins/:id             delete it and its signed-in session
+//   PATCH  /v1/logins/:id             change it (a new password or refresh token starts over)
+//   DELETE /v1/logins/:id             delete it and its signed-in session or access token
 //   POST   /v1/browser-sessions       start a browser the caller drives with Playwright (its WebSocket: server.mjs)
 //   GET    /v1/browser-sessions       the project's recent sessions
 //   GET    /v1/browser-sessions/:id   one session, or its receipt once it has ended

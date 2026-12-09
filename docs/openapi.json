@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FetchX API",
-  "version": "1.28.7",
+  "version": "1.29.0",
   "description": "FetchX gets any public URL and returns its data. POST /v1/fetch does the work, and POST /v1/fetch/{id}/next gets the page after one. POST /v1/batches takes up to 1000 URLs in one job and runs them at the pace each site can take, with results sent to a webhook or read page by page. POST /v1/estimate says what a request or a batch would cost and take before you send it; the other endpoints read results, download files, list, delete and report credits. A browser request with capture records the page's own network calls, read with GET /v1/fetch/{id}/network or as a HAR file. POST /v1/logins saves a site’s username and password (encrypted, never returned): when a page asks for a sign-in on that site, FetchX signs in by itself and keeps the session for later requests. POST /v1/browser-sessions starts a browser you drive yourself with Playwright, held to the hosts you allow: FetchX sees every request its pages and frames make first and refuses what is off the list. GET /v1/me says which project and key are calling, and the key's own credit limits per day and month and expiry, set in the console. POST /v1/feedback tells FetchX how it handled a page, for example blocked through FetchX but fine from your own connection, so routes can be tuned with real cases. GET /v1/status and GET /v1/prices need no key: the service's state, and what each step costs with the trial credits a new account gets.\n\nTwo status layers: the HTTP code says whether FetchX accepted the call; the `status` field says what happened to the fetch. A fetch that ran and failed is HTTP 200 with `status: failed`. A pending fetch is HTTP 202. A 4xx means the request itself was wrong, nothing was sent to the site and nothing was charged.\n\nBilling: a request is charged only when it succeeds, at the price of the step that got the data (plus the page text read, when it asks for `extract`). Failed, uncertain and refused requests cost nothing, and so does a page that loads without what `expect` asked for or without a required `extract` field. Every result says what it cost in `credits`, with a breakdown.\n\nChanges are listed at https://fetchx.ai/changelog (info.version is the latest release). A deprecated route carries Deprecation, Sunset and Link headers until its sunset date; a retired route answers 410 with error.code route_retired and error.details.replacement; an unknown route answers 404 with error.code route_not_found and links to the docs, the changelog and the status page. While maintenance pauses the API, every route except GET /v1/status answers 503 with error.code maintenance, a Retry-After header and error.details.status_url (https://fetchx.ai/status).\n\nEvery answer carries an X-Request-Id header, and every JSON answer from /v1, success or error, carries the same id as `request_id`. Log it with the fetch's own `id`, and quote it when you ask about a call."
  },
  "servers": [
@@ -5819,7 +5819,7 @@
      "Logins"
     ],
     "summary": "List saved logins",
-    "description": "The project’s saved site logins, with how each last went. Passwords are never returned, and usernames only masked.",
+    "description": "The project’s saved site logins of both kinds, with how each last went. Passwords, refresh tokens and access tokens are never returned, and usernames only masked.",
     "x-scope": "fetch:read",
     "responses": {
      "200": {
@@ -5835,6 +5835,7 @@
            "items": [
             {
              "id": "3b2f6d1e-9c4a-4e8b-a1d2-6f7e8c9d0a1b",
+             "kind": "password",
              "site": "login.example.com",
              "name": "Portal",
              "username": "op******@example.com",
@@ -5851,6 +5852,7 @@
             },
             {
              "id": "8d41c7a2-5e3f-4b6a-9c1d-2e7f0a8b3c4d",
+             "kind": "password",
              "site": "sso.example.net",
              "name": "Terminal",
              "username": "tr******@example.com",
@@ -5963,7 +5965,7 @@
      "Logins"
     ],
     "summary": "Save a site login",
-    "description": "Saves a username and password for a site, encrypted. When a page a request reads asks for a sign-in on that site, FetchX fills in the sign-in form itself (in a browser, solving a captcha in the form if it shows), sends it, and keeps the signed-in session for the project’s later requests. The password is never returned or logged, never typed on another host, and taken out of stored pages and network captures. A site that asks for a one-time code after the password cannot be signed in to. Up to 50 logins per project; free.",
+    "description": "Saves a password login (a username and password for a site), encrypted. When a page a request reads asks for a sign-in on that site, FetchX fills in the sign-in form itself (in a browser, solving a captcha in the form if it shows), sends it, and keeps the signed-in session for the project’s later requests. The password is never returned or logged, never typed on another host, and taken out of stored pages and network captures. A site that asks for a one-time code after the password cannot be signed in to. Up to 50 logins per project; free. Or saves a token login (kind oauth): the OAuth refresh token a site gave your browser when you signed in to it, with its token address, client id and the hosts its access token goes to. FetchX never signs in for a token login: when a request goes to one of its send_to hosts, FetchX swaps the refresh token at the token address for a short-lived access token (one swap at a time, free, not an attempt), keeps the new refresh token the site hands back, and sends the access token in one header (Authorization: Bearer by default) to those hosts only. When the refresh token expires or the site refuses it, the login is set aside (status rejected) until you sign in again and update its refresh_token.",
     "x-scope": "fetch:write",
     "requestBody": {
      "required": true,
@@ -5979,6 +5981,18 @@
           "username": "ops@example.com",
           "password": "your-password",
           "name": "Portal"
+         }
+        },
+        "token": {
+         "value": {
+          "kind": "oauth",
+          "name": "Terminal API",
+          "token_endpoint": "https://id.example.com/oauth2/token",
+          "client_id": "web-app",
+          "refresh_token": "your-refresh-token",
+          "send_to": [
+           "api.example.com"
+          ]
          }
         }
        }
@@ -5997,6 +6011,7 @@
          "login": {
           "value": {
            "id": "3b2f6d1e-9c4a-4e8b-a1d2-6f7e8c9d0a1b",
+           "kind": "password",
            "site": "login.example.com",
            "name": "Portal",
            "username": "op******@example.com",
@@ -6007,6 +6022,31 @@
            "created_at": "2026-11-25T15:58:00.000Z",
            "updated_at": "2026-11-25T15:58:00.000Z",
            "request_id": "req_2fc6809a55bff853d73fd4eb"
+          }
+         },
+         "token": {
+          "value": {
+           "id": "6c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+           "kind": "oauth",
+           "site": "api.example.com",
+           "name": "Terminal API",
+           "token_endpoint": "https://id.example.com/oauth2/token",
+           "client_id": "web-app",
+           "token_endpoint_auth": "none",
+           "scope": null,
+           "send_to": [
+            "api.example.com"
+           ],
+           "header": "authorization",
+           "scheme": "Bearer",
+           "status": "new",
+           "signed_in": false,
+           "access_expires_at": null,
+           "refresh_expires_at": "2026-12-24T10:20:00.000Z",
+           "last_swap": null,
+           "created_at": "2026-12-09T10:20:00.000Z",
+           "updated_at": "2026-12-09T10:20:00.000Z",
+           "request_id": "req_7d0e5c1b2a3f4e5d6c7b8a90"
           }
          }
         }
@@ -6192,6 +6232,7 @@
          "login": {
           "value": {
            "id": "3b2f6d1e-9c4a-4e8b-a1d2-6f7e8c9d0a1b",
+           "kind": "password",
            "site": "login.example.com",
            "name": "Portal",
            "username": "op******@example.com",
@@ -6323,7 +6364,7 @@
      "Logins"
     ],
     "summary": "Change a saved login",
-    "description": "Changes its site, username, password or name. A new site, username or password starts over: the saved session is dropped and the status is new, so FetchX signs in with it again (also after the site rejected it). Sign in yourself first to check a password the site rejected: repeated wrong passwords can lock an account.",
+    "description": "Changes a password login’s site, username, password or name. A new site, username or password starts over: the saved session is dropped and the status is new, so FetchX signs in with it again (also after the site rejected it). Sign in yourself first to check a password the site rejected: repeated wrong passwords can lock an account. A token login’s new refresh_token (after you sign in to the site again), client or token address starts it over the same way; its send_to, header, scheme, site and name keep the access token FetchX holds.",
     "x-scope": "fetch:write",
     "parameters": [
      {
@@ -6349,6 +6390,11 @@
          "value": {
           "password": "the-new-password"
          }
+        },
+        "token": {
+         "value": {
+          "refresh_token": "your-new-refresh-token"
+         }
         }
        }
       }
@@ -6366,6 +6412,7 @@
          "login": {
           "value": {
            "id": "3b2f6d1e-9c4a-4e8b-a1d2-6f7e8c9d0a1b",
+           "kind": "password",
            "site": "login.example.com",
            "name": "Portal",
            "username": "op******@example.com",
@@ -6554,7 +6601,7 @@
      "Logins"
     ],
     "summary": "Delete a saved login",
-    "description": "Deletes the login and its signed-in session. Requests already running may still finish with it.",
+    "description": "Deletes the login and its signed-in session or access token. Requests already running may still finish with it.",
     "x-scope": "fetch:write",
     "parameters": [
      {
@@ -8339,7 +8386,7 @@
       "description": "Only with allow_hosts: let the page load scripts, styles, fonts and images from hosts off the list (GET only, sent without Cookie or Authorization), listed in data.passive_offlist_hosts. Documents, frames, XHR and fetch, WebSockets, beacons, form posts and workers stay on the list."
      },
      "login": {
-      "description": "A saved login (POST /v1/logins). Left out: the project’s login for the request’s registrable domain, when it has exactly one, signs in when a page asks for a sign-in on a host it covers, and its saved session goes with the request. A login id names the one to use, for example for a sign-in on another domain; false never signs in. Ignored when the request sends its own Cookie or Authorization header. Once FetchX has sent the login on a page, the request makes no further attempts, so a password is never sent twice.",
+      "description": "A saved login (POST /v1/logins). Left out: the project’s one login that applies to the request, if there is exactly one: a password login for the request’s registrable domain, or a token login whose send_to names the URL’s host. A password login signs in when a page asks for a sign-in on a host it covers, and its saved session goes with the request; once FetchX has sent the password on a page, the request makes no further attempts, so a password is never sent twice. A token login’s access token (swapped from its refresh token when FetchX holds none still fresh, free) goes in its header to its send_to hosts only: over HTTP, and in a browser only on a data request’s call made from the site’s own page (a GET or HEAD whose Accept is not HTML), never with a page the browser opens itself, and never through a redirect to another host. A login id names the one to use (a token login’s send_to must name the URL’s host); false uses none. Ignored when the request sends its own Cookie or Authorization header.",
       "oneOf": [
        {
         "type": "string",
@@ -8384,7 +8431,7 @@
         }
        }
       },
-      "description": "Secrets for this request only, by name (1 to 8): a password or token FetchX types or sends without keeping it. A fill_secret action types one into a field whose frame is at one of its origins (else the action fails with secret_origin_mismatch). Over HTTP, {{secret.<name>}} in body or a header value is replaced when it is sent (form-encoded in an application/x-www-form-urlencoded body, JSON-escaped in a JSON one); the URL's origin must be one of the secret's, a redirect that would carry it to another origin is not followed, and a GET or HEAD with placeholders needs render: never. While a secret is loaded, anything the page sends that carries it to another origin is stopped, and the request fails with secret_egress_blocked. Once a secret has been typed or sent, FetchX makes no further attempt, on any route. Needs allow_hosts. Refused with 400 secret_not_allowed_here (error.details.field) together with a screenshot, extract, capture.unmask or webhook_url, and in batches. Implies store: false. secrets_used on the result names those that were used. Feature id secrets."
+      "description": "Secrets for this request only, by name (1 to 8): a password or token FetchX types or sends without keeping it. A fill_secret action types one into a field whose frame is at one of its origins (else the action fails with secret_origin_mismatch). Over HTTP, {{secret.<name>}} in body or a header value is replaced when it is sent (form-encoded in an application/x-www-form-urlencoded body, JSON-escaped in a JSON one); the URL’s origin must be one of the secret’s, and a redirect that would carry it to another origin is not followed. In a browser, a header’s placeholders are filled in only on a data request’s call made from the site’s own page (a GET or HEAD whose Accept is not HTML, with no actions, wait_for, scroll, screenshot or #fragment), to the secret’s origins only and never through a redirect; any other GET or HEAD with placeholders needs render: never. While a secret is loaded, anything the page sends that carries it to another origin is stopped, and the request fails with secret_egress_blocked. Once a secret has been typed into a page or sent in a body, FetchX makes no further attempt, on any route; one sent in a header goes again on another route only when a bot wall refused the attempt that sent it. Needs allow_hosts. Refused with 400 secret_not_allowed_here (error.details.field) together with a screenshot, extract, capture.unmask or webhook_url, and in batches. Implies store: false. secrets_used on the result names those that were used. Feature id secrets."
      },
      "store": {
       "type": "boolean",
@@ -9347,7 +9394,7 @@
      },
      "secrets_used": {
       "type": "boolean",
-      "description": "true on the attempt that typed or sent one of the request's secrets. No attempt follows it."
+      "description": "true on an attempt that typed or sent one of the request’s secrets. No attempt follows one that typed a secret, sent one in a body, or sent one in a header that the site answered itself (not a bot wall)."
      }
     }
    },
@@ -9447,6 +9494,44 @@
        "sign_in_message": {
         "type": "string",
         "description": "login_failed: what the site’s sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one)."
+       },
+       "refused_call": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "vendor",
+         "status",
+         "method",
+         "host",
+         "path"
+        ],
+        "description": "blocked: the page loaded, but its bot protection refused one of the page’s own calls to its site (a fetch or XHR answered 403 or 429 with the vendor’s block page), such as a sign-in form’s authenticate call, so the page stopped there: the site judged the browser, not the request. The query string is left out. Also a token login’s swap that bot protection in front of its token address refused on every route FetchX tried (method POST, the token address’s host and path); the login is unchanged.",
+        "properties": {
+         "vendor": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "The bot protection that refused it (as attempts[].challenge names it), or unknown."
+         },
+         "status": {
+          "type": "integer",
+          "enum": [
+           403,
+           429
+          ]
+         },
+         "method": {
+          "type": "string",
+          "maxLength": 16
+         },
+         "host": {
+          "type": "string",
+          "maxLength": 253
+         },
+         "path": {
+          "type": "string",
+          "maxLength": 200
+         }
+        }
        }
       }
      },
@@ -12832,10 +12917,22 @@
     }
    },
    "Login": {
+    "description": "A saved site login, by kind: password (FetchX signs in with it) or oauth (a refresh token FetchX swaps for access tokens).",
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/PasswordLogin"
+     },
+     {
+      "$ref": "#/components/schemas/TokenLogin"
+     }
+    ]
+   },
+   "PasswordLogin": {
     "type": "object",
     "additionalProperties": false,
     "required": [
      "id",
+     "kind",
      "site",
      "name",
      "username",
@@ -12846,11 +12943,15 @@
      "created_at",
      "updated_at"
     ],
-    "description": "A saved site login. The password is never returned, and the username only masked.",
+    "description": "A saved password login. The password is never returned, and the username only masked.",
     "properties": {
      "id": {
       "type": "string",
       "format": "uuid"
+     },
+     "kind": {
+      "type": "string",
+      "const": "password"
      },
      "site": {
       "type": "string",
@@ -12941,6 +13042,177 @@
      }
     }
    },
+   "TokenLogin": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "kind",
+     "site",
+     "name",
+     "token_endpoint",
+     "client_id",
+     "token_endpoint_auth",
+     "scope",
+     "send_to",
+     "header",
+     "scheme",
+     "status",
+     "signed_in",
+     "access_expires_at",
+     "refresh_expires_at",
+     "last_swap",
+     "created_at",
+     "updated_at"
+    ],
+    "description": "A saved token login: a site’s OAuth refresh token, which FetchX swaps for short-lived access tokens and sends only to send_to. Its refresh token and client secret are never returned, nor is an access token.",
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid"
+     },
+     "kind": {
+      "type": "string",
+      "const": "oauth"
+     },
+     "site": {
+      "type": "string",
+      "description": "The site the login is for (send_to’s first host unless you saved another). Requests use a token login by its send_to hosts, on any domain."
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Your own label."
+     },
+     "token_endpoint": {
+      "type": "string",
+      "format": "uri",
+      "description": "The site's OAuth token address (https), where the refresh token is swapped."
+     },
+     "client_id": {
+      "type": "string"
+     },
+     "token_endpoint_auth": {
+      "type": "string",
+      "enum": [
+       "none",
+       "client_secret_basic",
+       "client_secret_post"
+      ],
+      "description": "How the client authenticates at the token address: none (a public client, as a site's own browser app is), or with its client secret in Basic or in the form."
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Sent with each swap when set."
+     },
+     "send_to": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string"
+      },
+      "description": "The hosts the access token is sent to, exactly (no subdomains), over https on the default port."
+     },
+     "header": {
+      "type": "string",
+      "description": "The header the access token goes in (lowercase), authorization by default."
+     },
+     "scheme": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "The word before the token in that header (Bearer by default), or null for the token alone."
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "new",
+       "signed_in",
+       "rejected"
+      ],
+      "description": "new: not swapped since it was saved or its refresh token changed. signed_in: the token address took its refresh token the last time FetchX swapped it. rejected: the token address refused it (it expired, was cancelled, or was used already: a site that issues a new refresh token on every swap cancels the old one, so signing in to the site again, or using the same refresh token anywhere else, ends FetchX’s copy). FetchX does not send it again until you update the login’s refresh_token."
+     },
+     "signed_in": {
+      "type": "boolean",
+      "description": "Whether FetchX holds an access token for it that has not expired."
+     },
+     "access_expires_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the access token FetchX holds expires (null when it holds none). FetchX swaps for a new one a minute before (half its life for one that lives under two minutes)."
+     },
+     "refresh_expires_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time",
+      "description": "When the refresh token expires, as the token address said it (refresh_expires_in) or as the token itself says (a JWT’s exp); null when unknown. Sign in to the site again before then, and update the login’s refresh_token (PATCH /v1/logins/{id})."
+     },
+     "last_swap": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+       "at",
+       "outcome",
+       "message"
+      ],
+      "properties": {
+       "at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "outcome": {
+        "type": "string",
+        "enum": [
+         "swapped",
+         "refused",
+         "blocked",
+         "failed",
+         "unreachable",
+         "unanswered"
+        ],
+        "description": "swapped: a new access token came back. refused: the token address refused the refresh token (the login is set aside). blocked: bot protection in front of the token address refused the swap on every route tried. failed: it answered without an access token (a server error, say). unreachable: no route reached it. unanswered: it may have got the refresh token but no answer came back in time."
+       },
+       "message": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "maxLength": 300,
+        "description": "For a refused swap, the OAuth error and its description as the token address gave them (its tokens taken out); for a blocked or failed one, the HTTP status."
+       }
+      },
+      "description": "The last time FetchX swapped the refresh token, and how it went."
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "request_id": {
+      "type": "string",
+      "pattern": "^req_[0-9a-f]{24}$",
+      "description": "This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`)."
+     }
+    }
+   },
    "LoginList": {
     "type": "object",
     "additionalProperties": false,
@@ -12963,6 +13235,17 @@
     }
    },
    "LoginInput": {
+    "description": "What to save: a password login (kind left out or password), or a token login (kind oauth).",
+    "oneOf": [
+     {
+      "$ref": "#/components/schemas/PasswordLoginInput"
+     },
+     {
+      "$ref": "#/components/schemas/TokenLoginInput"
+     }
+    ]
+   },
+   "PasswordLoginInput": {
     "type": "object",
     "additionalProperties": false,
     "required": [
@@ -12971,6 +13254,11 @@
      "password"
     ],
     "properties": {
+     "kind": {
+      "type": "string",
+      "const": "password",
+      "description": "Left out: password."
+     },
      "site": {
       "type": "string",
       "maxLength": 2048,
@@ -12995,14 +13283,127 @@
       "maxLength": 64,
       "description": "Your own label."
      }
+    },
+    "description": "A password login: FetchX types it into the site’s sign-in form when a page asks."
+   },
+   "TokenLoginInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "kind",
+     "token_endpoint",
+     "client_id",
+     "refresh_token",
+     "send_to"
+    ],
+    "description": "A token login. FetchX never signs in for it: you sign in to the site yourself and save the refresh token the site gave your browser. client_secret only with token_endpoint_auth client_secret_basic or client_secret_post, and required then.",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "const": "oauth"
+     },
+     "token_endpoint": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "An https URL, without credentials or #fragment, on a public host."
+     },
+     "client_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     },
+     "refresh_token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "^[!-~]+$",
+      "description": "Stored encrypted; never returned or logged. FetchX replaces it with the new one each time the token address hands one back, so stop using it anywhere else once it is saved here."
+     },
+     "send_to": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string",
+       "maxLength": 2048
+      },
+      "description": "The hosts the access token is sent to, exactly (no subdomains), over https on the default port, such as api.example.com (a URL is taken as its host). A request to one of them uses the login by itself."
+     },
+     "site": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Left out: send_to's first host."
+     },
+     "token_endpoint_auth": {
+      "type": "string",
+      "enum": [
+       "none",
+       "client_secret_basic",
+       "client_secret_post"
+      ],
+      "description": "Left out: none."
+     },
+     "client_secret": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[!-~]+$",
+      "description": "Stored sealed; never returned or logged."
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1024
+     },
+     "header": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Left out: authorization. Not a header the browser or the connection sets itself (Cookie, Host, Origin, Referer, User-Agent, Content-*, Sec-*, Proxy-*, ...)."
+     },
+     "scheme": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 32,
+      "description": "Left out: Bearer. null sends the token alone."
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     }
     }
    },
    "LoginUpdate": {
+    "description": "Changes to a login, of its own kind (a login keeps its kind).",
+    "anyOf": [
+     {
+      "$ref": "#/components/schemas/PasswordLoginUpdate"
+     },
+     {
+      "$ref": "#/components/schemas/TokenLoginUpdate"
+     }
+    ]
+   },
+   "PasswordLoginUpdate": {
     "type": "object",
     "additionalProperties": false,
     "minProperties": 1,
-    "description": "A new site, username or password starts over: the saved session is dropped and the status is new again. A new name changes nothing else.",
+    "description": "A password login’s changes. A new site, username or password starts over: the saved session is dropped and the status is new again. A new name changes nothing else.",
     "properties": {
+     "kind": {
+      "type": "string",
+      "const": "password"
+     },
      "site": {
       "type": "string",
       "maxLength": 2048
@@ -13016,6 +13417,97 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 1024
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 64
+     }
+    }
+   },
+   "TokenLoginUpdate": {
+    "type": "object",
+    "additionalProperties": false,
+    "minProperties": 1,
+    "description": "A token login’s changes. A new refresh_token (after you sign in to the site again), client_id, client_secret, token_endpoint, token_endpoint_auth or scope starts it over: status new, access token dropped. A new send_to, header, scheme, site or name keeps it.",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "const": "oauth"
+     },
+     "token_endpoint": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "An https URL, without credentials or #fragment, on a public host."
+     },
+     "client_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+     },
+     "refresh_token": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192,
+      "pattern": "^[!-~]+$",
+      "description": "Stored encrypted; never returned or logged. FetchX replaces it with the new one each time the token address hands one back, so stop using it anywhere else once it is saved here."
+     },
+     "send_to": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+       "type": "string",
+       "maxLength": 2048
+      },
+      "description": "The hosts the access token is sent to (a URL is taken as its host)."
+     },
+     "site": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "Left out: send_to's first host."
+     },
+     "token_endpoint_auth": {
+      "type": "string",
+      "enum": [
+       "none",
+       "client_secret_basic",
+       "client_secret_post"
+      ],
+      "description": "Left out: none."
+     },
+     "client_secret": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[!-~]+$",
+      "description": "Stored sealed; never returned or logged."
+     },
+     "scope": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "minLength": 1,
+      "maxLength": 1024
+     },
+     "header": {
+      "type": "string",
+      "maxLength": 64,
+      "description": "Left out: authorization. Not a header the browser or the connection sets itself (Cookie, Host, Origin, Referer, User-Agent, Content-*, Sec-*, Proxy-*, ...)."
+     },
+     "scheme": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "maxLength": 32,
+      "description": "Left out: Bearer. null sends the token alone."
      },
      "name": {
       "type": [

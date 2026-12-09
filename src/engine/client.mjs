@@ -6,7 +6,7 @@
 // started.
 import {GatewayError} from '../policy.mjs';
 
-export const ENGINE_CONTRACT = '1.22';
+export const ENGINE_CONTRACT = '1.23';
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 // 503 answers that are refusals: nothing was started, and the caller is told why.
 const REFUSED_503 = new Set(['extract_unavailable']);
@@ -127,8 +127,8 @@ export class EngineClient {
     await this.#call('DELETE', `/internal/v1/jobs/${encodeURIComponent(id)}`, {query: {tenant}});
   }
 
-  // A tenant's saved site logins (the engine keeps them sealed; the password
-  // goes in and never comes back). Each answer is the engine's Login view.
+  // A tenant's saved site logins (the engine keeps them sealed; a password or
+  // refresh token goes in and never comes back). Each answer is the engine's Login view.
   async listLogins(tenant) {
     return (await this.#call('GET', '/internal/v1/logins', {query: {tenant}})).body.logins;
   }

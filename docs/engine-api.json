@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FetchX engine private API",
-    "version": "1.22",
-    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix. More challenges (1.22): in the browser FetchX also solves GeeTest (v4) and Lemin widgets, AWS WAF's CAPTCHA page and reCAPTCHA Enterprise widgets (2Captcha), solves a form's shown captcha before the click or Enter that sends the form (Action), and holds down HUMAN (PerimeterX)'s Press & Hold button itself (no solver, not billed as a captcha); ActionResult.captcha.type adds geetest, lemin and aws_waf, and allow_hosts lets GeeTest's and Lemin's widget hosts through as it does the other widgets'."
+    "version": "1.23",
+    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix. More challenges (1.22): in the browser FetchX also solves GeeTest (v4) and Lemin widgets, AWS WAF's CAPTCHA page and reCAPTCHA Enterprise widgets (2Captcha), solves a form's shown captcha before the click or Enter that sends the form (Action), and holds down HUMAN (PerimeterX)'s Press & Hold button itself (no solver, not billed as a captcha); ActionResult.captcha.type adds geetest, lemin and aws_waf, and allow_hosts lets GeeTest's and Lemin's widget hosts through as it does the other widgets'. Token logins (1.23): a tenant may save a site's OAuth refresh token instead of a password (LoginInput kind oauth: token_endpoint, client_id, refresh_token, send_to), which a person got by signing in to the site themselves. A job whose URL is on one of the login's send_to hosts swaps it at the token address for an access token (plain HTTPS, one swap at a time per login, the new refresh token the site hands back saved before the access token is used; not an attempt and never billed), and sends the access token in one header (Authorization: Bearer by default) to those hosts only: over HTTP on each hop it covers, and in a browser only on a data request's call made from its page, which then follows no redirect. A refused refresh token sets the login aside (Login status rejected, error login_failed with next.action update_login); a page that refuses the access token (HTTP 401 or a sign-in page) ends the job with login_failed and the access token is dropped. A request's own secret in a header ({{secret.name}}) goes the same way in a browser: on a data request's call made from its page, to its origins only; and over HTTP it goes again on another route after a bot wall refused the attempt that sent it."
   },
   "security": [
     {
@@ -1660,7 +1660,7 @@
             }
           }
         },
-        "summary": "The engine's budgets, each with its value, bounds, source, version and what is used, and the autoscaler's last report."
+        "summary": "The engine's budgets, each with its value, bounds, source, version and what is used, the autoscaler's last report, and `accounts`: residential provider accounts as their APIs last reported them (null without an account key; evomi: balance_mb, checked_at, low, empty, low_balance_mb, min_balance_mb, error, usage_24h {moved_mb, extra_mb, billed_mb, multiplier}, usage_at, usage_error)."
       }
     },
     "/internal/v1/admin/budgets/{key}": {
@@ -2462,7 +2462,7 @@
     "/internal/v1/logins": {
       "get": {
         "operationId": "listLogins",
-        "summary": "A tenant's saved site logins, oldest first (never their passwords)",
+        "summary": "A tenant's saved site logins, oldest first (never their passwords or tokens)",
         "parameters": [
           {
             "name": "tenant",
@@ -2509,7 +2509,7 @@
       },
       "post": {
         "operationId": "createLogin",
-        "summary": "Save a site login: FetchX signs in with it when a page on that site asks",
+        "summary": "Save a site login: a password FetchX signs in with when a page on that site asks, or a refresh token FetchX swaps for access tokens",
         "parameters": [
           {
             "name": "tenant",
@@ -2652,7 +2652,7 @@
       },
       "patch": {
         "operationId": "updateLogin",
-        "summary": "Change a login's site, username, password or name. Sending any of the first three starts it over: status new, session dropped.",
+        "summary": "Change a login. A password login: its site, username, password or name; sending any of the first three starts it over (status new, session dropped). A token login: see TokenLoginUpdate.",
         "parameters": [
           {
             "name": "id",
@@ -2747,7 +2747,7 @@
       },
       "delete": {
         "operationId": "deleteLogin",
-        "summary": "Delete a login and its signed-in session",
+        "summary": "Delete a login and its signed-in session or access token",
         "parameters": [
           {
             "name": "id",
@@ -3650,7 +3650,7 @@
           },
           "challenge": {
             "type": "string",
-            "description": "On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha, geetest, lemin when only its captcha says), or geo when the page said the site is not offered where the step's exit IP is (a country chooser, a 'not available in your region' page, HTTP 451)."
+            "description": "On a blocked or rate-limited step, the bot-protection vendor whose wall it was, when known (for example datadome, cloudflare, akamai, imperva, human, aws_waf, kasada; or arkose, recaptcha, hcaptcha, mtcaptcha, geetest, lemin when only its captcha says), or geo when the page said the site is not offered where the step's exit IP is (a country chooser, a 'not available in your region' page, HTTP 451). recaptcha also names a browser step whose page sent the site the token of a score-based reCAPTCHA (v3 or Enterprise) and had it refused (400, 401 or 403) on every call that carried one: the site judged the browser, so the step counts as blocked and the next one goes on another exit or another browser (on CloakBrowser, the last browser, the first such refusal in a request counts as blocked too, and a second one stays the site's answer)."
           },
           "missing": {
             "type": "array",
@@ -3726,7 +3726,7 @@
           },
           "from_page": {
             "type": "boolean",
-            "description": "A browser step for data (a GET or HEAD whose Accept is not HTML) on a host that refuses FetchX, whose call was made from the page it belongs to: the browser opened the caller's Referer (else its Origin, else the site's home page) on the same site, let it settle, and the page made the call with fetch() and the caller's headers, adding the telemetry its bot protection hands the page's own calls (Akamai Bot Manager's Akamai-BM-Telemetry). A call to another origin is made this way only with such telemetry; otherwise the browser goes on from the page to the URL itself. The call's answer is the step's answer. A session whose call carried telemetry gets no handoff (a value works only from the browser it was made for): the project's later data requests on it are made from its page again, in the browser kept open for it when there is one."
+            "description": "A browser step for data (a GET or HEAD whose Accept is not HTML) on a host that refuses FetchX, whose call was made from the page it belongs to: the browser opened the caller's Referer (else its Origin, else the site's home page) on the same site, let it settle, and the page made the call with fetch() and the caller's headers, adding the telemetry its bot protection hands the page's own calls (Akamai Bot Manager's Akamai-BM-Telemetry). A call to another origin is made this way only with such telemetry, or when it carries a token login's access token or a secret in a header (they go only with such a call); otherwise the browser goes on from the page to the URL itself. The call's answer is the step's answer. A session whose call carried telemetry gets no handoff (a value works only from the browser it was made for): the project's later data requests on it are made from its page again, in the browser kept open for it when there is one."
           },
           "ips_skipped": {
             "type": "integer",
@@ -3796,7 +3796,7 @@
           },
           "secrets_used": {
             "type": "boolean",
-            "description": "true on the attempt that typed or sent one of the request's secrets (no attempt follows it)."
+            "description": "true on an attempt that typed or sent one of the request's secrets. No attempt follows one that typed a secret, sent one in a body, or sent one in a header that the site answered itself (not a bot wall)."
           }
         }
       },
@@ -3896,6 +3896,44 @@
               "sign_in_message": {
                 "type": "string",
                 "description": "login_failed: what the site's sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one)."
+              },
+              "refused_call": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "vendor",
+                  "status",
+                  "method",
+                  "host",
+                  "path"
+                ],
+                "description": "blocked: the page loaded, but its bot protection refused one of the page's own calls to its site (a fetch or XHR answered 403 or 429 with the vendor's block page, never let through later), such as a sign-in form's authenticate call; the page then showed its error state. The last browser attempt's. The query string is left out. Also a token login's swap that bot protection in front of its token address refused on every route tried (method POST, the token address's host and path).",
+                "properties": {
+                  "vendor": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "The bot protection that refused it (as attempts[].challenge names it), or unknown."
+                  },
+                  "status": {
+                    "type": "integer",
+                    "enum": [
+                      403,
+                      429
+                    ]
+                  },
+                  "method": {
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "host": {
+                    "type": "string",
+                    "maxLength": 253
+                  },
+                  "path": {
+                    "type": "string",
+                    "maxLength": 200
+                  }
+                }
               }
             }
           },
@@ -4092,7 +4130,7 @@
               "never"
             ],
             "default": "auto",
-            "description": "auto tries HTTP first and moves to a browser when HTTP is blocked or the page is an empty JavaScript shell; always starts in a browser; never stays on HTTP."
+            "description": "auto tries HTTP first and moves to a browser when HTTP is blocked or the page is an empty JavaScript shell, including a JavaScript framework's page whose HTML does not show an identifier its URL's query asks for (an order or tracking number that its script reads from the address and draws); always starts in a browser; never stays on HTTP."
           },
           "wait_for": {
             "type": "object",
@@ -4339,7 +4377,7 @@
             "description": "Only with allow_hosts: let the page load scripts, styles, fonts and images from hosts off the list (GET only, sent without Cookie or Authorization), listed in data.passive_offlist_hosts. Documents, frames, XHR and fetch, WebSockets, beacons, form posts and workers stay on the list."
           },
           "login": {
-            "description": "A saved site login (POST /internal/v1/logins). Left out: the tenant's login whose site shares the request's registrable domain, if it has exactly one, signs in when a page asks for a sign-in on a host it covers, and its saved session goes with the request. An id names the login to use (for a sign-in on another domain); false never signs in. Ignored when the request sends its own Cookie or Authorization header. Once a sign-in sent the login, the request makes no further attempts.",
+            "description": "A saved site login (POST /internal/v1/logins). Left out: the tenant's one login that applies to the request, if there is exactly one: a password login whose site shares the request's registrable domain, or a token login whose send_to names the URL's host. A password login signs in when a page asks for a sign-in on a host it covers, and its saved session goes with the request; once a sign-in sent it, the request makes no further attempts. A token login's access token (swapped from its refresh token when FetchX holds none still fresh) goes in its header to its send_to hosts only: over HTTP on each hop to one of them, and in a browser only on a data request's call made from its page (a GET or HEAD whose Accept is not HTML, see Attempt.from_page), never with a page the browser opens itself; it may go on several attempts. An id names the login to use (a token login's send_to must name the URL's host, else 400); false uses none. Ignored when the request sends its own Cookie or Authorization header.",
             "oneOf": [
               {
                 "type": "string",
@@ -4384,7 +4422,7 @@
                 }
               }
             },
-            "description": "The request's own secrets by name (1 to 8), each typed or sent only to the origins it names. A fill_secret action types one into a field when the field's frame is at one of its origins (else the action fails with secret_origin_mismatch); {{secret.<name>}} in body or a header value is filled in over HTTP (form-encoded in an application/x-www-form-urlencoded body, JSON-escaped in a JSON one), on each hop whose origin the secret names (a hop that would carry it elsewhere is not sent: secret_egress_blocked); the URL's origin must be one of them, and a GET or HEAD with placeholders needs render never. While a secret is loaded in a browser, a request the page makes that carries it (URL, headers or body) to another origin is stopped, and the request fails with secret_egress_blocked. Once a secret was typed or sent, the request makes no further attempt (on any route). Requires allow_hosts. Refused (400 secret_not_allowed_here, details.field) with formats screenshot, extract, capture.unmask, webhook_url, and in batches. Forces store false. The request keeps each secret's name and origins only, and its hash is keyed."
+            "description": "The request's own secrets by name (1 to 8), each typed or sent only to the origins it names. A fill_secret action types one into a field when the field's frame is at one of its origins (else the action fails with secret_origin_mismatch); {{secret.<name>}} in body or a header value is filled in over HTTP (form-encoded in an application/x-www-form-urlencoded body, JSON-escaped in a JSON one), on each hop whose origin the secret names (a hop that would carry it elsewhere is not sent: secret_egress_blocked); the URL's origin must be one of them. In a browser, a header's placeholders are filled in only on a data request's call made from its page (a GET or HEAD whose Accept is not HTML, with no actions, wait_for, scroll, screenshot or #fragment; see Attempt.from_page), as headers for the origins every secret in them names, added as the call leaves the browser and never followed through a redirect; any other GET or HEAD with placeholders needs render never. While a secret is loaded in a browser, a request the page makes that carries it (URL, headers or body) to another origin is stopped, and the request fails with secret_egress_blocked. Once a secret was typed into a page or sent in a body, the request makes no further attempt (on any route); one sent in a header goes again on another route only when a bot wall refused the attempt that sent it. Requires allow_hosts. Refused (400 secret_not_allowed_here, details.field) with formats screenshot, extract, capture.unmask, webhook_url, and in batches. Forces store false. The request keeps each secret's name and origins only, and its hash is keyed."
           },
           "store": {
             "type": "boolean",
@@ -4399,7 +4437,7 @@
               "never"
             ],
             "default": "auto",
-            "description": "Whether a browser visits the site's home page before the page (the warm-up). auto (the default): FetchX decides. Where a site's bot protection has walled FetchX's browser, and on guarded sites for actions, a sign-in, secrets or a data call, a fresh visitor warms up unless visits that went straight to the page have got through at least as often on that site (learned per host from each request's first fresh browser visit; some requests make that visit the other way so both are seen); a kept session that comes back with the cookie the site's bot check left it goes straight to the page. always: every browser attempt warms up. never: no browser attempt does, which saves the home page's time and traffic where the site lets visitors straight in. No effect without a browser."
+            "description": "Whether a browser visits the site's home page before the page (the warm-up). auto (the default): FetchX decides. Where a site's bot protection has walled FetchX's browser (a site refusing the token of a score-based reCAPTCHA is not counted: a home-page visit does not change that score), and on guarded sites for actions, a sign-in, secrets or a data call, a fresh visitor warms up unless visits that went straight to the page have got through at least as often on that site (learned per host from each request's first fresh browser visit; some requests make that visit the other way so both are seen); a kept session that comes back with the cookie the site's bot check left it goes straight to the page. always: every browser attempt warms up. never: no browser attempt does, which saves the home page's time and traffic where the site lets visitors straight in. No effect without a browser."
           }
         },
         "description": "The customer request exactly as the platform received it on POST /v1/fetch."
@@ -6869,108 +6907,15 @@
         }
       },
       "Login": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "id",
-          "site",
-          "name",
-          "username",
-          "status",
-          "signed_in",
-          "unclear_sign_ins",
-          "last_sign_in",
-          "created_at",
-          "updated_at"
-        ],
-        "description": "A saved site login. The password is never returned; the username only masked.",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
+        "description": "A saved site login, by kind: password (FetchX signs in with it) or oauth (a refresh token FetchX swaps for access tokens).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PasswordLogin"
           },
-          "site": {
-            "type": "string",
-            "description": "The host FetchX may sign in on: the login is typed only on sign-in forms of this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (login.example.com covers requests to app.example.com); name it with the request's `login` for a sign-in on another domain (an SSO provider)."
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The caller's own label."
-          },
-          "username": {
-            "type": "string",
-            "description": "The username, masked (ab*****@example.com)."
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "new",
-              "signed_in",
-              "signed_out",
-              "rejected",
-              "code_required"
-            ],
-            "description": "new: not used yet. signed_in: the site took the login, and FetchX holds the session it gave. signed_out: the site took the login before, but FetchX holds no session now (the site ended it, or the last sign-in got no clear answer): the next request that needs a session signs in. rejected: the site showed its sign-in form again after the login was sent (a wrong password or unknown user), or several sign-ins in a row that sent it got no clear answer (a sign-in form FetchX could not send does not count); code_required: the site asked for a one-time code. FetchX does not type a rejected or code_required login again until it is updated."
-          },
-          "signed_in": {
-            "type": "boolean",
-            "description": "Whether FetchX holds a signed-in session for it (true only with status signed_in)."
-          },
-          "unclear_sign_ins": {
-            "type": "integer",
-            "minimum": 0,
-            "description": "Sign-ins in a row that sent the login and got no clear answer (attempts[].sign_in failed). At 3 the login is set aside as rejected; a sign-in with a clear answer sets it back to 0."
-          },
-          "last_sign_in": {
-            "type": [
-              "object",
-              "null"
-            ],
-            "additionalProperties": false,
-            "required": [
-              "at",
-              "outcome",
-              "message"
-            ],
-            "properties": {
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              },
-              "outcome": {
-                "type": "string",
-                "enum": [
-                  "passed",
-                  "rejected",
-                  "code_required",
-                  "failed",
-                  "not_sent",
-                  "unanswered"
-                ],
-                "description": "As attempts[].sign_in says it (not_sent and unanswered say nothing about the login)."
-              },
-              "message": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "maxLength": 300,
-                "description": "For a sign-in that did not pass: what the site's sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out; null when it showed none."
-              }
-            }
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time"
+          {
+            "$ref": "#/components/schemas/TokenLogin"
           }
-        }
+        ]
       },
       "LoginList": {
         "type": "object",
@@ -6988,66 +6933,26 @@
         }
       },
       "LoginInput": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "site",
-          "username",
-          "password"
-        ],
-        "properties": {
-          "site": {
-            "type": "string",
-            "maxLength": 2048,
-            "description": "The host FetchX may sign in on: the login is typed only on sign-in forms of this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (login.example.com covers requests to app.example.com); name it with the request's `login` for a sign-in on another domain (an SSO provider)."
+        "description": "What to save: a password login (kind left out or password), or a token login (kind oauth).",
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PasswordLoginInput"
           },
-          "username": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024,
-            "description": "Stored sealed; never returned or logged, and taken out of stored pages and network captures."
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 64
+          {
+            "$ref": "#/components/schemas/TokenLoginInput"
           }
-        }
+        ]
       },
       "LoginUpdate": {
-        "type": "object",
-        "additionalProperties": false,
-        "minProperties": 1,
-        "properties": {
-          "site": {
-            "type": "string",
-            "maxLength": 2048
+        "description": "Changes to a login, of its own kind (kind may be sent, but a login keeps its kind).",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/PasswordLoginUpdate"
           },
-          "username": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "password": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "maxLength": 64
+          {
+            "$ref": "#/components/schemas/TokenLoginUpdate"
           }
-        }
+        ]
       },
       "BrowserSessionInput": {
         "type": "object",
@@ -7523,6 +7428,539 @@
             "items": {
               "$ref": "#/components/schemas/BrowserSession"
             }
+          }
+        }
+      },
+      "PasswordLogin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "site",
+          "name",
+          "username",
+          "status",
+          "signed_in",
+          "unclear_sign_ins",
+          "last_sign_in",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A saved password login. The password is never returned; the username only masked.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "password"
+          },
+          "site": {
+            "type": "string",
+            "description": "The host FetchX may sign in on: the login is typed only on sign-in forms of this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (login.example.com covers requests to app.example.com); name it with the request's `login` for a sign-in on another domain (an SSO provider)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The caller's own label."
+          },
+          "username": {
+            "type": "string",
+            "description": "The username, masked (ab*****@example.com)."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "signed_in",
+              "signed_out",
+              "rejected",
+              "code_required"
+            ],
+            "description": "new: not used yet. signed_in: the site took the login, and FetchX holds the session it gave. signed_out: the site took the login before, but FetchX holds no session now (the site ended it, or the last sign-in got no clear answer): the next request that needs a session signs in. rejected: the site showed its sign-in form again after the login was sent (a wrong password or unknown user), or several sign-ins in a row that sent it got no clear answer (a sign-in form FetchX could not send does not count); code_required: the site asked for a one-time code. FetchX does not type a rejected or code_required login again until it is updated."
+          },
+          "signed_in": {
+            "type": "boolean",
+            "description": "Whether FetchX holds a signed-in session for it (true only with status signed_in)."
+          },
+          "unclear_sign_ins": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Sign-ins in a row that sent the login and got no clear answer (attempts[].sign_in failed). At 3 the login is set aside as rejected; a sign-in with a clear answer sets it back to 0."
+          },
+          "last_sign_in": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "outcome",
+              "message"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "rejected",
+                  "code_required",
+                  "failed",
+                  "not_sent",
+                  "unanswered"
+                ],
+                "description": "As attempts[].sign_in says it (not_sent and unanswered say nothing about the login)."
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300,
+                "description": "For a sign-in that did not pass: what the site's sign-in page said when its form came back (its error text, such as a refused password or captcha), with the username and password taken out; null when it showed none."
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "TokenLogin": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "site",
+          "name",
+          "token_endpoint",
+          "client_id",
+          "token_endpoint_auth",
+          "scope",
+          "send_to",
+          "header",
+          "scheme",
+          "status",
+          "signed_in",
+          "access_expires_at",
+          "refresh_expires_at",
+          "last_swap",
+          "created_at",
+          "updated_at"
+        ],
+        "description": "A saved token login: a site's OAuth refresh token, which FetchX swaps for access tokens and sends only to send_to. Its refresh token and client secret are never returned, nor is an access token.",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string",
+            "const": "oauth"
+          },
+          "site": {
+            "type": "string",
+            "description": "The host the login is for (send_to's first host unless saved otherwise). Requests match a token login by its send_to hosts, on any domain (see FetchRequest.login)."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The caller's own label."
+          },
+          "token_endpoint": {
+            "type": "string",
+            "format": "uri",
+            "description": "The site's OAuth token address (https), where the refresh token is swapped."
+          },
+          "client_id": {
+            "type": "string"
+          },
+          "token_endpoint_auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "client_secret_basic",
+              "client_secret_post"
+            ],
+            "description": "How the client authenticates at the token address: none (a public client, as a site's own browser app is), or with its client secret in Basic or in the form."
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sent with each swap when set."
+          },
+          "send_to": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            },
+            "description": "The hosts the access token is sent to, exactly (no subdomains), over https on the default port."
+          },
+          "header": {
+            "type": "string",
+            "description": "The header the access token goes in (lowercase), authorization by default."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The word before the token in that header (Bearer by default), or null for the token alone."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "new",
+              "signed_in",
+              "rejected"
+            ],
+            "description": "new: not swapped since it was saved or its refresh token changed. signed_in: the token address took its refresh token the last time it was swapped. rejected: the token address refused it (expired, cancelled, or used already: a site that issues a new one on every swap cancels the old one); FetchX does not send it again until the login gets a new refresh_token."
+          },
+          "signed_in": {
+            "type": "boolean",
+            "description": "Whether FetchX holds an access token for it that has not expired."
+          },
+          "access_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the access token FetchX holds expires (null when it holds none). FetchX swaps for a new one a minute before (half its life for one that lives under two minutes)."
+          },
+          "refresh_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the refresh token expires, as the token address said (refresh_expires_in) or the token itself does (a JWT's exp); null when unknown. After it, a person signs in again and updates the login's refresh_token."
+          },
+          "last_swap": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "at",
+              "outcome",
+              "message"
+            ],
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "swapped",
+                  "refused",
+                  "blocked",
+                  "failed",
+                  "unreachable",
+                  "unanswered"
+                ],
+                "description": "swapped: a new access token came back. refused: the token address refused the refresh token (the login is set aside). blocked: bot protection in front of the token address refused the swap on every route tried. failed: it answered without an access token (a server error, say). unreachable: no route reached it. unanswered: it may have got the refresh token but no answer came back in time."
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300,
+                "description": "For a refused swap, the OAuth error and its description as the token address gave them (its tokens taken out); for a blocked or failed one, the HTTP status."
+              }
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PasswordLoginInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "site",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "password",
+            "description": "Left out: password."
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "The host FetchX may sign in on: the login is typed only on sign-in forms of this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (login.example.com covers requests to app.example.com); name it with the request's `login` for a sign-in on another domain (an SSO provider)."
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Stored sealed; never returned or logged, and taken out of stored pages and network captures."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        }
+      },
+      "TokenLoginInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "token_endpoint",
+          "client_id",
+          "refresh_token",
+          "send_to"
+        ],
+        "description": "A token login. FetchX never signs in for it: a person signs in to the site, and its refresh token is saved here. client_secret only with token_endpoint_auth client_secret_basic or client_secret_post, and required then.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "oauth"
+          },
+          "token_endpoint": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "An https URL, without credentials or #fragment, on a public host."
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "pattern": "^[!-~]+$",
+            "description": "Stored sealed; never returned or logged. Replaced by the new one each time the token address hands one back."
+          },
+          "send_to": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Host names (a URL is taken as its host)."
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "Left out: send_to's first host."
+          },
+          "token_endpoint_auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "client_secret_basic",
+              "client_secret_post"
+            ],
+            "description": "Left out: none."
+          },
+          "client_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^[!-~]+$",
+            "description": "Stored sealed; never returned or logged."
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Left out: authorization. Not a header the browser or the connection sets itself (Cookie, Host, Origin, Referer, User-Agent, Content-*, Sec-*, Proxy-*, ...)."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "Left out: Bearer. null sends the token alone."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        }
+      },
+      "PasswordLoginUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "password"
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 2048
+          },
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
+          }
+        }
+      },
+      "TokenLoginUpdate": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "description": "A token login's changes. A new refresh_token (after a person signed in again), client_id, client_secret, token_endpoint, token_endpoint_auth or scope starts it over: status new, access token dropped. send_to, header, scheme, site and name keep it.",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "oauth"
+          },
+          "token_endpoint": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "An https URL, without credentials or #fragment, on a public host."
+          },
+          "client_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "refresh_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "pattern": "^[!-~]+$",
+            "description": "Stored sealed; never returned or logged. Replaced by the new one each time the token address hands one back."
+          },
+          "send_to": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "Host names (a URL is taken as its host)."
+          },
+          "site": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "Left out: send_to's first host."
+          },
+          "token_endpoint_auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "client_secret_basic",
+              "client_secret_post"
+            ],
+            "description": "Left out: none."
+          },
+          "client_secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1024,
+            "pattern": "^[!-~]+$",
+            "description": "Stored sealed; never returned or logged."
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "header": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "Left out: authorization. Not a header the browser or the connection sets itself (Cookie, Host, Origin, Referer, User-Agent, Content-*, Sec-*, Proxy-*, ...)."
+          },
+          "scheme": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "Left out: Bearer. null sends the token alone."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
           }
         }
       }

@@ -24,8 +24,12 @@ export type KeyLimit = Schemas['KeyLimit'];
 export type FeedbackRequest = Schemas['FeedbackRequest'];
 export type Feedback = Schemas['Feedback'];
 export type Login = Schemas['Login'];
+export type PasswordLogin = Schemas['PasswordLogin'];
+export type TokenLogin = Schemas['TokenLogin'];
 export type LoginList = Schemas['LoginList'];
 export type LoginInput = Schemas['LoginInput'];
+export type PasswordLoginInput = Schemas['PasswordLoginInput'];
+export type TokenLoginInput = Schemas['TokenLoginInput'];
 export type LoginUpdate = Schemas['LoginUpdate'];
 export type BrowserSessionRequest = Schemas['BrowserSessionRequest'];
 export type BrowserSession = Schemas['BrowserSession'];
@@ -165,12 +169,14 @@ export class FetchXClient {
   sendFeedback(input: FeedbackRequest): Promise<Feedback>;
   /** Where a report stands and FetchX staff's reply. */
   getFeedback(id: string): Promise<Feedback>;
+  /** Save a token login (kind oauth): a refresh token FetchX swaps for access tokens, sent only to send_to. It is never returned. */
+  saveLogin(input: TokenLoginInput): Promise<TokenLogin>;
   /** Save a site login: FetchX signs in with it when a page on that site asks. The password is never returned. */
-  saveLogin(input: LoginInput): Promise<Login>;
-  /** The project's saved logins, usernames masked. */
+  saveLogin(input: PasswordLoginInput): Promise<PasswordLogin>;
+  /** The project's saved logins of both kinds (narrow on kind), usernames masked. */
   listLogins(): Promise<LoginList>;
   getLogin(id: string): Promise<Login>;
-  /** Change a saved login. A new site, username or password starts over (status new, session dropped). */
+  /** Change a saved login. A new site, username or password starts over (status new, session dropped); so does a token login's new refresh_token. */
   updateLogin(id: string, changes: LoginUpdate): Promise<Login>;
   /** Delete a saved login and its signed-in session. */
   deleteLogin(id: string): Promise<void>;

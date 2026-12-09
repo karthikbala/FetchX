@@ -22,8 +22,9 @@
 // (JobInput.paced) is refused with host_busy when `pace(host)` ({tier,
 // max_running, start_gap_ms}, default open 4 / 0 ms) leaves no free slot.
 // `browserWaiting` (settable) is what POST /internal/v1/pace reports.
-// Saved site logins (/internal/v1/logins) are kept in memory per tenant, with
-// the engine's checks in crude form; a request's `login` must be null, false or
+// Saved site logins (/internal/v1/logins), password and token (oauth) kinds,
+// are kept in memory per tenant, with the engine's checks in crude form (a
+// token login is never swapped); a request's `login` must be null, false or
 // one of its tenant's login ids. An outcome's `sign_in` is the browser
 // attempt's, and `next` replaces a failed job's next action. A request with
 // `secrets` reports secrets_used (the outcome's, by default every name); one
@@ -389,9 +390,16 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     return reply.code(204).send();
   });
   // A batch's checks and its hosts' pace.
-  // Saved site logins: the password is kept, never shown.
+  // Saved site logins: the password or refresh token is kept, never shown.
+  // A token login (kind oauth) is checked crudely and never swapped here.
   const logins = new Map();
+  const TOKEN_FIELDS = ['kind', 'name', 'site', 'token_endpoint', 'client_id', 'token_endpoint_auth', 'client_secret', 'refresh_token', 'scope',
+    'send_to', 'header', 'scheme'];
   const loginView = login => {
+    if (login.kind === 'oauth') {
+      const {tenant: _tenant, refresh_token: _token, client_secret: _secret, ...shown} = login;
+      return shown;
+    }
     const {tenant: _tenant, password: _password, username, ...shown} = login;
     const at = username.lastIndexOf('@');
     return {...shown, username: `${username.slice(0, 2)}*****${at > 0 ? username.slice(at) : ''}`};
@@ -409,9 +417,24 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     }
     return /^(?:[a-z0-9-]+\.)+[a-z]{2,}$/.test(host) ? host : null;
   };
-  const loginInput = (body, {partial}) => {
+  const tokenInput = (body, {partial}) => {
+    const unknown = Object.keys(body).find(key => !TOKEN_FIELDS.includes(key));
+    if (unknown) return {field: unknown};
+    if ((!partial || body.token_endpoint !== undefined) && !/^https:\/\/[^/@]+\//.test(String(body.token_endpoint ?? ''))) return {field: 'token_endpoint'};
+    for (const field of ['client_id', 'refresh_token']) {
+      if ((!partial || body[field] !== undefined) && (typeof body[field] !== 'string' || !body[field])) return {field};
+    }
+    if ((!partial || body.send_to !== undefined) && (!Array.isArray(body.send_to) || !body.send_to.length || !body.send_to.every(siteOf))) {
+      return {field: 'send_to'};
+    }
+    return null;
+  };
+  const loginInput = (body, {partial, kind = null}) => {
     if (!body || typeof body !== 'object' || Array.isArray(body) || (partial && !Object.keys(body).length)) return {field: 'body'};
-    const unknown = Object.keys(body).find(key => !['site', 'username', 'password', 'name'].includes(key));
+    if (kind && body.kind !== undefined && body.kind !== kind) return {field: 'kind'};
+    if ((kind ?? body.kind) === 'oauth') return tokenInput(body, {partial});
+    if (body.kind !== undefined && body.kind !== 'password') return {field: 'kind'};
+    const unknown = Object.keys(body).find(key => !['kind', 'site', 'username', 'password', 'name'].includes(key));
     if (unknown) return {field: unknown};
     if ((!partial || body.site !== undefined) && !siteOf(body.site)) return {field: 'site'};
     for (const field of ['username', 'password']) {
@@ -427,7 +450,7 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     return login;
   };
   const sameAccount = (tenant, site, username, except = null) => [...logins.values()].find(other => other.tenant === tenant
-    && other.site === site && other.username.toLowerCase() === username.toLowerCase() && other.id !== except);
+    && other.kind === 'password' && other.site === site && other.username.toLowerCase() === username.toLowerCase() && other.id !== except);
   app.get('/internal/v1/logins', async (req, reply) => {
     const tenant = tenantOf(req, reply);
     if (!tenant) return reply;
@@ -438,13 +461,24 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     if (!tenant) return reply;
     const bad = loginInput(req.body, {partial: false});
     if (bad) return refuse(reply, 400, 'invalid_request', bad);
+    if ([...logins.values()].filter(login => login.tenant === tenant).length >= 50) return refuse(reply, 409, 'login_limit', {max: 50});
+    const now = new Date().toISOString();
+    if (req.body.kind === 'oauth') {
+      const sendTo = req.body.send_to.map(siteOf);
+      const login = {id: randomUUID(), kind: 'oauth', tenant, site: req.body.site ? siteOf(req.body.site) : sendTo[0], name: req.body.name ?? null,
+        token_endpoint: req.body.token_endpoint, client_id: req.body.client_id, token_endpoint_auth: req.body.token_endpoint_auth ?? 'none',
+        scope: req.body.scope ?? null, send_to: sendTo, header: (req.body.header ?? 'authorization').toLowerCase(),
+        scheme: req.body.scheme === undefined ? 'Bearer' : req.body.scheme, status: 'new', signed_in: false, access_expires_at: null,
+        refresh_expires_at: null, last_swap: null, created_at: now, updated_at: now,
+        refresh_token: req.body.refresh_token, client_secret: req.body.client_secret ?? null};
+      logins.set(login.id, login);
+      return reply.code(201).send({login: loginView(login)});
+    }
     const site = siteOf(req.body.site);
     const existing = sameAccount(tenant, site, req.body.username);
     if (existing) return refuse(reply, 409, 'login_exists', {id: existing.id});
-    if ([...logins.values()].filter(login => login.tenant === tenant).length >= 50) return refuse(reply, 409, 'login_limit', {max: 50});
-    const now = new Date().toISOString();
-    const login = {id: randomUUID(), tenant, site, name: req.body.name ?? null, username: req.body.username, password: req.body.password,
-      status: 'new', signed_in: false, unclear_sign_ins: 0, last_sign_in: null, created_at: now, updated_at: now};
+    const login = {id: randomUUID(), kind: 'password', tenant, site, name: req.body.name ?? null, username: req.body.username,
+      password: req.body.password, status: 'new', signed_in: false, unclear_sign_ins: 0, last_sign_in: null, created_at: now, updated_at: now};
     logins.set(login.id, login);
     return reply.code(201).send({login: loginView(login)});
   });
@@ -455,14 +489,22 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
   app.patch('/internal/v1/logins/:id', async (req, reply) => {
     const login = ownLogin(req, reply);
     if (!login) return reply;
-    const bad = loginInput(req.body, {partial: true});
+    const bad = loginInput(req.body, {partial: true, kind: login.kind});
     if (bad) return refuse(reply, 400, 'invalid_request', bad);
+    const updatedAt = new Date().toISOString();
+    if (login.kind === 'oauth') {
+      const reset = ['token_endpoint', 'client_id', 'token_endpoint_auth', 'client_secret', 'refresh_token', 'scope'].some(key => req.body[key] !== undefined);
+      const {kind: _kind, send_to: sendTo, site, ...rest} = req.body;
+      Object.assign(login, rest, sendTo ? {send_to: sendTo.map(siteOf)} : {}, site ? {site: siteOf(site)} : {}, {updated_at: updatedAt},
+        reset ? {status: 'new', signed_in: false, access_expires_at: null} : {});
+      return {login: loginView(login)};
+    }
     const site = req.body.site === undefined ? login.site : siteOf(req.body.site);
     const existing = sameAccount(login.tenant, site, req.body.username ?? login.username, login.id);
     if (existing) return refuse(reply, 409, 'login_exists', {id: existing.id});
     const reset = ['site', 'username', 'password'].some(key => req.body[key] !== undefined);
     Object.assign(login, {site, username: req.body.username ?? login.username, password: req.body.password ?? login.password,
-      name: req.body.name === undefined ? login.name : req.body.name, updated_at: new Date().toISOString(),
+      name: req.body.name === undefined ? login.name : req.body.name, updated_at: updatedAt,
       ...(reset ? {status: 'new', signed_in: false} : {})});
     return {login: loginView(login)};
   });
