@@ -4,6 +4,9 @@
   "compatibility_date": "2026-10-30",
   "workers_dev": false,
   "preview_urls": false,
+  // STRIPE_MODE, STRIPE_ACCOUNT_ID, STRIPE_PRICE_IDS, CHECKOUT_RETURN_ORIGIN, GATEWAY_RELAY_URL and RELAY_KEY_ID
+  // are set on the Worker in Cloudflare, not here: without this, every deploy removes them and the Worker answers 503.
+  "keep_vars": true,
   "observability": {
     "enabled": true,
     "traces": { "enabled": true, "head_sampling_rate": 0.01 }
