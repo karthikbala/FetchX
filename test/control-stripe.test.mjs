@@ -69,6 +69,14 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
    return Response.json(old.object);
   }
   let object;
+  const expire=/^\/checkout\/sessions\/([^/]+)\/expire$/.exec(path);
+  if(expire){
+   assert.equal(call.body,'');assert.equal(key,'fetchx-expire-'+expire[1]);
+   const session=objects.get('/checkout/sessions/'+expire[1]);
+   if(session?.status!=='open')return Response.json({error:{type:'invalid_request_error'}},{status:400});
+   Object.assign(session,{status:'expired',url:null});byRequest.set(key,{body:call.body,object:session});
+   return Response.json(session);
+  }
   if(path==='/customers'){
    const creationKey=params.get('metadata[fetchx_customer]');
    assert.equal((await store.pool.query('SELECT request_body FROM control_stripe_customers WHERE creation_key=$1',[creationKey])).rows[0].request_body,call.body);
@@ -347,6 +355,38 @@ test('Stripe prepaid checkout and signed reconciliation through the gateway',{sk
   await receive('checkout.session.async_payment_failed',session);assert.equal((await get(key)).json().state,'failed');assert.equal(await grants(),before);
   const next=await control('POST',checkout,a.actor,{idempotency_key:randomUUID(),plan_id:INR_PLAN.id},india);assert.equal(next.statusCode,200,next.body);
   const expired=lastSession();expired.status='expired';expired.url=null;await receive('checkout.session.expired',expired);
+ });
+ await t.test('a buyer can end the open checkout to choose another pack, but never a paid or paying one',async()=>{
+  const india={'x-fetchx-client-country':'IN'},cancel=(key,actor=a.actor,payload={})=>control('POST',checkout+'/'+key+'/cancel',actor,payload);
+  const key=randomUUID(),created=await control('POST',checkout,a.actor,{idempotency_key:key,plan_id:INR_PLAN.id},india);
+  assert.equal(created.statusCode,200,created.body);const session=lastSession();
+  const open=(await control('GET',path,a.actor,undefined,india)).json().stripe;
+  assert.equal(open.can_checkout,false);assert.equal(open.can_cancel_checkout,true);assert.equal(open.pending_checkout.idempotency_key,key);
+  assert.equal((await control('POST',checkout,a.actor,{idempotency_key:randomUUID(),plan_id:PLAN.id},india)).json().error.code,'stripe_checkout_already_open');
+  assert.equal((await cancel(key,b.actor)).statusCode,404,'another workspace cannot end it');
+  assert.equal((await cancel(key,a.actor,{reason:'x'})).statusCode,400);
+  const ended=await cancel(key);assert.equal(ended.statusCode,200,ended.body);
+  assert.deepEqual(ended.json(),{mode:'live',state:'expired',plan_id:INR_PLAN.id,currency:'inr',amount_minor:17500,credits:CREDITS});
+  assert.equal(session.status,'expired','Stripe expired the Session, so it can no longer be paid');
+  assert.equal((await cancel(key)).json().state,'expired','ending it again changes nothing');
+  assert.equal(calls.filter(call=>call.path.endsWith('/expire')).length,1);
+  const after=(await control('GET',path,a.actor,undefined,india)).json().stripe;
+  assert.equal(after.pending_checkout,null);assert.equal(after.can_checkout,true);
+  await receive('checkout.session.expired',session);assert.equal((await get(key)).json().state,'expired');
+  // The buyer switches to card in USD.
+  const card=randomUUID(),next=await control('POST',checkout,a.actor,{idempotency_key:card,plan_id:PLAN.id},india);
+  assert.equal(next.statusCode,200,next.body);assert.equal(next.json().currency,'usd');
+  // A Session completed in Stripe (an asynchronous UPI payment in flight) is not ended.
+  const paying=lastSession();Object.assign(paying,{status:'complete',payment_status:'unpaid',url:null});
+  const refused=await cancel(card);assert.equal(refused.statusCode,200,refused.body);assert.equal(refused.json().state,'awaiting_webhook');
+  assert.equal((await get(card)).json().state,'awaiting_payment');assert.equal((await readBilling()).stripe.can_checkout,false);
+  paying.status='expired';await receive('checkout.session.expired',paying);
+  // Nothing sent to Stripe yet: ended locally without a Stripe call.
+  const local=randomUUID(),stripeConfig=app.stripe.configuration(a.workspace);
+  await app.stripe.prepareOrder(a.workspace,stripeConfig,PLAN,local,ORIGIN);const before=calls.length;
+  assert.equal((await cancel(local)).json().state,'expired');assert.equal(calls.length,before);
+  assert.equal((await start(local)).json().state,'expired','its key cannot reopen it');
+  assert.equal((await cancel(randomUUID())).statusCode,404);
  });
  await t.test('brokered Checkout and signed relay reach the real inbox and sandbox receipt without a Stripe key in gateway config',async()=>{
   const accountId='acct_test',workerOrigin='https://payment-broker.fixture.example',returnOrigin='https://billing.fixture.example';

@@ -17,6 +17,8 @@ type Billing = {
   pending_checkout?: { idempotency_key: string; plan_id: string; state: string; currency?: BillingCurrency; amount_minor?: number; credits?: number } | null;
   can_checkout: boolean;
   can_resume_checkout?: boolean;
+  // The open checkout can be ended to choose another pack or payment method (gateways from 2026-12-09).
+  can_cancel_checkout?: boolean;
   checkout_unavailable_reason?: string;
   payment_hold?: boolean;
 };
@@ -99,7 +101,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   const methods = find('methods'), methodOptions = find('method-options');
   const status = find('status'), error = find('error'), history = find('history');
   const purchases = find('purchases');
-  const check = find<HTMLButtonElement>('check'), resume = find<HTMLButtonElement>('resume');
+  const check = find<HTMLButtonElement>('check'), resume = find<HTMLButtonElement>('resume'), cancel = find<HTMLButtonElement>('cancel');
   let current: Context | null = null;
   let planButtons: { plan: Plan; button: HTMLButtonElement }[] = [];
   const url = new URL(window.location.href);
@@ -148,6 +150,13 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     return !!pending && stripe.payment_hold !== true && resumable.has(pending.state || '') &&
       (remote ? remote.key === pending.key && stripe.can_resume_checkout === true : salesAvailable(stripe) && canBuy(stripe, pending.planId));
   }
+  // A saved checkout the server can end, so the buyer may pick another pack or payment method.
+  function canSwitch(context: Context) {
+    const { stripe, pending } = context;
+    const remote = serverPending(stripe);
+    return !!pending && !!remote && remote.key === pending.key && stripe.can_cancel_checkout === true &&
+      stripe.payment_hold !== true && (pending.state === 'creating' || pending.state === 'awaiting_payment');
+  }
   function readiness(stripe: Billing) {
     if (stripe.checkout_unavailable_reason === 'stripe_currency_unavailable')
       return `${stripe.currency.toUpperCase()} checkout is currently unavailable. Please check back before starting a purchase.`;
@@ -162,18 +171,25 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   }
   function render(context: Context) {
     const { pending, stripe, busy } = context;
-    const canStart = salesAvailable(stripe) && stripe.can_checkout === true && !pending && shownPlans(context).some(plan => plan.can_purchase === true);
+    const switchable = canSwitch(context);
+    const canStart = (switchable || salesAvailable(stripe) && stripe.can_checkout === true && !pending) &&
+      shownPlans(context).some(plan => plan.can_purchase === true);
     const actionsDisabled = !!busy || !active(context);
     check.hidden = !pending;
     resume.hidden = !canResume(context);
-    check.disabled = resume.disabled = actionsDisabled;
+    cancel.hidden = !switchable;
+    check.disabled = resume.disabled = cancel.disabled = actionsDisabled;
     resume.textContent = pending?.currency ? `Resume saved ${pending.currency.toUpperCase()} checkout` : 'Resume saved checkout';
     for (const { plan, button } of planButtons) {
       button.hidden = !canStart || plan.can_purchase !== true;
       button.disabled = actionsDisabled;
+      const saved = switchable && pending?.planId === plan.id;
+      button.textContent = saved ? 'Resume this checkout' : `Choose ${plan.name}`;
+      button.className = `pp-button ${saved ? 'pp-button-primary' : 'pp-button-secondary'}`;
     }
     status.textContent = busy || context.notice ||
       readiness(stripe) ||
+      (switchable && pending?.state === 'awaiting_payment' ? `Your saved ${pending.currency ? pending.currency.toUpperCase() + ' ' : ''}checkout is awaiting payment. Resume it, or choose another pack or payment method to replace it.` : '') ||
       (pending && checkoutMessages.get(pending.state || '')) ||
       (pending ? 'A checkout key is saved. Check its status to continue.' : canStart ? 'Choose a package to continue to Stripe Checkout.' :
         'Buying credits is currently unavailable for this workspace.');
@@ -345,12 +361,45 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       if (active(context)) await applyStatus(context, pending, result);
     }, 'FetchX could not check the saved checkout. Try checking its status again.');
   }
+  // Ends the saved checkout on the server (Stripe expires its Session). True when it ended;
+  // otherwise the checkout was already paid or is awaiting a payment, and its state is shown.
+  async function endSaved(context: Context, pending: Pending) {
+    const result = await options.request(`${path}/checkout/${pending.key}/cancel`, { method: 'POST', body: {}, timeout: 40_000 });
+    if (!active(context)) return false;
+    if (result.mode === context.stripe.mode && result.state === 'expired' && (result.plan_id === undefined || result.plan_id === pending.planId)) {
+      forget(context, pending.key);
+      context.pending = null;
+      context.stripe = { ...context.stripe, pending_checkout: null, can_resume_checkout: false, can_cancel_checkout: false };
+      return true;
+    }
+    await applyStatus(context, pending, result);
+    return false;
+  }
+  async function cancelSaved(context: Context) {
+    const pending = context.pending;
+    if (!pending || !canSwitch(context)) return;
+    await action(context, 'Cancelling the saved checkout…', async () => {
+      if (!(await endSaved(context, pending))) return;
+      context.notice = 'The saved checkout was cancelled. Choose a pack to continue.';
+      context.stripe = { ...context.stripe, can_checkout: false };
+      await refresh(context);
+    }, 'The saved checkout could not be cancelled. Check its status before continuing.');
+  }
   async function checkout(context: Context, planId: string) {
-    const previous = context.pending;
+    let previous = context.pending;
     const stripe = context.stripe;
-    if (previous ? !canResume(context) || previous.planId !== planId
-                 : !salesAvailable(stripe) || stripe.can_checkout !== true || !canBuy(stripe, planId)) return;
-    await action(context, 'Opening Stripe Checkout…', async () => {
+    // Choosing another pack (or the same pack in the other currency) replaces the saved checkout.
+    const replacing = !!previous && previous.planId !== planId;
+    if (replacing ? !canSwitch(context) || !canBuy(stripe, planId)
+      : previous ? !canResume(context)
+      : !salesAvailable(stripe) || stripe.can_checkout !== true || !canBuy(stripe, planId)) return;
+    await action(context, replacing ? 'Cancelling the saved checkout…' : 'Opening Stripe Checkout…', async () => {
+      if (replacing) {
+        if (!(await endSaved(context, previous!)) || !active(context)) return;
+        previous = null;
+        context.busy = 'Opening Stripe Checkout…';
+        render(context);
+      }
       const key = previous?.key || crypto.randomUUID();
       const pending: Pending = { key, planId, state: 'creating' };
       remember(context, pending);
@@ -388,6 +437,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   }
   check.addEventListener('click', () => { if (current) void lookup(current); });
   resume.addEventListener('click', () => { if (current?.pending?.planId) void checkout(current, current.pending.planId); });
+  cancel.addEventListener('click', () => { if (current) void cancelSaved(current); });
   function reset() {
     clearTimeout(current?.poll);
     current = null;

@@ -107,12 +107,14 @@ export class ControlStripe {
   const pending=row?{plan_id:row.plan.id,currency:row.plan.currency,amount_minor:row.plan.amountMinor,credits:row.plan.credits,idempotency_key:row.operation_key,state:savedCheckoutState(row)}:null;
   const plans=(sales?catalog:[]).map(plan=>({...planView(plan),payment_method:currencyPaymentMethod(plan.currency),can_purchase:baseReady&&open(plan.currency)}));
   const canResume=!!pending&&baseReady&&pending.state!=='reconciliation_required';
+  // An open checkout the buyer can end, to choose another pack or payment method instead.
+  const canCancel=!!pending&&sales&&['creating','awaiting_payment'].includes(pending.state);
   const eligible=plans.some(plan=>plan.can_purchase);
   const purchases=history.rows.map(({plan,state,paid_at})=>({
    plan_id:plan.id,name:plan.name,amount_minor:plan.amountMinor,currency:plan.currency,credits:plan.credits,status:state,paid_at,
   }));
   return {mode:config.mode,currency:currencies[0],currencies,plans,pending_checkout:pending,can_checkout:eligible&&!pending,can_manage:false,purchases,
-   ...(pending?{can_resume_checkout:canResume}:{}),
+   ...(pending?{can_resume_checkout:canResume,can_cancel_checkout:canCancel}:{}),
    ...(sales&&!eligible&&!canResume?{checkout_unavailable_reason:held?'paid_credit_payment_hold':'stripe_currency_unavailable'}:{})};
  }
  async assertNotHeld(workspace,config,client=this.store.pool){
@@ -195,17 +197,8 @@ export class ControlStripe {
     WHERE id=$1 AND state='creating' AND session_id IS NULL RETURNING *`,[row.id,body])).rows[0]??await this.find(workspace,config,key);
   }
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
-  const session=row.session_id
-   ?await this.provider.request(config,'/checkout/sessions/'+row.session_id,{version:row.api_version})
-   :await this.provider.request(config,'/checkout/sessions',{body:row.request_body,key:'fetchx-checkout-'+row.id,version:row.api_version});
-  if(!checkoutMatches(session,row,customer,config))fail('stripe_checkout_unconfirmed',502);
-  if(!row.session_id){
-   const result=await this.store.pool.query(`UPDATE control_stripe_orders SET session_id=$2,
-    state=CASE WHEN state='creating' THEN 'awaiting_payment' ELSE state END
-    WHERE id=$1 AND (session_id IS NULL OR session_id=$2) RETURNING *`,[row.id,session.id]);
-   if(!result.rowCount)fail('stripe_checkout_unconfirmed',502);
-   row=result.rows[0];
-  }else row=await this.find(workspace,config,key);
+  let session;
+  ({row,session}=await this.openSession(workspace,config,key,row,customer));
   if(row.state==='complete'||row.state==='expired'||row.state==='failed')return checkoutView(row,savedCheckoutState(row));
   if(session.status==='expired'){
    await this.store.pool.query("UPDATE control_stripe_orders SET state='expired' WHERE id=$1 AND state='awaiting_payment'",[row.id]);
@@ -215,6 +208,62 @@ export class ControlStripe {
   const url=stripeHostedUrl(session.url,'https://checkout.stripe.com',STRIPE_HOSTED_PATHS.map(prefix=>prefix+session.id));
   if(session.status!=='open'||session.payment_status!=='unpaid'||!url)fail('stripe_checkout_unconfirmed',502);
   return {...checkoutView(row),checkout_url:url};
+ }
+ // Reads the order's Checkout Session, creating it first (same idempotency key) when only the request was saved.
+ async openSession(workspace,config,key,row,customer){
+  const session=row.session_id
+   ?await this.provider.request(config,'/checkout/sessions/'+row.session_id,{version:row.api_version})
+   :await this.provider.request(config,'/checkout/sessions',{body:row.request_body,key:'fetchx-checkout-'+row.id,version:row.api_version});
+  if(!checkoutMatches(session,row,customer,config))fail('stripe_checkout_unconfirmed',502);
+  if(!row.session_id){
+   const result=await this.store.pool.query(`UPDATE control_stripe_orders SET session_id=$2,
+    state=CASE WHEN state='creating' THEN 'awaiting_payment' ELSE state END
+    WHERE id=$1 AND (session_id IS NULL OR session_id=$2) RETURNING *`,[row.id,session.id]);
+   if(!result.rowCount)fail('stripe_checkout_unconfirmed',502);
+   return {row:result.rows[0],session};
+  }
+  return {row:await this.find(workspace,config,key),session};
+ }
+ // Ends the workspace's open checkout so the buyer can choose another pack or payment method.
+ // Stripe expires the Session first, so it can no longer be paid; a Session that was already
+ // paid or is awaiting an asynchronous (UPI) payment stays open here and is reported as such.
+ async cancel({workspace,key}){
+  const config=this.configuration(workspace);checkKey(key);
+  let row=await this.find(workspace,config,key);
+  if(!row)fail('stripe_checkout_not_found',404);
+  const settled=()=>row.purchase_state||!['creating','awaiting_payment'].includes(row.state);
+  if(settled())return checkoutView(row,savedCheckoutState(row));
+  if(!row.session_id){
+   // Nothing was sent to Stripe yet: end it here. A checkout request racing this one then finds it expired.
+   const dropped=await this.store.pool.query(`UPDATE control_stripe_orders SET state='expired'
+    WHERE id=$1 AND state='creating' AND session_id IS NULL AND request_body IS NULL RETURNING *`,[row.id]);
+   if(dropped.rowCount)return checkoutView(dropped.rows[0],'expired');
+   row=await this.find(workspace,config,key);
+   if(settled())return checkoutView(row,savedCheckoutState(row));
+   // A create was sent but its answer was lost; past the window only reconciliation can tell.
+   if(!row.session_id)resumeBefore(row,STRIPE_CREATE_WINDOW_MS);
+  }
+  await this.provider.assertAccount(config);
+  const customer=await this.customer(workspace,config);
+  let session;
+  ({row,session}=await this.openSession(workspace,config,key,row,customer));
+  if(settled())return checkoutView(row,savedCheckoutState(row));
+  if(session.status==='open'){
+   const path='/checkout/sessions/'+session.id;
+   try{session=await this.provider.request(config,path+'/expire',{body:'',key:'fetchx-expire-'+session.id,version:row.api_version});}
+   catch(error){
+    // Stripe refuses to expire a Session that completed meanwhile; read what it is now.
+    session=await this.provider.request(config,path,{version:row.api_version});
+    if(!checkoutMatches(session,row,customer,config)||session.status==='open')throw error;
+   }
+   if(!checkoutMatches(session,row,customer,config))fail('stripe_checkout_unconfirmed',502);
+  }
+  if(session.status==='complete')return checkoutView(row,'awaiting_webhook');
+  if(session.status!=='expired')fail('stripe_checkout_unconfirmed',502);
+  await this.store.pool.query(`UPDATE control_stripe_orders SET state='expired'
+   WHERE id=$1 AND state IN ('creating','awaiting_payment') AND session_id=$2`,[row.id,session.id]);
+  row=await this.find(workspace,config,key);
+  return checkoutView(row,savedCheckoutState(row));
  }
  async webhook(body,signature){
   const config=this.configuration();
