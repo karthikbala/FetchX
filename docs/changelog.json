@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.29.0",
+      "date": "2026-12-09",
+      "title": "Token logins: FetchX keeps a site's own sign-in alive from its refresh token",
+      "changes": [
+        {
+          "type": "added",
+          "text": "POST /v1/logins saves a token login (kind oauth): the OAuth refresh token a site gave your browser when you signed in to it, with its token_endpoint, client_id and send_to hosts. For a site FetchX cannot sign in to itself, you sign in once by hand; FetchX then swaps the refresh token for short-lived access tokens when requests need them (one swap at a time, free), keeps the new refresh token the site hands back each time, and sends the access token in one header (Authorization: Bearer by default) to the send_to hosts only, over HTTP and on calls made from the site's own page, never through a redirect elsewhere. Refresh tokens, client secrets and access tokens are never returned, and are taken out of what a request returns. Feature id token_logins."
+        },
+        {
+          "type": "added",
+          "text": "A token login shows status (new, signed_in, rejected), signed_in, access_expires_at, refresh_expires_at (when you must sign in again) and last_swap. A refresh token the site refuses sets the login aside (error login_failed, next.action update_login) until PATCH /v1/logins/{id} saves a new refresh_token. A page that refuses the access token fails the request with login_failed, and the next request swaps for a new one."
+        },
+        {
+          "type": "added",
+          "text": "Login, LoginInput and LoginUpdate now have two kinds; a password login's answers carry kind password. error.details.refused_call is documented for blocked requests: the page's own call its bot protection refused, or a token login's swap refused on every route."
+        },
+        {
+          "type": "changed",
+          "text": "A request's own secret in a header ({{secret.name}}) now also works on a data request (a GET or HEAD whose Accept is not HTML) without render never: in a browser it goes only on the call made from the site's own page, to the secret's origins. Over HTTP, a secret sent in a header goes again on another route when a bot wall refused the attempt that sent it; one typed into a page or sent in a body still stops the request."
+        }
+      ]
+    },
+    {
       "version": "1.28.7",
       "date": "2026-12-09",
       "title": "MCP: /mcp/read serves only the page-reading tools",

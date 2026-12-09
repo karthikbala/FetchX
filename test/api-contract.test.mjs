@@ -215,6 +215,18 @@ test('real responses from the gateway match the contract', {skip: !databaseUrl},
   await expect('get', `/v1/logins/${login.id}`, 200, undefined, oneLogin);
   await expect('patch', `/v1/logins/${login.id}`, 200, {body: {password: 'synthetic-pass-2'}}, oneLogin);
   await expect('patch', `/v1/logins/${login.id}`, 400, {body: {}}, oneLogin);
+  // A token login: the refresh token goes in and never comes back; a login keeps its kind.
+  const token = await expect('post', '/v1/logins', 201, {body: {kind: 'oauth', token_endpoint: 'https://id.shop.example.com/oauth/token',
+    client_id: 'web-app', refresh_token: 'synthetic-refresh-1', send_to: ['api.shop.example.com'], name: 'Shop API'}});
+  assert.deepEqual([token.kind, token.status, token.send_to, token.header, token.scheme], ['oauth', 'new', ['api.shop.example.com'], 'authorization', 'Bearer']);
+  assert.ok(!JSON.stringify(token).includes('synthetic-refresh-1'));
+  await expect('post', '/v1/logins', 400, {body: {kind: 'oauth', token_endpoint: 'https://id.shop.example.com/oauth/token', client_id: 'web-app',
+    refresh_token: 'synthetic-refresh-1', send_to: []}});
+  const swapped = await expect('patch', `/v1/logins/${token.id}`, 200, {body: {refresh_token: 'synthetic-refresh-2'}}, oneLogin);
+  assert.ok(!JSON.stringify(swapped).includes('synthetic-refresh-2'));
+  await expect('patch', `/v1/logins/${token.id}`, 400, {body: {password: 'x'}}, oneLogin);
+  assert.deepEqual((await expect('get', '/v1/logins', 200)).items.map(item => item.kind), ['password', 'oauth']);
+  await expect('delete', `/v1/logins/${token.id}`, 204, undefined, oneLogin);
   await expect('post', '/v1/fetch', 200, {body: {url: 'https://shop.example.com/orders', login: login.id}});
   await expect('post', '/v1/fetch', 400, {body: {url: 'https://shop.example.com/orders', login: 'mine'}});
   const refused = await expect('post', '/v1/fetch', 200, {body: {url: 'https://shop.example.com/signin', login: login.id}});

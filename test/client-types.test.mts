@@ -1,5 +1,5 @@
 import {FetchXClient, FetchXError, type FetchRequest, type FetchResult, type Usage, type Balance, type Batch, type BatchItem,
-  type BatchRequest, type NetworkList, type NetworkCall, type Me, type Feedback, type Prices, type Login} from '../clients/javascript.mjs';
+  type BatchRequest, type NetworkList, type NetworkCall, type Me, type Feedback, type Prices, type Login, type TokenLogin} from '../clients/javascript.mjs';
 
 async function checkClientTypes() {
   const client = new FetchXClient({url: 'https://app.fetchx.ai', token: 'fxk_fixture'});
@@ -65,8 +65,17 @@ async function checkClientTypes() {
   await client.fetch({url: 'https://app.shop.example.com/orders', login: true});
   // @ts-expect-error the password is required
   await client.saveLogin({site: 'login.shop.example.com', username: 'buyer@shop.example.com'});
+  const token: TokenLogin = await client.saveLogin({kind: 'oauth', token_endpoint: 'https://id.shop.example.com/oauth/token', client_id: 'web-app',
+    refresh_token: 'from-a-browser-sign-in', send_to: ['api.shop.example.com']});
+  const refreshExpires: string | null = token.refresh_expires_at;
+  const swapOutcome: 'swapped' | 'refused' | 'blocked' | 'failed' | 'unreachable' | 'unanswered' | undefined = token.last_swap?.outcome;
+  await client.updateLogin(token.id, {refresh_token: 'from-a-new-sign-in'});
+  // @ts-expect-error a token login names the hosts its access token goes to
+  await client.saveLogin({kind: 'oauth', token_endpoint: 'https://id.shop.example.com/oauth/token', client_id: 'web-app', refresh_token: 'x'});
+  const listed = await client.getLogin(login.id);
+  const tokenHosts: string[] = listed.kind === 'oauth' ? listed.send_to : [];
   await client.deleteLogin(login.id);
-  console.log(loginStatus, lastOutcome, lastMessage, unclear, saved.length);
+  console.log(loginStatus, lastOutcome, lastMessage, unclear, saved.length, refreshExpires, swapOutcome, tokenHosts);
   console.log(calls, callBody, har.log, scopes, (await client.networkBody(captured.id, 1)).contentType);
   const batchInput = {items: ['https://shop.example.com/a', {url: 'https://shop.example.com/b', formats: ['text']}],
     defaults: {formats: ['markdown'], render: 'auto'}, webhook_url: 'https://hooks.example.com/fetchx', tags: ['nightly']} satisfies BatchRequest;

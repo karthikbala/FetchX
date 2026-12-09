@@ -132,6 +132,17 @@ test('engine client requests and fake engine answers and events match the contra
   await call('PATCH', `/v1/logins/${login.body.id}`, {body: {name: 'Shop'}});
   await call('PATCH', `/v1/logins/${login.body.id}`, {body: {site: 'http://login.shop.example.com'}});
   await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/orders', login: login.body.id}});
+  // A token login: its refresh token goes in and never comes back.
+  const token = await call('POST', '/v1/logins', {body: {kind: 'oauth', token_endpoint: 'https://id.shop.example.com/oauth/token',
+    client_id: 'web-app', refresh_token: 'synthetic-refresh-1', send_to: ['api.shop.example.com'], name: 'Shop API'}});
+  assert.equal(token.status, 201, JSON.stringify(token.body));
+  assert.ok(!JSON.stringify(token.body).includes('synthetic-refresh-1'));
+  await call('POST', '/v1/logins', {body: {kind: 'oauth', token_endpoint: 'http://id.shop.example.com/token', client_id: 'web-app',
+    refresh_token: 'synthetic-refresh-1', send_to: ['api.shop.example.com']}});
+  await call('PATCH', `/v1/logins/${token.body.id}`, {body: {refresh_token: 'synthetic-refresh-2'}});
+  await call('PATCH', `/v1/logins/${token.body.id}`, {body: {password: 'x'}});
+  await call('GET', '/v1/logins');
+  await call('DELETE', `/v1/logins/${token.body.id}`);
   await call('DELETE', `/v1/logins/${login.body.id}`);
   await call('GET', `/v1/logins/${login.body.id}`);
   // Browser sessions: made, read, listed, filled and closed, and the engine's refusals.
