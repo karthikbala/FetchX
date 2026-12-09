@@ -7,6 +7,18 @@
   // STRIPE_MODE, STRIPE_ACCOUNT_ID, STRIPE_PRICE_IDS, CHECKOUT_RETURN_ORIGIN, GATEWAY_RELAY_URL and RELAY_KEY_ID
   // are set on the Worker in Cloudflare, not here: without this, every deploy removes them and the Worker answers 503.
   "keep_vars": true,
+  // The same six non-secret settings, kept here too so a deploy also restores them if the
+  // dashboard copies are ever lost (on 2026-12-09 the first deploy without keep_vars removed them).
+  // The four secrets (STRIPE_API_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_RELAY_ED25519_PKCS8,
+  // BROKER_AUTH_SECRET) stay Worker secrets.
+  "vars": {
+    "STRIPE_MODE": "live",
+    "STRIPE_ACCOUNT_ID": "acct_1UWvrA2KazgKcEmF",
+    "STRIPE_PRICE_IDS": "{\"credits-10000\":\"price_1UXyFa2KazgKcEmF1X79MQZF\",\"credits-50000\":\"price_1UXyKj2KazgKcEmF8JjKye0Z\",\"credits-150000\":\"price_1UXyMo2KazgKcEmFRS3CPanf\",\"credits-1000000\":\"price_1UXyO92KazgKcEmFxDnS0Lmu\",\"credits-10000-inr\":\"price_1UYSGh2KazgKcEmFwIvQZ7P2\",\"credits-50000-inr\":\"price_1UYSJV2KazgKcEmFzGNTEs43\",\"credits-150000-inr\":\"price_1UYSKd2KazgKcEmFwdJ8NKge\",\"credits-1000000-inr\":\"price_1UYSNJ2KazgKcEmFQPUhv2C3\"}",
+    "CHECKOUT_RETURN_ORIGIN": "https://fetchx.ai",
+    "GATEWAY_RELAY_URL": "https://app.fetchx.ai/webhooks/stripe/relay",
+    "RELAY_KEY_ID": "fetchx-stripe-live-20261104-v1"
+  },
   "observability": {
     "enabled": true,
     "traces": { "enabled": true, "head_sampling_rate": 0.01 }
