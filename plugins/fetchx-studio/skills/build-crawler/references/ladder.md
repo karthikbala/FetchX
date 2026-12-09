@@ -20,7 +20,7 @@ Work up from the top and stop at the first tier that returns the ground-truth va
   - `kit probe <url>` on endpoints the page's scripts mention. `start` lists them.
   - `kit recon <url>`: FetchX renders the page in a real browser (paid, needs FetchX) and shows where the values sit and which of the page's own requests carried them.
 - **Tier 3:** `kit replay <ref>` sends a found request again without a browser. Replay it exactly as found first, even if some headers look empty. `kit minimize <ref>` drops every header and parameter the site doesn't need. `kit diff <ref1> <ref2>` on page 1 and page 2 shows the paging parameter.
-- **Tier 4:** a token in the page or from a public endpoint goes in `auth_strategy` as `session_handoff`. Never use the user's own login, and never a bot-check clearance cookie.
+- **Tier 4:** a token in the page or from a public endpoint goes in `auth_strategy` as `session_handoff`. Never use the user's own login, and never a site's clearance cookie (cf_clearance and the like).
 
 ## Patterns that pay off
 
@@ -35,8 +35,7 @@ Work up from the top and stop at the first tier that returns the ground-truth va
 ## Routes, cheapest first
 
 - **local:** the user's own connection, free. It's the default on the local path. A recipe on `local` runs only from that computer or network, so say so.
-- **auto / direct:** FetchX's plain HTTP, 1 credit a page. FetchX moves to a browser only if the recipe allows it.
-- **residential:** FetchX through home IP addresses. Sites that turn away data centres usually accept these.
+- **auto:** through FetchX, from 1 credit a page. FetchX picks how to fetch each page, and uses a browser only if the recipe allows it. **direct** is FetchX's plain HTTP alone.
 - **render always:** a real browser, the most expensive. It's tier 5 only.
 
-`kit compare <ref>` shows which routes return the data for one request. When the user's own connection works but a server wouldn't (a site that blocks data centres), the recipe can run locally for free, or on `residential` from anywhere.
+`kit compare <ref>` shows which routes return the data for one request, so the recipe uses the simplest one that works.

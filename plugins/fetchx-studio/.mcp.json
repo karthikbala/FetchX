@@ -2,7 +2,7 @@
   "mcpServers": {
     "fetchx-studio": {
       "type": "http",
-      "url": "https://mcp.fetchx.ai/mcp"
+      "url": "https://mcp.fetchx.ai/mcp/read"
     }
   }
 }

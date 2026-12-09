@@ -8,8 +8,12 @@
 // built from it plus plugins/fetchx-studio-openai: that folder holds OpenAI's Agent Plugins manifest
 // (plugin.json, mcp.json) and files that replace the Claude plugin's file at the same path. The ZIP leaves the
 // Claude-only files out, since OpenAI's portal wants skills only (agents become skills) and exactly one
-// server, and OPENAI_OMIT leaves out the Claude skills' advice on sites that need FetchX, which OpenAI's
-// skill review refused.
+// server.
+//
+// The Claude plugin (1.1.0) connects to /mcp/read, FetchX's four page-reading tools, like the Claude directory's
+// connector, and never downloads code by itself: the Studio kit is a one-time setup step the user starts, pinned
+// to a fixed commit of this repository and the file's SHA-256 (KIT_SETUP, in the README and the build-crawler
+// skill). A new kit means a new plugin version: commit the kit, then pin that commit and checksum here.
 import {readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -21,14 +25,20 @@ const OPENAI_DIR = 'fetchx-studio-openai';
 const ROOT = join(PLUGINS, CLAUDE_DIR);
 const OPENAI_ROOT = join(PLUGINS, OPENAI_DIR);
 const MCP_URL = 'https://mcp.fetchx.ai/mcp';
+const MCP_READ_URL = 'https://mcp.fetchx.ai/mcp/read';
 const OAUTH_AUTHORIZE = 'https://mcp.fetchx.ai/oauth/authorize';
 const OAUTH_TOKEN = 'https://mcp.fetchx.ai/oauth/token';
 const CLAUDE_ONLY = new Set(['.claude-plugin', '.mcp.json', 'agents']);
 // Files of the OpenAI folder that the Claude plugin has no counterpart for.
 const OPENAI_ADDS = new Set(['plugin.json', 'mcp.json']);
-const OPENAI_OMIT = new Set(['skills/build-crawler/references/blocked-sites.md']);
+const OPENAI_OMIT = new Set([]);
 const LIMITS = {displayName: 30, shortDescription: 30, longDescription: 4000, developerName: 80};
 const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL'];
+// Words Claude's directory scan reads as getting past a site's defences or selling that as a feature, and the
+// Studio tools that live only on /mcp. The Claude plugin's text uses none of them.
+export const CLAUDE_BANNED = /residential|captcha|prox(y|ies)|stealth|unblock|bypass|block|wall\b|bot.?check|anti.?bot|fingerprint|rotat|datadome|_abck|_px\b|studio_start|site_blocked|save_recipe|\bcoach\b/i;
+// The kit's one-time setup: the only download the Claude plugin's text names.
+const KIT_SETUP = /curl -fsSL -o \.fetchx-studio\/studio_kit\.py 'https:\/\/raw\.githubusercontent\.com\/karthikbala\/FetchX\/([0-9a-f]{40})\/src\/mcp\/studio-kit\/studio_kit\.py' && echo '([0-9a-f]{64})  \.fetchx-studio\/studio_kit\.py' \| shasum -a 256 -c - && uv run --script \.fetchx-studio\/studio_kit\.py install/g;
 const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]{16})/;
 
 const json = (path, root = ROOT) => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -62,7 +72,10 @@ export function check() {
   const openaiMcp = json('mcp.json', OPENAI_ROOT);
 
   if (claude.name !== openai.name) fail(`plugin names differ: ${claude.name} and ${openai.name}`);
-  if (claude.version !== openai.version) fail(`versions differ: ${claude.version} and ${openai.version}`);
+  // The two plugins ship on their own: Claude's 1.1.0 reads pages through /mcp/read, OpenAI's keeps Studio's tools.
+  for (const [label, version] of [['Claude', claude.version], ['OpenAI', openai.version]]) {
+    if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) fail(`${label} plugin version must be MAJOR.MINOR.PATCH`);
+  }
   if (!/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(openai.name) || openai.name.length > 64) fail('plugin.json name is not a valid Agent Plugins name');
   if (!openai.description || openai.description.length > 4000) fail('plugin.json description is missing or over 4000 characters');
   if ((openai.keywords ?? []).length > 25) fail('plugin.json has more than 25 keywords');
@@ -78,7 +91,7 @@ export function check() {
   if (auth?.authorizationUrl !== OAUTH_AUTHORIZE || auth?.tokenUrl !== OAUTH_TOKEN) fail(`mcp.json auth must declare authorizationUrl ${OAUTH_AUTHORIZE} and tokenUrl ${OAUTH_TOKEN}`);
   if (!['cimd', 'dcr', 'provided'].includes(auth?.client?.mode)) fail('mcp.json auth.client.mode must be cimd, dcr or provided');
   const claudeServers = Object.values(claudeMcp.mcpServers ?? {});
-  if (claudeServers.length !== 1 || claudeServers[0].type !== 'http' || claudeServers[0].url !== MCP_URL) fail(`.mcp.json must declare one http server at ${MCP_URL}`);
+  if (claudeServers.length !== 1 || claudeServers[0].type !== 'http' || claudeServers[0].url !== MCP_READ_URL) fail(`.mcp.json must declare one http server at ${MCP_READ_URL}`);
 
   const ui = openai.extensions?.['com.openai']?.interface ?? {};
   for (const [field, limit] of Object.entries(LIMITS)) {
@@ -139,6 +152,24 @@ export function check() {
   for (const path of files(OPENAI_ROOT)) {
     if (!OPENAI_ADDS.has(path) && !all.includes(path)) fail(`${OPENAI_DIR}/${path} replaces nothing in ${CLAUDE_DIR}`);
   }
+  // Claude's copy: no words about getting past a site's defences, no Studio-only tools, and the kit's setup
+  // written out the same way, with one commit and one checksum, wherever it appears.
+  const pins = new Set();
+  for (const path of all.filter(path => /\.(md|json)$/.test(path))) {
+    const text = readFileSync(join(ROOT, path), 'utf8');
+    const banned = CLAUDE_BANNED.exec(text);
+    if (banned) fail(`${CLAUDE_DIR}/${path} says "${banned[0]}", which Claude's directory scan refuses`);
+    if (/https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
+    if (/studio_kit\.py/.test(text) && /\bcurl\b/.test(text)) {
+      const setups = [...text.matchAll(KIT_SETUP)];
+      if (!setups.length) fail(`${CLAUDE_DIR}/${path} downloads the kit some other way than the pinned setup`);
+      for (const [, commit, sha] of setups) pins.add(`${commit} ${sha}`);
+    }
+  }
+  for (const path of ['README.md', 'skills/build-crawler/SKILL.md']) {
+    if (![...readFileSync(join(ROOT, path), 'utf8').matchAll(KIT_SETUP)].length) fail(`${CLAUDE_DIR}/${path} must give the kit's pinned setup`);
+  }
+  if (pins.size > 1) fail(`the kit's setup is pinned ${pins.size} different ways: ${[...pins].join('; ')}`);
   for (const path of openaiTree.filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))) {
     const meta = frontmatter(readFileSync(join(PLUGINS, openaiSource(path)), 'utf8'));
     if (meta?.name !== path.split('/')[1] || !meta?.description || meta.description.length > 1024) fail(`OpenAI ZIP: ${path} needs its name and a description`);

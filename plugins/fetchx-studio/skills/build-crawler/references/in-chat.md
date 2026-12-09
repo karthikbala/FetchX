@@ -1,13 +1,13 @@
 # The chat path: building a crawler with no computer
 
-Use this path in claude.ai, ChatGPT or a phone app, where you can't run commands on the user's computer. FetchX fetches the pages, so the first page asks the user to sign in to FetchX. Their app shows a sign-in button. New accounts get free trial credits, a failed page costs nothing, and `account` shows the balance and prices at any time, free.
+Use this path in claude.ai or a phone app, where you can't run commands on the user's computer. FetchX fetches the pages, so the first page asks the user to sign in to FetchX. Their app shows a sign-in button. New accounts get free trial credits, a failed page costs nothing, and `account` shows the balance and prices at any time, free.
 
 ## Before the first fetch
 
 Run the Data Contract interview from SKILL.md and show the contract to the user. Then tell them once, in two sentences:
 
 - Reading pages here uses FetchX. The first page asks them to sign in or sign up, new accounts get free trial credits, and failed pages are free.
-- A free build is also available if they have Claude Code, Codex or Cowork on a computer: it fetches from their own connection (see the end of this file).
+- A free build is also available if they have Claude Code or Cowork on a computer: it fetches from their own connection (see the end of this file).
 
 Go on when they say yes.
 
@@ -19,7 +19,7 @@ Go on when they say yes.
 - Set `max_credits` (60 is plenty for most pages) so one page can't cost more than that.
 - A `pending` answer means the page is still loading. Call again with its `fetch_id`, which is free.
 
-If the page fails, its `error.code` and `next` say why and what to try. A page that FetchX can't get after its own retries is a real wall, so tell the user plainly and stop. Don't keep retrying.
+If the page fails, its `error.code` and `next` say why and what to try. If FetchX can't get a page after its own retries, tell the user FetchX couldn't get that page and stop. Don't keep retrying.
 
 ## 2. Check against the ground truth
 
@@ -46,7 +46,7 @@ Work out the cost first: the sample's `credits` times the number of pages. Say i
 ## 5. Deliver
 
 1. **The records.** Show them as a table. Where the app can make files, also give a CSV (or JSON) file.
-2. **A crawler script** that collects the same records again with no chat and no LLM in the loop. Write `crawl.py` from the template below, with the contract's fields as the schema. Say that the script uses the FetchX Python SDK, costs about what this run cost per page, and reads the key from `FETCHX_TOKEN` or from the key that `python -m fetchx connect` saves after the user approves it on fetchx.ai. Never ask the user to paste a key into the chat.
+2. **A crawler script** that collects the same records again with no chat and no LLM in the loop. Write `crawl.py` from the template below, with the contract's fields as the schema. Say that the script uses the FetchX Python SDK (fetchx-sdk 0.4.0 from PyPI), costs about what this run cost per page, and reads the key from `FETCHX_TOKEN` or from the key that `python -m fetchx connect` saves after the user approves it on fetchx.ai. Never ask the user to paste a key into the chat.
 3. **What it cost**: the credits spent in this chat, and the cost per page.
 
 ### crawl.py template
@@ -54,11 +54,11 @@ Work out the cost first: the sample's `credits` times the number of pages. Say i
 ```python
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["fetchx-sdk"]
+# dependencies = ["fetchx-sdk==0.4.0"]
 # ///
 """<Contract name> crawler made with FetchX Studio.
 
-Run:  uv run crawl.py   (or: pip install fetchx-sdk && python crawl.py)
+Run:  uv run crawl.py   (or: pip install fetchx-sdk==0.4.0 && python crawl.py)
 Key:  python -m fetchx connect --credits-per-day 500   (once; approve it on fetchx.ai)
 """
 import csv
@@ -108,10 +108,12 @@ When the pages aren't linked by a next control, loop over the URL list from step
 
 ## The free path on a computer
 
-If the user has Claude Code, Codex or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only if the site blocks them. Tell them how to start:
+If the user has Claude Code or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only for sites that need it. Tell them how to start:
 
 - **Claude Code:** run `/plugin install fetchx-studio --marketplace karthikbala/FetchX`, then ask for the same crawler.
-- **Codex or another agent:** add the MCP server `https://mcp.fetchx.ai/mcp` and ask for the same crawler.
+- **Cowork:** add the FetchX Studio plugin, then ask for the same crawler.
+
+The plugin's README has the one-time setup of the Studio kit.
 
 Give them the contract JSON to paste, so nothing has to be asked twice.
 

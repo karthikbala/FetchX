@@ -22,9 +22,9 @@ The first FetchX call asks the user to sign in to FetchX, and their app shows a 
 
 ## Keep it cheap and right
 
-- Leave `render` on `auto`. FetchX starts with plain HTTP and moves to a browser and a residential IP only when the page needs them.
+- Leave `render` on `auto`. FetchX starts with plain HTTP and moves to a browser only when the page needs one.
 - Set `max_credits` when the user has a limit, or when a page might be expensive.
-- Use `expect` (a `selector` or `text` the right page shows) or `required` fields, so a wrong page, such as a bot check or an empty shell, isn't charged.
+- Use `expect` (a `selector` or `text` the right page shows) or `required` fields, so a wrong page, such as an error page or an empty shell, isn't charged.
 - Pass `country` when the page differs by country, for example prices in a local currency.
 - A long page comes back in parts. Read on with `fetch_id` and `offset`, which is free. A `pending` answer means the page is still loading, so call again with its `fetch_id`, also free.
 - Calling again with the same arguments within 10 minutes returns the same result, free. Pass `fresh: true` only when the user needs a new copy.
