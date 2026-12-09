@@ -29,7 +29,7 @@ Deploy `payments-worker/` as a dedicated Worker for one Stripe account and mode.
 | `GATEWAY_RELAY_URL` | Exact HTTPS gateway URL ending in `/webhooks/stripe/relay` |
 | `RELAY_KEY_ID` | Identifier for the Ed25519 signing key |
 
-Store the first four values as Worker secrets. The broker validates a timestamped HMAC over the exact request bytes and dispatches a fixed operation. It builds the Stripe request from validated identifiers, the pinned Prices, and the configured website origin. It returns the fields needed for canonical receipt verification and the hosted URL for an open Checkout. Cloudflare rate bindings admit up to the configured thresholds of 120 authenticated broker commands and 20 creation commands per minute per location. These limits are approximate. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
+Store the first four values as Worker secrets. The broker validates a timestamped HMAC over the exact request bytes and dispatches a fixed operation. It builds the Stripe request from validated identifiers, the pinned Prices, and the configured website origin. It returns the fields needed for canonical receipt verification and the hosted URL for an open Checkout. Cloudflare rate bindings admit up to the configured thresholds of 120 authenticated broker commands and 20 write commands (customer and Checkout creation, Checkout expiry) per minute per location. These limits are approximate. [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/), [Workers rate limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 
 Use Stripe restricted permissions for Accounts, Prices, PaymentIntents, Charges and Refunds, and Payment Disputes at Read, and Customers and Checkout Sessions at Write. Checkout uses one active fixed one-time Price, a single quantity and the exact approved USD amount. Use the standard Stripe payment receipt settings for customer receipts. [Stripe API keys](https://docs.stripe.com/keys), [Stripe Checkout Session API](https://docs.stripe.com/api/checkout/sessions/create).
 
@@ -88,6 +88,8 @@ Use the gateway's private configuration and matching database environment. Retry
 ```sh
 node src/stripe-reconcile-cli.mjs --event evt_ID
 ```
+
+A workspace has one open checkout at a time. The buyer can end it from the console (`POST /control/workspace/billing/stripe/checkout/<key>/cancel`) to choose another pack or payment method: the gateway expires the Stripe Session first (broker operation `checkout.expire`, idempotency key `fetchx-expire-<session>`), so it can no longer be paid, and only then marks the order expired. A Session that already completed in Stripe, including a UPI payment still settling, is not expired; it is reported as awaiting confirmation and keeps the slot. An order whose create request was never sent ends without a Stripe call; a lost create inside the recovery window is recovered with its original key before it is expired. Deploy the payments Worker before a gateway that sends `checkout.expire`.
 
 For a lost create response beyond the recovery window, locate the existing Checkout in Stripe with its FetchX order reference and use its exact Session ID. This binds an independently verified Session to the existing order. A verified expired Session releases the pending capacity. A paid Session still needs the signed event in the inbox. An unknown outcome stays reserved.
 

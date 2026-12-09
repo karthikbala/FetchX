@@ -14,9 +14,9 @@ const packs = {
   inr: [17500, 75000, 180000, 900000].map((amount_minor, index) => ({ id: ['credits-10000-inr', 'credits-50000-inr', 'credits-150000-inr', 'credits-1000000-inr'][index], name: ['10,000 credits', '50,000 credits', '150,000 credits', '1,000,000 credits'][index], amount_minor, currency: 'inr', credits: [10000, 50000, 150000, 1000000][index], saving: [null, '14.3%', '31.4%', '48.6%'][index] })),
   usd: [200, 800, 2000, 10000].map((amount_minor, index) => ({ id: ['credits-10000', 'credits-50000', 'credits-150000', 'credits-1000000'][index], name: ['10,000 credits', '50,000 credits', '150,000 credits', '1,000,000 credits'][index], amount_minor, currency: 'usd', credits: [10000, 50000, 150000, 1000000][index], saving: [null, '20%', '33.3%', '50%'][index] })),
 };
-let market = 'inr', pending = null, available = 0, missingCatalog = false, pausedCatalog = false, mixedCatalog = false, cardOption = false, abortFirst = true;
+let market = 'inr', pending = null, available = 0, missingCatalog = false, pausedCatalog = false, mixedCatalog = false, cardOption = false, abortFirst = true, cancellable = false;
 let delayPricing, releasePricing;
-const purchases = [], posts = [], hosted = [], errors = [], external = [];
+const purchases = [], posts = [], hosted = [], errors = [], external = [], cancels = [];
 page.on('pageerror', error => errors.push(error.message));
 page.on('request', request => { const url = new URL(request.url()); if (url.origin !== base && url.origin !== 'https://checkout.stripe.com') external.push(url.origin); });
 await page.route('https://checkout.stripe.com/**', async route => {
@@ -45,6 +45,7 @@ await page.route('**/api/control/**', async route => {
     plans: missingCatalog ? [] : [...catalog, ...(mixedCatalog ? [packs.usd[0]] : [])].map(plan => ({ ...plan, can_purchase: !pausedCatalog })), purchases,
     pending_checkout: pending && !['paid', 'failed', 'expired'].includes(pending.state) ? { ...pending, idempotency_key: pending.key, plan_id: pending.plan.id, currency: pending.plan.currency, amount_minor: pending.plan.amount_minor, credits: pending.plan.credits } : null,
     can_checkout: !pausedCatalog && (!pending || ['paid', 'failed', 'expired'].includes(pending.state)), can_resume_checkout: !!pending && ['awaiting_payment', 'creating'].includes(pending.state),
+    ...(cancellable && pending && ['awaiting_payment', 'creating'].includes(pending.state) ? { can_cancel_checkout: true } : {}),
     ...(missingCatalog || pausedCatalog ? { checkout_unavailable_reason: 'stripe_currency_unavailable' } : {}),
   } });
   if (path === '/workspace/billing/stripe/checkout' && request.method() === 'POST') {
@@ -62,6 +63,15 @@ await page.route('**/api/control/**', async route => {
     if (abortFirst) { abortFirst = false; return route.abort('failed'); }
     return send({ mode: 'live', state: pending.state, plan_id: plan.id, currency: plan.currency, amount_minor: plan.amount_minor, credits: plan.credits,
       checkout_url: 'https://checkout.stripe.com/g/pay/cs_live_InrSynthetic#fixture' });
+  }
+  if (path.endsWith('/cancel') && request.method() === 'POST') {
+    assert.ok(cancellable);
+    assert.equal(path, `/workspace/billing/stripe/checkout/${pending.key}/cancel`);
+    assert.deepEqual(request.postDataJSON(), {});
+    assert.equal(request.headers()['x-csrf-token'], 'synthetic-csrf');
+    cancels.push({ key: pending.key, plan_id: pending.plan.id });
+    pending.state = 'expired';
+    return send({ mode: 'live', state: 'expired', plan_id: pending.plan.id, currency: pending.plan.currency, amount_minor: pending.plan.amount_minor, credits: pending.plan.credits });
   }
   if (path.includes('/billing/stripe/checkout/')) {
     assert.equal(path.split('/').at(-1), pending.key);
@@ -213,6 +223,45 @@ try {
   await go('/app/billing?plan=credits-50000-inr');
   await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
   await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toBeVisible();
+  // A saved INR checkout no longer locks the buyer in: choosing card or another pack replaces it.
+  pending.state = 'expired'; cancellable = true;
+  await go('/app/billing?plan=credits-10000-inr');
+  await openHostedCheckout(page.locator('[data-stripe-plan="credits-10000-inr"]'), 6);
+  const savedInr = pending.key;
+  await go('/app/billing');
+  await expect(stripe('status')).toContainText('Your saved INR checkout is awaiting payment. Resume it, or choose another pack or payment method to replace it.');
+  await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
+  await expect(stripe('resume')).toContainText('Resume saved INR checkout');
+  await expect(stripe('cancel')).toBeVisible();
+  await expect(page.locator('[data-stripe-plan="credits-10000-inr"]')).toHaveText('Resume this checkout');
+  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toHaveText('Choose 50,000 credits');
+  await page.getByRole('radio', { name: /^Card/ }).check();
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toBeVisible();
+  for (const width of [320, 1200]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `Replace checkout overflow at ${width}`);
+    const audit = await new AxeBuilder({ page }).include('[data-stripe-billing]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    assert.deepEqual(audit.violations, []);
+    await page.screenshot({ path: `${out}/inr-replace-checkout-${width}.png`, fullPage: true });
+  }
+  await openHostedCheckout(page.locator('[data-stripe-plan="credits-50000"]'), 7);
+  assert.deepEqual(cancels, [{ key: savedInr, plan_id: 'credits-10000-inr' }], 'the saved INR checkout ends first');
+  assert.equal(posts.at(-1).plan_id, 'credits-50000'); assert.equal(posts.at(-1).currency, 'usd');
+  assert.notEqual(posts.at(-1).idempotency_key, savedInr, 'the card checkout has its own key');
+  // Cancelling without choosing another pack.
+  await go('/app/billing');
+  await expect(stripe('resume')).toContainText('Resume saved USD checkout');
+  await stripe('cancel').click();
+  await expect(stripe('status')).toContainText('The saved checkout was cancelled. Choose a pack to continue.');
+  await expect(stripe('resume')).toBeHidden(); await expect(stripe('cancel')).toBeHidden(); await expect(stripe('check')).toBeHidden();
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Choose 50,000 credits');
+  assert.equal(cancels.length, 2);
+  // A gateway without the cancel route keeps the old resume-only behaviour.
+  cancellable = false;
+  await openHostedCheckout(page.locator('[data-stripe-plan="credits-50000"]'), 8);
+  await go('/app/billing');
+  await expect(stripe('cancel')).toBeHidden();
+  for (const button of await stripe('plans').locator('[data-stripe-plan]').all()) await expect(button).toBeHidden();
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
-  console.log('INR UI fixture passed: no price flash, country catalog, exact INR prices/discounts, 320/360/1200px, accessibility, plan hints, uncertain/pending/failed/success UPI, paused catalog display/recovery, no USD fallback, mixed-catalog refusal, USD control, original-currency recovery, and the India UPI or card choice');
+  console.log('INR UI fixture passed: no price flash, country catalog, exact INR prices/discounts, 320/360/1200px, accessibility, plan hints, uncertain/pending/failed/success UPI, paused catalog display/recovery, no USD fallback, mixed-catalog refusal, USD control, original-currency recovery, and the India UPI or card choice, and replacing or cancelling a saved checkout');
 } finally { await browser.close(); }

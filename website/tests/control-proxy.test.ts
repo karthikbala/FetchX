@@ -229,10 +229,13 @@ describe('same-origin control bridge',()=>{
   expect((await send(`${stripe}/checkout`,{method:'POST',body:checkout,headers:{'X-CSRF-Token':'invalid'}})).status).toBe(403);
   expect(calls).toHaveLength(0);
   expect((await send(`${stripe}/checkout`,{method:'POST',body:checkout})).status).toBe(200);
+  expect((await send(`${stripe}/checkout/${key}/cancel`)).status).toBe(405);
   expect((await send(`${stripe}/checkout/${key}`)).status).toBe(200);
+  expect((await send(`${stripe}/checkout/${key}/cancel`,{method:'POST',body:'{}'})).status).toBe(200);
   expect(calls.map(({url,init})=>[url,init.method,init.body])).toEqual([
    [`https://gateway.example/control${stripe}/checkout`,'POST',checkout],
    [`https://gateway.example/control${stripe}/checkout/${key}`,'GET',undefined],
+   [`https://gateway.example/control${stripe}/checkout/${key}/cancel`,'POST','{}'],
   ]);
  });
  it('returns an explicit disabled state with no configured upstream',async()=>{

@@ -119,6 +119,12 @@ export function verifiedStripeRelay(body,headers,config){
 }
 
 function brokerCreateCommand(config,path,body,key){
+ // Expiring an open Checkout Session (so a buyer can switch packs) carries no form body.
+ const expire=/^\/checkout\/sessions\/([^/?]+)\/expire$/.exec(path);
+ if(expire){
+  if(!stripeId(expire[1],sessionPrefix(config.mode))||body!==''||key!=='fetchx-expire-'+expire[1])fail('stripe_broker_operation_invalid',503);
+  return {op:'checkout.expire',session_id:expire[1]};
+ }
  if(typeof body!=='string'||body.length>BROKER_MAX_BODY)fail('stripe_checkout_reconciliation_required',409);
  const form=new URLSearchParams(body);
  if(path==='/customers'){
@@ -158,7 +164,7 @@ export class StripeProvider{
  async request(config,path,{body,key,version=STRIPE_VERSION}={}){
   if(config.transport==='broker'){
    if(version!==STRIPE_VERSION)fail('stripe_checkout_reconciliation_required',409);
-   const command=body?brokerCreateCommand(config,path,body,key):brokerReadCommand(config,path);
+   const command=body!==undefined?brokerCreateCommand(config,path,body,key):brokerReadCommand(config,path);
    const payload=JSON.stringify(command),time=String(Math.floor(Date.now()/1000));
    const message=brokerMessage(audience(config.mode,config.accountId),time,stripeHash(payload));
    const signature=createHmac('sha256',config.brokerAuthSecret).update(message).digest('hex');
@@ -166,8 +172,8 @@ export class StripeProvider{
     'X-FetchX-Broker-Timestamp':time,'X-FetchX-Broker-Signature':signature},body:payload});
   }
   const headers={Authorization:'Bearer '+config.secretKey,'Stripe-Version':version};
-  if(body){headers['Idempotency-Key']=key;headers['Content-Type']='application/x-www-form-urlencoded';}
-  return this.json('https://api.stripe.com/v1'+path,{method:body?'POST':'GET',headers,body});
+  if(body!==undefined){headers['Idempotency-Key']=key;headers['Content-Type']='application/x-www-form-urlencoded';}
+  return this.json('https://api.stripe.com/v1'+path,{method:body!==undefined?'POST':'GET',headers,body});
  }
  async json(url,options){
   try{
