@@ -43,7 +43,10 @@ test('the Claude plugin reads pages through /mcp/read, runs no server text and k
   // The kit: one fixed commit, the checksum of the kit this release serves, checked before it runs.
   for (const path of ['README.md', 'skills/build-crawler/SKILL.md']) {
     const text = plugin(path);
-    assert.ok(text.includes(`echo '${kitVersion.sha256}  .fetchx-studio/studio_kit.py' | shasum -a 256 -c - && uv run`), path);
+    assert.ok(text.includes(`echo '${kitVersion.sha256}  .fetchx-studio/studio_kit.py' | shasum -a 256 -c -\n`), path);
+    // Downloading and running are separate steps, run only after the check prints OK.
+    assert.ok(text.includes('```sh\nuv run --script .fetchx-studio/studio_kit.py install\n```') || text.includes('   ```sh\n   uv run --script .fetchx-studio/studio_kit.py install\n   ```'), path);
+    for (const line of text.split('\n')) assert.ok(!(/\bcurl\b/.test(line) && /uv run/.test(line)), `${path}: ${line}`);
     assert.ok(text.includes(kitVersion.version), path);
     assert.doesNotMatch(text, /mcp\.fetchx\.ai\/kit/, path);
   }
