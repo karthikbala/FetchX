@@ -13,6 +13,7 @@ const COMMANDS=Object.freeze({
  'customer.create':['creation_key'],
  'checkout.create':['order_id','customer_id','price_id','expires_at','return_origin'],
  'checkout.get':['session_id'],
+ 'checkout.expire':['session_id'],
  'checkout.line_items':['session_id'],
  'checkout.by_payment_intent':['intent_id'],
  'payment_intent.get':['intent_id'],
@@ -20,7 +21,7 @@ const COMMANDS=Object.freeze({
  'dispute.get':['dispute_id'],
  'refund.get':['refund_id'],
 });
-const WRITES=new Set(['customer.create','checkout.create']);
+const WRITES=new Set(['customer.create','checkout.create','checkout.expire']);
 
 class WorkerError extends Error {
  constructor(code,status){super(code);this.code=code;this.status=status;}
@@ -130,9 +131,9 @@ class StripeOperations {
  constructor(config,outbound){this.config=config;this.outbound=outbound;}
  async stripe(path,body,key){
   const headers={Authorization:'Bearer '+this.config.apiKey,'Stripe-Version':STRIPE_VERSION};
-  if(body){headers['Content-Type']='application/x-www-form-urlencoded';headers['Idempotency-Key']=key;}
+  if(body!==undefined){headers['Content-Type']='application/x-www-form-urlencoded';headers['Idempotency-Key']=key;}
   try{
-   const response=await this.outbound(STRIPE_API+path,{method:body?'POST':'GET',headers,body,redirect:'manual',signal:AbortSignal.timeout(7000)});
+   const response=await this.outbound(STRIPE_API+path,{method:body!==undefined?'POST':'GET',headers,body,redirect:'manual',signal:AbortSignal.timeout(7000)});
    if(!response.ok){await response.body?.cancel();fail('stripe_unconfirmed',502);}
    return parse(await boundedBody(response,STRIPE_MAX_BODY));
   }catch{fail('stripe_unconfirmed',502);}
@@ -201,6 +202,15 @@ class StripeOperations {
   form.set('allowed_payment_method_types[0]',currencyPaymentMethod(price.currency));
   const value=await this.stripe('/checkout/sessions',form.toString(),'fetchx-checkout-'+input.order_id),result=this.sessionView(value,value?.id);
   if(result.client_reference_id!==input.order_id||result.customer!==input.customer_id||result.amount_total!==price.unit_amount||result.currency!==price.currency)fail('stripe_checkout_mismatch',502);
+  return result;
+ }
+ // Ends an open FetchX Checkout Session so the buyer can start another pack.
+ // A Session that is no longer open (paid, awaiting an async payment, expired) is returned unchanged.
+ async expireCheckout(id){
+  const current=await this.session(id);
+  if(current.status!=='open')return current;
+  const result=this.sessionView(await this.stripe('/checkout/sessions/'+id+'/expire','','fetchx-expire-'+id),id);
+  if(result.client_reference_id!==current.client_reference_id||result.customer!==current.customer||result.status!=='expired')fail('stripe_checkout_mismatch',502);
   return result;
  }
  async lineItems(id){
@@ -284,6 +294,7 @@ async function broker(request,env,config,outbound,raw){
  case 'customer.create':return stripe.createCustomer(command.creation_key);
  case 'checkout.create':return stripe.createCheckout(command);
  case 'checkout.get':return stripe.session(command.session_id);
+ case 'checkout.expire':return stripe.expireCheckout(command.session_id);
  case 'checkout.line_items':return stripe.lineItems(command.session_id);
  case 'checkout.by_payment_intent':return stripe.sessionByIntent(command.intent_id);
  case 'payment_intent.get':return stripe.intent(command.intent_id);

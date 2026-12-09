@@ -264,6 +264,11 @@ export function registerControl(app,gateway,{identity=gateway.controlIdentity,le
    if(!stripe||await identity.isReviewWorkspace?.(workspace.id)===true)fail('stripe_checkout_disabled',404);
    return stripe.checkout({workspace:workspace.id,planId:body.plan_id,key:body.idempotency_key,origin:req.headers.origin,country:req.headers['x-fetchx-client-country']});
   });
+  route('POST','/workspace/billing/stripe/checkout/:key/cancel',async req=>{
+   query(req);const auth=await authenticated(req);input(req,[]);const workspace=await workspaceOf(auth);
+   if(!stripe||await identity.isReviewWorkspace?.(workspace.id)===true)fail('stripe_checkout_disabled',404);
+   return stripe.cancel({workspace:workspace.id,key:req.params.key});
+  });
   route('GET','/workspace/billing/stripe/checkout/:key',async req=>{
    query(req);const auth=await authenticated(req),workspace=await workspaceOf(auth);if(!stripe)fail('stripe_checkout_disabled',404);
    return stripe.status(workspace.id,req.params.key);

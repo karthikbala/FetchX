@@ -109,6 +109,7 @@ function allowedMethods(path:string):string[]|null {
  if(path==='/workspace/billing')return ['GET'];
  if(path==='/workspace/billing/stripe/checkout')return ['POST'];
  if(new RegExp(`^/workspace/billing/stripe/checkout/${STRIPE_KEY}$`).test(path))return ['GET'];
+ if(new RegExp(`^/workspace/billing/stripe/checkout/${STRIPE_KEY}/cancel$`).test(path))return ['POST'];
  // Admin portal API (operator role enforced by the gateway; no query strings).
  if(path==='/admin/session'||path==='/admin/audit')return ['GET'];
  if(path==='/admin/rules')return ['GET','POST'];

@@ -29,7 +29,7 @@ function fixture({offer=plan,sessionMethods=[offer.currency==='inr'?'upi':'card'
   STRIPE_PRICE_IDS:JSON.stringify({[plan.id]:plan.priceId}),CHECKOUT_RETURN_ORIGIN:websiteOrigin,GATEWAY_RELAY_URL:relayUrl,
   BROKER_RATE_LIMIT:{limit:async()=>({success:true})},BROKER_WRITE_RATE_LIMIT:{limit:async()=>({success:true})}};
  const stripeCalls=[],relayCalls=[],stripeObjects=new Map();
- let acknowledged=true,accountId=config.controlPlane.stripe.accountId;
+ let acknowledged=true,refuseExpiry=false,accountId=config.controlPlane.stripe.accountId;
  const worker=paymentWorker(async(url,options)=>{
   assert.equal(options.redirect,'manual');
   if(url===relayUrl){
@@ -60,6 +60,14 @@ function fixture({offer=plan,sessionMethods=[offer.currency==='inr'?'upi':'card'
    stripeObjects.set('/checkout/sessions/'+id,session);
    return Response.json(session);
   }
+  const expiry=/^\/checkout\/sessions\/([^/]+)\/expire$/.exec(path);
+  if(expiry&&options.method==='POST'){
+   assert.equal(options.body,'');assert.equal(options.headers['Idempotency-Key'],'fetchx-expire-'+expiry[1]);
+   const session=stripeObjects.get('/checkout/sessions/'+expiry[1]);
+   if(session?.status!=='open'||refuseExpiry)return Response.json({error:{type:'invalid_request_error'}},{status:400});
+   Object.assign(session,{status:'expired',url:null});
+   return Response.json(session);
+  }
   assert.ok(stripeObjects.has(path),'unrecognized synthetic Stripe path '+path);
   return Response.json(stripeObjects.get(path));
  });
@@ -81,7 +89,7 @@ function fixture({offer=plan,sessionMethods=[offer.currency==='inr'?'upi':'card'
   return worker.fetch(new Request(url,options),env);
  });
  return {config,env,stripeCalls,relayCalls,stripeObjects,gatewayRequests,provider,broker,webhook,
-  setAcknowledged:value=>{acknowledged=value;},setAccountId:value=>{accountId=value;}};
+  setAcknowledged:value=>{acknowledged=value;},setAccountId:value=>{accountId=value;},setRefuseExpiry:value=>{refuseExpiry=value;}};
 }
 
 test('gateway broker reconstructs exact durable forms and keeps the Stripe key at the Worker',async()=>{
@@ -111,6 +119,29 @@ test('gateway broker reconstructs exact durable forms and keeps the Stripe key a
  await assert.rejects(f.provider.request(config,'/checkout/sessions',{body,key,version:'2025-01-01.old'}),{code:'stripe_checkout_reconciliation_required'});
  await assert.rejects(f.provider.request(config,'/refunds'),{code:'stripe_broker_operation_invalid'});
  assert.equal(f.gatewayRequests.length,before);
+});
+
+test('broker expires only an open FetchX Checkout, as a rate-limited write, and never reports a page Stripe kept open as expired',async()=>{
+ const f=fixture(),config=stripeSettings(f.config),creationKey=randomUUID(),orderId=randomUUID();
+ const customer=await f.provider.request(config,'/customers',{body:customerForm(creationKey),key:'fetchx-customer-'+creationKey});
+ const body=checkoutForm({orderId,customerId:customer.id,priceId:plan.priceId,expiresAt:epoch()+3600,returnOrigin:websiteOrigin});
+ const session=await f.provider.request(config,'/checkout/sessions',{body,key:'fetchx-checkout-'+orderId});
+ const expire=id=>f.provider.request(config,'/checkout/sessions/'+id+'/expire',{body:'',key:'fetchx-expire-'+id});
+ assert.equal((await f.broker({op:'checkout.expire',session_id:'cs_live_wrongmode'})).status,400);
+ assert.equal((await f.broker({op:'checkout.expire',session_id:session.id,extra:1})).status,400);
+ const limited=await f.broker({op:'checkout.expire',session_id:session.id},{envOverrides:{BROKER_WRITE_RATE_LIMIT:{limit:async()=>({success:false})}}});
+ assert.equal(limited.status,429);assert.equal(f.stripeObjects.get('/checkout/sessions/'+session.id).status,'open');
+ await assert.rejects(f.provider.request(config,'/checkout/sessions/'+session.id+'/expire',{body:'',key:'fetchx-checkout-'+orderId}),{code:'stripe_broker_operation_invalid'});
+ await assert.rejects(expire('cs_live_wrongmode'),{code:'stripe_broker_operation_invalid'});
+ f.setRefuseExpiry(true);
+ await assert.rejects(expire(session.id),{code:'stripe_provider_unconfirmed'},'an open page Stripe would not expire is not reported as expired');
+ f.setRefuseExpiry(false);
+ const expired=await expire(session.id);
+ assert.equal(expired.status,'expired');assert.equal(expired.url,undefined);assert.equal(expired.client_reference_id,orderId);
+ const posts=()=>f.stripeCalls.filter(call=>call.method==='POST'&&call.path.endsWith('/expire')).length,sent=posts();
+ assert.equal((await expire(session.id)).status,'expired');assert.equal(posts(),sent,'an expired page is read, not expired again');
+ f.stripeObjects.get('/checkout/sessions/'+session.id).status='complete';
+ assert.equal((await expire(session.id)).status,'complete');assert.equal(posts(),sent,'a completed page is never expired');
 });
 
 test('broker refuses created sessions whose resolved payment methods are not exactly card',async()=>{

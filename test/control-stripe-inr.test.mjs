@@ -51,6 +51,13 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   assert.equal(options.method,'POST');const key=options.headers['Idempotency-Key'];
   if(byKey.has(key)){assert.equal(byKey.get(key).body,options.body);return Response.json(byKey.get(key).value);}
   const form=new URLSearchParams(options.body);let value;
+  const expire=/^\/checkout\/sessions\/([^/]+)\/expire$/.exec(path);
+  if(expire){
+   assert.equal(options.body,'');assert.equal(key,'fetchx-expire-'+expire[1]);wire.push({expire:expire[1],key});
+   const session=objects.get('/checkout/sessions/'+expire[1]);
+   if(session?.status!=='open')return Response.json({error:{type:'invalid_request_error'}},{status:400});
+   Object.assign(session,{status:'expired'});delete session.url;byKey.set(key,{body:'',value:session});return Response.json(session);
+  }
   if(path==='/customers')value={id:id('cus'),object:'customer',livemode:true,metadata:{fetchx_customer:form.get('metadata[fetchx_customer]')}};
   else{
    assert.equal(path,'/checkout/sessions');const offer=catalog.find(p=>p.priceId===form.get('line_items[0][price]'));assert.ok(offer);
@@ -146,6 +153,22 @@ test('INR UPI and USD reconcile through the actual Worker into one balance',{ski
   const none=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(none.currency,'inr');assert.equal(none.plans.length,4);assert.ok(none.plans.every(p=>!p.can_purchase));
   assert.equal(none.checkout_unavailable_reason,'stripe_currency_unavailable');
   stripeConfig.catalog=catalog;stripeConfig.inrSalesEnabled=true;
+ });
+ await t.test('through the Worker, a buyer in India ends a saved INR checkout and pays by card in USD instead',async()=>{
+  const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last();
+  const saved=await stripe.billing(workspaces[0],{country:'IN'});assert.equal(saved.can_cancel_checkout,true);assert.equal(saved.can_checkout,false);
+  const ended=await stripe.cancel({workspace:workspaces[0],key});assert.equal(ended.state,'expired');assert.equal(session.status,'expired');
+  assert.deepEqual(wire.at(-1),{expire:session.id,key:'fetchx-expire-'+session.id});
+  assert.equal((await stripe.cancel({workspace:workspaces[0],key})).state,'expired');
+  const card=await start('credits-10000',randomUUID(),'IN');assert.equal(card.currency,'usd');assert.ok(card.checkout_url);
+  // A Session that already completed (UPI payment in flight) is reported, never ended.
+  const paying=last(),payingKey=(await stripe.billing(workspaces[0],{country:'IN'})).pending_checkout.idempotency_key;
+  Object.assign(paying,{status:'complete'});delete paying.url;const before=wire.length;
+  assert.equal((await stripe.cancel({workspace:workspaces[0],key:payingKey})).state,'awaiting_webhook');
+  assert.equal(wire.length,before,'the Worker reads the Session and sends no expire');
+  assert.equal((await stripe.status(workspaces[0],payingKey)).state,'awaiting_payment');
+  await assert.rejects(stripe.cancel({workspace:workspaces[1],key:payingKey}),{code:'stripe_checkout_not_found'});
+  paying.status='expired';await deliver('checkout.session.expired',paying);
  });
  await t.test('UPI QR failure keeps an open Checkout recoverable until real Session expiry',async()=>{
   const key=randomUUID();await start('credits-10000-inr',key,'IN');const session=last(),intentId=id('pi');session.payment_intent=intentId;
