@@ -27,8 +27,8 @@ test('each plugin README lists exactly the tools its MCP endpoint serves', () =>
 
 test('the Claude skills name only tools /mcp/read serves', () => {
   const names = new Set(READ_TOOL_LIST.map(tool => tool.name));
-  const text = ['skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/read-web-data/SKILL.md',
-    'skills/fix-crawler/SKILL.md', 'agents/route-finder.md'].map(plugin).join('\n');
+  const text = ['skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/build-crawler/references/lessons.md',
+    'skills/read-web-data/SKILL.md', 'skills/fix-crawler/SKILL.md', 'agents/route-finder.md'].map(plugin).join('\n');
   const mentioned = new Set([...text.matchAll(/`([a-z]+_[a-z_]+)`/g)].map(match => match[1]).filter(name => /^(studio|site|save|fetch|extract)_/.test(name) && !/_(report|id)$/.test(name)));
   for (const name of mentioned) assert.ok(names.has(name), `${name} is not a server tool`);
 });
@@ -37,7 +37,8 @@ test('the Claude plugin reads pages through /mcp/read, runs no server text and k
   assert.deepEqual(JSON.parse(plugin('.mcp.json')), {mcpServers: {'fetchx-studio': {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}});
   const texts = ['README.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md',
     'skills/build-crawler/references/ladder.md', 'skills/build-crawler/references/recipes.md',
-    'skills/build-crawler/references/contract.md', 'skills/fix-crawler/SKILL.md', 'skills/read-web-data/SKILL.md',
+    'skills/build-crawler/references/contract.md', 'skills/build-crawler/references/lessons.md', 'skills/fix-crawler/SKILL.md',
+    'skills/read-web-data/SKILL.md',
     'agents/route-finder.md', '.claude-plugin/plugin.json'];
   for (const path of texts) assert.doesNotMatch(plugin(path), CLAUDE_BANNED, path);
   // The kit: one fixed commit, the checksum of the kit this release serves, checked before it runs.
@@ -56,6 +57,20 @@ test('the Claude plugin reads pages through /mcp/read, runs no server text and k
   // A wording that slips past the list is caught by the check too.
   assert.match('switch to residential IPs', CLAUDE_BANNED);
   assert.match('the site blocks data centres', CLAUDE_BANNED);
+});
+
+test('both build-crawler skills point to the crawler lessons, one file that ships in both plugins', () => {
+  const path = 'skills/build-crawler/references/lessons.md';
+  assert.ok(openaiFiles().includes(path));
+  assert.equal(openaiSource(path), `fetchx-studio/${path}`);
+  for (const skill of [plugin('skills/build-crawler/SKILL.md'), openaiPlugin('skills/build-crawler/SKILL.md')]) {
+    assert.match(skill, /\]\(references\/lessons\.md\)/);
+  }
+  // The lessons name the API's own fields, so a crawler can use them as written.
+  const lessons = plugin(path);
+  for (const field of ['`expect`', '`content_missing`', 'POST /v1/batches', 'fx.run_batch', '`warmup`', 'per_site', '"kind": "oauth"', 'POST /v1/estimate']) {
+    assert.ok(lessons.includes(field), field);
+  }
 });
 
 test('the OpenAI ZIP leaves out the Claude-only files and unpacks to the same bytes', () => {

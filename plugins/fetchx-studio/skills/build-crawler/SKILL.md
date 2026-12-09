@@ -64,6 +64,17 @@ Sometimes the kit reports that the user's own connection doesn't get the data. T
 4. A recipe through FetchX uses `"route_class": "auto"`. Verify it like any other.
 5. If FetchX can't get the page either, tell the user that FetchX couldn't get this page, and run `.fetchx-studio/kit end --notes '<what was tried>'`. Offer another way to the same data: an official API, export or data feed from the site, or another source.
 
+## 4. Crawlers that read pages through FetchX
+
+A crawler that reads pages through FetchX (a `crawl.py` on the FetchX SDK, code that calls the FetchX API, or a recipe on `"route_class": "auto"`) gets more right and costs less with a few settings. [references/lessons.md](references/lessons.md) has each one with its reason and how to use it. Read it before writing such a crawler. The ones that matter most:
+
+- Give each request an `expect` that only the right page passes, such as text the data always shows. A wrong or empty page then fails as `content_missing` and costs nothing, instead of being charged as a success.
+- In a lookup crawler (one ID or search per request), `content_missing` with `expect` set usually means the site has nothing for that input. Record it as not found, and don't retry it in a loop.
+- Send many URLs as one batch (`POST /v1/batches`, or `fx.run_batch` in the SDK). FetchX paces each site, charges only the items that succeed and posts each result to a webhook. A batch saves the crawler its loop: the site still gets one request per item.
+- Send a site's pages back to back from a few workers. FetchX reuses its open browser for the next page by itself. `warmup` is a different setting, a home-page visit before the page: leave it on `auto` unless test requests show the site serves the page straight away.
+- For repeat lookups, find the site's own API call behind the page and send later lookups to that URL, with `Accept: application/json` and the page as `Referer`. FetchX makes the call from the open page, in seconds instead of a full page load.
+- For data in the user's own account, use a saved login the user creates in FetchX, including token logins that keep a session alive from a refresh token. Never put a password, cookie or token in a recipe, the code or the chat.
+
 ## Rules
 
 - Don't hand-write a scraper when the kit can build and verify one. A verified recipe beats a clever script.
@@ -72,7 +83,7 @@ Sometimes the kit reports that the user's own connection doesn't get the data. T
 - Never ask the user to paste a FetchX key into the chat.
 - If robots.txt asks crawlers to stay off a page, tell the user. Going ahead is their call.
 - Keep FetchX use within the contract's `budget.discovery_credits`. Free steps cost nothing.
-- Only collect pages the site serves to the public, never pages behind the user's login.
+- Build kit recipes only on pages the site serves to the public. Data in the user's own account goes through a saved login the user creates in FetchX, and only when they ask for it ([references/lessons.md](references/lessons.md), section 6).
 
 ## Tell the user at the end
 

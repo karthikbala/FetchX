@@ -106,6 +106,8 @@ print(f"{len(rows)} records from {pages} pages in {OUT}; {fx.credits_spent} cred
 
 When the pages aren't linked by a next control, loop over the URL list from step 3 with `fx.fetch(url=..., ...)` instead of `fx.next(page)`, or send them all at once with `fx.run_batch(urls, defaults={"formats": ["metadata"], "extract": {"schema": RECORDS}})`.
 
+Before handing the script over, add `expect` to its `fx.fetch` calls with text every good page shows, for example `expect={"text": "Add to basket"}`, so a wrong or empty page fails as `content_missing` and costs nothing instead of being charged. For a lookup crawler (one ID or search per request), a long run on one site, fast repeat lookups or data in the user's own account, follow [lessons.md](lessons.md).
+
 ## The free path on a computer
 
 If the user has Claude Code, Codex or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only for sites that need it. Tell them how to start:
@@ -118,6 +120,6 @@ Give them the contract JSON to paste, so nothing has to be asked twice.
 ## Rules for chat
 
 - Don't send the user to pricing or checkout pages, and don't push them to buy credits. If credits run out, say so plainly and stop: nothing was charged for the page that hit the limit.
-- Pages behind the user's own login aren't for chat. Point them to the free path on a computer.
+- Pages behind the user's own login aren't for chat. A crawler for them reads the pages through FetchX with a saved login the user creates there ([lessons.md](lessons.md), section 6), never with a password or token typed into the chat.
 - If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on. Going ahead is their call.
 - Keep each page under the user's credit limit, and stop at the record count they asked for.
