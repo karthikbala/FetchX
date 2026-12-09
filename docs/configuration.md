@@ -60,12 +60,12 @@ Service token: add the new token's SHA-256 to the engine's `platform.tokenHashes
 
 ## MCP
 
-`mcp` turns on FetchX's MCP server at `/mcp` (listed as FetchX Studio) and the OAuth sign-in for it ([src/mcp/server.mjs](../src/mcp/server.mjs), [src/control-oauth.mjs](../src/control-oauth.mjs)). Without it, those routes are 404.
+`mcp` turns on FetchX's MCP server at `/mcp` (listed as FetchX Studio), `/mcp/read` beside it (FetchX's four page-reading tools only, the address Claude's connector directory lists), and the OAuth sign-in for both ([src/mcp/server.mjs](../src/mcp/server.mjs), [src/control-oauth.mjs](../src/control-oauth.mjs)). Without it, those routes are 404.
 
 | Key | Meaning |
 | --- | --- |
 | `enabled` | `true` to serve `/mcp`. |
-| `resource` | The MCP server's URL, `https://mcp.fetchx.ai/mcp`: the audience of every access token and the base of the protected-resource metadata. |
+| `resource` | The MCP server's URL, `https://mcp.fetchx.ai/mcp`: with `/mcp/read` beside it, the audience of every access token (a token for either works at both) and the base of the protected-resource metadata. |
 | `issuer` | The authorization server's URL, no path: `https://mcp.fetchx.ai`. |
 | `consentOrigin` | The website that shows the approval page (`https://fetchx.ai`), one of `controlPlane.origins`. OAuth sign-in also needs `controlPlane.agentConnectEnabled`; without both, `/mcp` takes API keys only. |
 | `dynamicRegistration` | `false` closes `POST /oauth/register`; clients then need a Client ID Metadata Document. Default open. |

@@ -92,7 +92,7 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
     assert.equal(response.headers['cache-control'], 'no-store');
     return {status: response.statusCode, body: response.json()};
   };
-  const mcp = token => app.inject({method: 'POST', url: '/mcp', headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
+  const mcp = (token, path = '/mcp') => app.inject({method: 'POST', url: path, headers: {authorization: `Bearer ${token}`, 'content-type': 'application/json'},
     payload: {jsonrpc: '2.0', id: 1, method: 'tools/call', params: {name: 'account', arguments: {}}}});
   async function actor(label) {
     const mailbox = [];
@@ -133,6 +133,11 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.deepEqual(resource.json().authorization_servers, [ISSUER]);
   assert.equal(resource.json().resource, RESOURCE);
   assert.equal(resource.headers['access-control-allow-origin'], '*');
+  assert.equal((await app.inject({method: 'GET', url: '/.well-known/oauth-protected-resource'})).json().resource, RESOURCE);
+  const readResource = await app.inject({method: 'GET', url: '/.well-known/oauth-protected-resource/mcp/read'});
+  assert.equal(readResource.statusCode, 200);
+  assert.equal(readResource.json().resource, `${RESOURCE}/read`);
+  assert.deepEqual(readResource.json().authorization_servers, [ISSUER]);
   const metadata = (await app.inject({method: 'GET', url: '/.well-known/oauth-authorization-server'})).json();
   assert.equal(metadata.issuer, ISSUER);
   assert.equal(metadata.token_endpoint, `${ISSUER}/oauth/token`);
@@ -261,6 +266,18 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.equal(narrowTokens.scope, 'fetch:read');
   const narrowAccount = (await mcp(narrowTokens.access_token)).json().result.structuredContent;
   assert.equal(narrowAccount.balance, null);
+
+  // A sign-in for /mcp/read: its token works there and at /mcp (one server, one sign-in).
+  const reader = await signIn(user, {resource: `${RESOURCE}/read`});
+  const readerTokens = await exchange(reader.code, reader.secret, {resource: `${RESOURCE}/read`});
+  assert.equal(readerTokens.status, 200, JSON.stringify(readerTokens.body));
+  assert.equal((await mcp(readerTokens.body.access_token, '/mcp/read')).statusCode, 200);
+  assert.equal((await mcp(readerTokens.body.access_token)).statusCode, 200);
+  assert.equal((await mcp(tokens.body.access_token, '/mcp/read')).statusCode, 401, 'a revoked grant fails at /mcp/read too');
+  assert.equal((await mcp(limitedTokens.access_token, '/mcp/read')).statusCode, 200);
+  assert.equal((await form('/oauth/token', {grant_type: 'refresh_token', refresh_token: readerTokens.body.refresh_token, client_id: CIMD,
+    resource: `${RESOURCE}/read`})).status, 200);
+  assert.equal(new URL((await authorize(flowQuery({resource: `${RESOURCE}/other`}).query)).headers.location).searchParams.get('error'), 'invalid_target');
 
   // ChatGPT's document prefers private_key_jwt but lists none too: it signs in as a public client with PKCE.
   // Its app connector sends a state of about 760 characters, which comes back whole.

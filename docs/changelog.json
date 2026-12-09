@@ -7,6 +7,17 @@
   },
   "releases": [
     {
+      "version": "1.28.7",
+      "date": "2026-12-09",
+      "title": "MCP: /mcp/read serves only the page-reading tools",
+      "changes": [
+        {
+          "type": "added",
+          "text": "https://mcp.fetchx.ai/mcp/read is a second MCP endpoint on the same server and sign-in, listing only fetch_page, extract_data, fetch_many and account, with instructions about reading pages. Claude's connector directory lists FetchX Studio at this address. Tokens issued for /mcp or /mcp/read work at both; /mcp is unchanged."
+        }
+      ]
+    },
+    {
       "version": "1.28.6",
       "date": "2026-12-08",
       "title": "MCP tools repeat their title in annotations",
