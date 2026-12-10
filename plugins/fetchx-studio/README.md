@@ -17,7 +17,7 @@ Then ask, for example: "Build a crawler that collects every product name, price 
 
 **Skills**
 
-- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer.
+- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer. Its lessons file collects what real crawls taught about crawlers that read pages through FetchX: checks that keep wrong pages free, not-found lookups, batches, browser reuse, fast repeat lookups and saved logins.
 - `fix-crawler`: finds what changed when a crawler breaks, and repairs the smallest thing.
 - `read-web-data`: one-off reads of pages as markdown, links, a screenshot or JSON records.
 
