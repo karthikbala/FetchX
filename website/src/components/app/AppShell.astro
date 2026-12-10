@@ -28,7 +28,8 @@ const links = [
         <div class="pp-sidebar-bottom">
           <div class="pp-sidebar-credits" data-credit-summary>
             <p>Workspace credits <strong data-credit-total>Loading…</strong></p>
-            <dl class="pp-credit-breakdown" data-credit-breakdown hidden>
+            {/* This list only splits trial from purchased credits, so it goes once the trial is used up. */}
+            <dl class="pp-credit-breakdown" data-credit-split hidden>
               <div><dt>Trial</dt><dd data-credit-trial>—</dd></div>
               <div><dt>Purchased</dt><dd data-credit-purchased>—</dd></div>
             </dl>

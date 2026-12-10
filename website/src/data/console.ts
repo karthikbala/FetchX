@@ -6,7 +6,7 @@ export const viewTitles: Record<ConsoleView, { title: string; eyebrow: string; d
   playground: { title: 'Fetch any URL', eyebrow: 'PLAYGROUND', description: 'FetchX picks the route, climbs to a browser when it has to, and charges only when it gets the data.' },
   requests: { title: 'Every request, with its attempts.', eyebrow: 'REQUESTS', description: 'Results are kept for 7 days and the summary for 90.' },
   keys: { title: 'Your connection to FetchX.', eyebrow: 'API KEYS', description: 'Create scoped keys, rotate them, and revoke access.' },
-  billing: { title: 'Credits and usage.', eyebrow: 'CREDITS & USAGE', description: 'One workspace balance, trial and purchased, shared by all your projects and spent only on successful requests.' },
+  billing: { title: 'Credits and usage.', eyebrow: 'CREDITS & USAGE', description: 'One workspace balance, shared by all your projects and spent only on successful requests.' },
   onboarding: { title: 'From zero to your first response.', eyebrow: 'GETTING STARTED', description: 'Verify your email, create a key, then make a request.' },
 };
 

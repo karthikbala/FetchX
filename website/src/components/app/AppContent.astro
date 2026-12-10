@@ -10,7 +10,7 @@ const { view } = Astro.props as { view: ConsoleView };
     <p class="pp-form-help">One balance, shared by every project in your workspace.</p>
     {view === 'overview' && <a href="/app/billing#buy" class="pp-button pp-button-secondary pp-button-small pp-credit-buy">Buy credits <Icon name="arrow" size={14}/></a>}
     <dl class="pp-credit-breakdown" data-credit-breakdown hidden>
-      <div><dt>Trial</dt><dd data-credit-trial>—</dd></div>
+      <div data-credit-trial-row hidden><dt>Trial</dt><dd data-credit-trial>—</dd></div>
       <div><dt>Purchased</dt><dd data-credit-purchased>—</dd></div>
       <div><dt>Reserved by running requests</dt><dd data-credit-reserved>—</dd></div>
     </dl>

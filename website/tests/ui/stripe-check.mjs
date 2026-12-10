@@ -164,6 +164,8 @@ try {
   await expect(stripe('methods')).toBeHidden();
   await expect(balance('total')).toHaveText(['20', '20']);
   await expect(balance('trial')).toHaveText(['20', '20']);
+  await expect(balance('trial-row')).toBeVisible();
+  await expect(balance('split')).toBeVisible();
   await expect(balance('purchased')).toHaveText(['0', '0']);
   await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('50,000 credits');
   await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('Your pick');
@@ -287,6 +289,24 @@ try {
   fixture.hold = false;
   await page.locator('[data-refresh-workspace]').click();
   await expect(balance('total')).toHaveText(['60,998', '60,998']);
+
+  // A used-up trial leaves the balance: no Trial row in the summary, and no trial/purchased split in the sidebar.
+  fixture.trial = 0;
+  await page.locator('[data-refresh-workspace]').click();
+  await expect(balance('total')).toHaveText(['60,000', '60,000']);
+  await expect(balance('trial-row')).toBeHidden();
+  await expect(balance('split')).toBeHidden();
+  await expect(balance('breakdown')).toBeVisible();
+  await expect(balance('purchased')).toHaveText(['60,000', '60,000']);
+  await expect(balance('purchased').first()).toBeHidden();
+  await expect(balance('purchased').last()).toBeVisible();
+  await expect(balance('reserved')).toBeVisible();
+  await page.screenshot({ path: `${out}/credit-billing-trial-used.png`, fullPage: true });
+  fixture.trial = 998;
+  await page.locator('[data-refresh-workspace]').click();
+  await expect(balance('total')).toHaveText(['60,998', '60,998']);
+  await expect(balance('trial-row')).toBeVisible();
+  await expect(balance('split')).toBeVisible();
 
   // Signing out during a checkout never navigates to Stripe afterwards.
   delayedResponse = new Promise(resolve => { release = resolve; });

@@ -443,7 +443,11 @@ async function initConsole(root: HTMLElement) {
     const state = loading ? 'loading' : !balance ? 'unavailable' : balance.held ? 'held' : 'available';
     qa('[data-credit-summary]').forEach(node => { node.dataset.creditSummary = state; });
     textAll('[data-credit-total]', { loading: 'Loading…', unavailable: 'Unavailable', held: 'On hold', available: formatCredits(balance?.available) }[state]);
+    // Trial credits are shown only while some are left: a used-up trial is just noise.
+    const trialLeft = Number(balance?.trial) > 0;
     hide('[data-credit-breakdown]', !balance);
+    hide('[data-credit-trial-row]', !trialLeft);
+    hide('[data-credit-split]', !trialLeft);
     textAll('[data-credit-trial]', formatCredits(balance?.trial));
     textAll('[data-credit-purchased]', formatCredits(balance?.purchased));
     textAll('[data-credit-reserved]', formatCredits(balance?.reserved));
