@@ -21,7 +21,7 @@ interface Props {
   faq?: { question: string; answer: string }[];
 }
 const descriptions: Record<string, string> = {
-  '/': 'FetchX brings proxy routing, browser rendering and challenge handling into one API for developers, data teams and AI agents.',
+  '/': 'FetchX is a web scraping API and web unblocker: proxy routing, browser rendering and challenge handling in one API call for developers, data teams and AI agents.',
   '/samples': 'Explore fictional commerce, property and logistics records showing how source data can be used in applications. View JSON or download sample CSV files.',
   '/pricing': 'Start with 1,000 trial credits, then buy one-time FetchX credit packs in your local currency. Only successful requests are charged.',
   '/pilot': 'Discuss source access, integration requirements and a technical evaluation with the FetchX team.',
@@ -39,7 +39,18 @@ const privatePage = appMode || path === '/signup' || path === '/login' || path =
 const indexable = searchIndexing && !privatePage && !noindex && path !== '/404';
 const canonical = new URL(path, 'https://fetchx.ai').href;
 const socialImage = 'https://fetchx.ai/brand/social.png';
-const organization = { '@type': 'Organization', '@id': 'https://fetchx.ai/#organization', name: 'FetchX', url: 'https://fetchx.ai', logo: 'https://fetchx.ai/brand/icon.svg' };
+const organization = {
+  '@type': 'Organization',
+  '@id': 'https://fetchx.ai/#organization',
+  name: 'FetchX',
+  legalName: 'FetchAll Inc.',
+  url: 'https://fetchx.ai',
+  logo: 'https://fetchx.ai/brand/icon.svg',
+  sameAs: [
+    'https://pypi.org/project/fetchx-sdk/',
+    'https://github.com/karthikbala/FetchX',
+  ],
+};
 const graph: Record<string, unknown>[] = [organization, { '@type': 'WebSite', '@id': 'https://fetchx.ai/#website', url: 'https://fetchx.ai', name: 'FetchX', publisher: { '@id': 'https://fetchx.ai/#organization' } }];
 if (breadcrumbs.length) graph.push({ '@type': 'BreadcrumbList', itemListElement: breadcrumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: new URL(item.path, 'https://fetchx.ai').href })) });
 if (article) graph.push({ '@type': 'Article', headline: article.headline, datePublished: article.datePublished, dateModified: article.dateModified || article.datePublished, mainEntityOfPage: canonical, author: { '@type': 'Organization', name: 'FetchX engineering', url: 'https://fetchx.ai/about' }, publisher: { '@id': 'https://fetchx.ai/#organization' }, image: socialImage });
@@ -55,7 +66,9 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
     <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
     <meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'}/>
     <meta name="description" content={description}/><meta name="theme-color" content="#080D12"/>
-    <link rel="canonical" href={canonical}/><link rel="icon" type="image/svg+xml" href="/brand/icon.svg"/>
+    <link rel="canonical" href={canonical}/>
+    <link rel="icon" href="/favicon.ico" sizes="any"/><link rel="icon" type="image/svg+xml" href="/brand/icon.svg"/>
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
     {!privatePage && <link rel="alternate" type="text/plain" href="https://fetchx.ai/llms.txt" title="LLM documentation"/>}
     <meta property="og:type" content={article ? 'article' : 'website'}/><meta property="og:site_name" content="FetchX"/>
     <meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:url" content={canonical}/>

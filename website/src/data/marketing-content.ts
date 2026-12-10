@@ -52,10 +52,10 @@ export const productPages: ProductPage[] = [
   {
     slug: 'web-scraping-api',
     name: 'Web Scraping API',
-    title: 'Web Scraping API — One call, the cheapest route that works | FetchX',
+    title: 'Web Scraping API: One Call, Clear Result | FetchX',
     description: 'Get any public URL with one API call. FetchX picks the route, moves to a browser when it must, returns HTML or markdown, and charges only when it gets the data.',
     eyebrow: '01 / WEB SCRAPING API',
-    headline: 'One call.\nThe data, or a clear reason.',
+    headline: 'Web Scraping API:\none call, the data or a clear reason.',
     intro: 'Send a URL. FetchX finds the cheapest route that gets the site’s real answer, remembers it for next time, and tells you exactly what happened on every attempt.',
     status: 'Available · Only successful requests are charged',
     diagram: {
@@ -107,10 +107,10 @@ export const productPages: ProductPage[] = [
   {
     slug: 'web-unblocker',
     name: 'Web Unblocker',
-    title: 'Web Unblocker — Residential IPs, a real browser and captcha solving | FetchX',
+    title: 'Web Unblocker: IPs, Browser, Captchas | FetchX',
     description: 'FetchX moves past blocks automatically: fresh residential IPs on rate limits, a stealth Firefox browser for JavaScript and challenges, and captcha solving.',
     eyebrow: '02 / WEB UNBLOCKER',
-    headline: 'Past the block,\nwithout the guesswork.',
+    headline: 'Web Unblocker:\npast the block, without the guesswork.',
     intro: 'When a site blocks a request, FetchX tries the next route on its own and tells you what happened. You set the limits: attempts, credits and time.',
     status: 'Available · Turnstile, reCAPTCHA, hCaptcha, MTCaptcha, GeeTest, Lemin and AWS WAF solving',
     diagram: {
@@ -168,10 +168,10 @@ export const productPages: ProductPage[] = [
   {
     slug: 'javascript-rendering',
     name: 'JavaScript Rendering',
-    title: 'JavaScript Rendering — A real browser, one option away | FetchX',
+    title: 'JavaScript Rendering for Web Data | FetchX',
     description: 'Render JavaScript pages in a hardened Firefox browser. Wait for a selector, get the rendered HTML, markdown or a screenshot, with the same single API call.',
     eyebrow: '03 / JAVASCRIPT RENDERING',
-    headline: 'The page your users see,\nnot the empty shell.',
+    headline: 'JavaScript rendering:\nthe page users see, not the empty shell.',
     intro: 'Auto mode moves to a browser when a page is an empty JavaScript shell or blocks plain HTTP. Ask for one directly with render: always.',
     status: 'Available · Camoufox browser',
     diagram: {
@@ -218,10 +218,10 @@ export const productPages: ProductPage[] = [
   {
     slug: 'proxy-management',
     name: 'Proxy Management',
-    title: 'Proxy Management — Datacenter and residential IPs, chosen for you | FetchX',
+    title: 'Proxy Management: Auto IP Routing | FetchX',
     description: 'FetchX runs datacenter and residential proxies behind one API. It picks the network and country per site, rotates IPs on rate limits, and pins any route you ask for.',
     eyebrow: '04 / PROXY MANAGEMENT',
-    headline: 'The right IP,\nwithout running a proxy pool.',
+    headline: 'Proxy management:\nthe right IP without a proxy pool.',
     intro: 'FetchX chooses between direct, datacenter and residential routes per site, picks the exit country that worked before, and rotates residential IPs when a site rate-limits.',
     status: 'Available · Datacenter and residential networks',
     diagram: {
@@ -273,9 +273,9 @@ const workflowDiagram = (title: string, labels: [string, string, string], detail
 export const useCasePages: UseCasePage[] = [
   {
     slug: 'ai-agents', name: 'AI Agents',
-    title: 'Web Data for AI Agents — Fetch, validate, then ground | FetchX',
+    title: 'Web Data for AI Agents | FetchX',
     description: 'Connect AI applications to inspected web responses. Keep source URLs, capture timestamps and application validation alongside the context you provide to a model.',
-    headline: 'Give your agent\nsomething it can cite.',
+    headline: 'Web data for AI agents:\nsomething your model can cite.',
     intro: 'Useful web context starts before the prompt. Fetch the page as markdown, verify you got the right one, and carry its URL and capture time into your application.',
     challenge: 'An agent can summarize the wrong page convincingly. A blocked response, an empty shell or a stale record should never silently become trusted context.',
     diagram: workflowDiagram('Ground answers in a checked source.', ['Fetch', 'Validate', 'Ground'], ['URL → markdown', 'Identity · fields · freshness', 'Attributed context for your model']),
@@ -309,9 +309,9 @@ export const useCasePages: UseCasePage[] = [
   },
   {
     slug: 'price-monitoring', name: 'Price Monitoring',
-    title: 'Price Monitoring — Source responses for your pricing pipeline | FetchX',
+    title: 'Price Monitoring for Product Pages | FetchX',
     description: 'Build a price monitoring pipeline on inspected source responses. Preserve currency, availability, market context and collection time before comparing prices.',
-    headline: 'A price needs\nits context.',
+    headline: 'Price monitoring:\na price needs its context.',
     intro: 'Fetch the product page your pipeline expects. Keep currency, availability, market and observation time with the price before you compare it.',
     challenge: 'The same product can have different variants, regional prices and stock states. A number without that context can trigger the wrong pricing decision.',
     diagram: workflowDiagram('Turn a page observation into a useful comparison.', ['Observe', 'Normalize', 'Compare'], ['Product + route + timestamp', 'Variant · currency · stock', 'Accepted observations only']),
@@ -339,9 +339,9 @@ export const useCasePages: UseCasePage[] = [
   },
   {
     slug: 'real-estate', name: 'Real Estate',
-    title: 'Real Estate Data — Source context for property pipelines | FetchX',
+    title: 'Real Estate Data Pipelines | FetchX',
     description: 'Fetch property listings and public records for your real estate application. Preserve listing identity, units, status, source URLs and timestamps before joining records.',
-    headline: 'Keep the property.\nKeep the provenance.',
+    headline: 'Real estate data:\nkeep the property and the provenance.',
     intro: 'Build property workflows from source observations you can trace. Fetch the listing or public record, validate its identity and retain the source context.',
     challenge: 'A listing, an assessment and a tax record describe different things at different times. Joining them without source identity and field meaning creates false certainty.',
     diagram: workflowDiagram('Keep source observations separate until they match.', ['Collect', 'Resolve', 'Publish'], ['Listing or public record', 'Identity · units · dates', 'Validated application records']),
@@ -553,7 +553,7 @@ export const guides: GuidePage[] = [
   {
     slug: 'web-data-for-ai',
     name: 'Preparing web data for AI',
-    title: 'Preparing Web Data for AI — Source, Validate, Attribute | FetchX',
+    title: 'Preparing Web Data for AI | FetchX',
     description: 'Build an application pipeline that turns inspected web responses into attributed model context, with explicit freshness, validation and source lineage.',
     category: 'AI APPLICATIONS', readTime: '6 min read',
     answer: 'Prepare web data for AI by separating acquisition, validation, normalization and model use. Keep source URLs and capture times with accepted content, and evaluate whether the model’s answer is supported by that content. A successful fetch alone does not establish factual completeness.',
@@ -621,7 +621,7 @@ export const guides: GuidePage[] = [
   },
 ];
 
-export const contentDate = '2026-11-02';
+export const contentDate = '2026-12-10';
 export const contentAuthor = 'FetchX engineering';
 export interface MarketingPageMeta {
   path: string; title: string; description: string; kind: 'product' | 'use-case' | 'guide' | 'page';

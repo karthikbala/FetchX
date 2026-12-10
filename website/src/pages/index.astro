@@ -9,6 +9,7 @@ import Dashboard from '../components/marketing/Dashboard.astro';
 import Faq from '../components/marketing/Faq.astro';
 import Pricing from '../components/Pricing.astro';
 import Closing from '../components/Closing.astro';
+import { guides } from '../data/marketing-content';
 import '../styles/marketing.css';
 const problems = [
  {number:'01',icon:'lock',title:'Blocked requests',text:'Auto mode climbs from plain HTTP to residential IPs and a real browser, and stops at the site’s real answer.'},
@@ -28,10 +29,10 @@ const faqs = [
  ['How do I buy credits?', 'Sign in and open Credits & usage. Choose a credit pack and pay once with Stripe: card in USD or UPI in INR. Purchased credits do not expire.'],
 ];
 ---
-<Layout title="FetchX — Unlock the web. With one API." description="FetchX brings proxy routing, browser rendering and challenge handling into one API for developers, data teams and AI agents." faq={faqs.map(([question, answer]) => ({ question, answer }))}>
+<Layout title="FetchX — Web Scraping API and Web Unblocker in One Call" description="FetchX is a web scraping API and web unblocker: proxy routing, browser rendering and challenge handling in one API call for developers, data teams and AI agents." faq={faqs.map(([question, answer]) => ({ question, answer }))}>
  <div class="mkt">
   <section class="mkt-hero mkt-container">
-   <div class="mkt-hero-copy"><p class="mkt-eyebrow"><span class="mkt-dot"></span> WEB SCRAPING API & WEB UNBLOCKER</p><h1>Unlock the web.<br/><span>With one API.</span></h1><p class="mkt-hero-description">FetchX brings proxy routing, browser rendering and challenge handling into one API for developers, data teams and AI agents.</p><div class="mkt-actions"><a class="mkt-button mkt-button-primary" href="/signup">Start building <Icon name="arrow" size={18}/></a><a class="mkt-button mkt-button-secondary" href="/docs">Explore the API <Icon name="code" size={18}/></a></div><a class="mkt-text-link mkt-hero-agent-link" href="#agent-quickstart"><Icon name="code" size={15}/> Quickstart for coding agents <Icon name="down" size={14}/></a></div>
+   <div class="mkt-hero-copy"><p class="mkt-eyebrow"><span class="mkt-dot"></span> WEB SCRAPING API & WEB UNBLOCKER</p><h1>Unlock the web.<br/><span>With one scraping API.</span></h1><p class="mkt-hero-description">FetchX is a web scraping API and web unblocker: proxy routing, browser rendering and challenge handling in one API call for developers, data teams and AI agents.</p><div class="mkt-actions"><a class="mkt-button mkt-button-primary" href="/signup">Start building <Icon name="arrow" size={18}/></a><a class="mkt-button mkt-button-secondary" href="/docs">Explore the API <Icon name="code" size={18}/></a></div><a class="mkt-text-link mkt-hero-agent-link" href="#agent-quickstart"><Icon name="code" size={15}/> Quickstart for coding agents <Icon name="down" size={14}/></a></div>
    <div class="mkt-hero-visual"><HeroPipeline/></div>
   </section>
   <div class="mkt-capabilities mkt-container"><span class="mkt-micro">ONE ACCESS LAYER</span><span><Icon name="route" size={16}/> Auto routing</span><span><Icon name="code" size={16}/> Browser rendering</span><span><Icon name="lock" size={16}/> Captcha solving</span><span><Icon name="file" size={16}/> Markdown and JSON output</span></div>
@@ -54,7 +55,9 @@ const faqs = [
 
   <section class="mkt-pricing-section mkt-container" id="pricing"><div class="mkt-section-heading"><div><span class="mkt-eyebrow">06 / PREPAID FETCHX CREDITS</span><h2>Start with trial credits.<br/><span class="mkt-muted">Top up as you go.</span></h2></div><a class="mkt-text-link" href="/pricing">View pricing <Icon name="arrow" size={17}/></a></div><Pricing compact/></section>
 
-  <section class="mkt-section mkt-container mkt-faq-section"><div><span class="mkt-eyebrow">07 / A FEW MORE DETAILS</span><h2>Good questions.<br/><span class="mkt-muted">Clear answers.</span></h2><p class="mkt-faq-intro">Get to know the API, the access model and where the product is headed.</p><a class="mkt-text-link" href="/docs">Go deeper in the docs <Icon name="arrow" size={16}/></a></div><Faq items={faqs}/></section>
+  <section class="mkt-section mkt-container" id="guides"><div class="mkt-section-heading"><div><span class="mkt-eyebrow">07 / GUIDES & RESOURCES</span><h2>Practical guides.<br/><span class="mkt-muted">Clear boundaries.</span></h2></div><a class="mkt-text-link" href="/resources">All resources <Icon name="arrow" size={17}/></a></div><div class="mkt-home-guides">{guides.map(guide => <a class="mkt-home-guide" href={'/guides/' + guide.slug}><span class="mkt-micro">{guide.category}</span><h3>{guide.name}</h3><p>{guide.description}</p><span class="mkt-use-case-link">Read guide <Icon name="diagonal" size={16}/></span></a>)}</div></section>
+
+  <section class="mkt-section mkt-container mkt-faq-section"><div><span class="mkt-eyebrow">08 / A FEW MORE DETAILS</span><h2>Good questions.<br/><span class="mkt-muted">Clear answers.</span></h2><p class="mkt-faq-intro">Get to know the API, the access model and where the product is headed.</p><a class="mkt-text-link" href="/docs">Go deeper in the docs <Icon name="arrow" size={16}/></a></div><Faq items={faqs}/></section>
   <Closing/>
  </div>
  <script>import '../scripts/marketing.ts';</script>
@@ -63,4 +66,11 @@ const faqs = [
 <style>
  .mkt-hero-agent-link{gap:8px;margin-top:14px;min-height:36px}
  .mkt-hero-agent-link:hover svg:last-child{transform:translateY(3px)}
+ .mkt-home-guides{display:grid;gap:18px;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}
+ .mkt-home-guide{display:flex;flex-direction:column;gap:10px;min-width:0;padding:22px 22px 20px;border:1px solid color-mix(in srgb,var(--line) 88%,transparent);border-radius:18px;background:color-mix(in srgb,var(--panel) 72%,transparent);text-decoration:none;color:inherit;min-height:100%}
+ .mkt-home-guide:hover{border-color:color-mix(in srgb,var(--lime) 35%,var(--line))}
+ .mkt-home-guide h3{margin:0;font-size:clamp(1.05rem,1.4vw,1.35rem);letter-spacing:-.03em;line-height:1.2;overflow-wrap:anywhere}
+ .mkt-home-guide p{margin:0;color:var(--muted);font-size:.95rem;line-height:1.45;flex:1;overflow-wrap:anywhere}
+ .mkt-home-guide .mkt-use-case-link{margin-top:4px}
+ @media (max-width:760px){.mkt-home-guides{grid-template-columns:1fr}}
 </style>
