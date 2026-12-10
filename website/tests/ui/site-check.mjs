@@ -27,7 +27,12 @@ for(const route of routes){
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
  assert.equal(await page.locator('script:not([src]):not([type="application/json"]):not([type="application/ld+json"])').count(),0,'Executable scripts must stay external for the deployed CSP');
  assert.equal(await page.locator('h1').count(), 1, route+' needs one main heading');
- assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex,nofollow', 'Design preview must remain non-indexed');
+ assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex,nofollow', 'Non-production builds must remain non-indexed');
+ assert.equal(await page.locator('link[rel="alternate"][type="text/plain"]').getAttribute('href'), 'https://fetchx.ai/llms.txt');
+ assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute('content'), 'summary_large_image');
+ assert.equal(await page.locator('meta[name="twitter:title"]').getAttribute('content'), await page.title());
+ assert.ok(await page.locator('meta[name="twitter:description"]').getAttribute('content'));
+ assert.equal(await page.locator('meta[name="twitter:image"]').getAttribute('content'), 'https://fetchx.ai/brand/social.png');
  for(const schema of await page.locator('script[type="application/ld+json"]').allTextContents()) { const data=JSON.parse(schema); assert.equal(data['@context'],'https://schema.org'); }
  metadata.push({route,title:await page.title(),description:await page.locator('meta[name="description"]').getAttribute('content'),canonical:await page.locator('link[rel="canonical"]').getAttribute('href'),robots:await page.locator('meta[name="robots"]').getAttribute('content')});
  for(const href of await page.locator('a[href]').evaluateAll(anchors=>anchors.map(a=>a.getAttribute('href'))))if(href.startsWith('/'))links.add(href.split('#')[0]);
@@ -79,10 +84,25 @@ assert.equal(await example.locator('[data-mkt-tab]').nth(1).getAttribute('aria-s
 checks.push('Homepage cURL, Python and JavaScript tabs, keyboard selection and code copy');
 await page.emulateMedia({reducedMotion:'reduce'});await page.reload();assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').length),0);
 checks.push('Mobile navigation, skip link, visible focus, pause controls and reduced motion');
+await page.goto(base+'/');
+const homeSchemas = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(text => JSON.parse(text));
+const homeGraph = homeSchemas.flatMap(data => data['@graph'] || []);
+const faqPage = homeGraph.find(node => node['@type'] === 'FAQPage');
+assert.ok(faqPage, 'Homepage must expose FAQPage JSON-LD');
+assert.ok(Array.isArray(faqPage.mainEntity) && faqPage.mainEntity.length >= 5, 'FAQPage must list the homepage questions');
+assert.equal(faqPage.mainEntity[0]['@type'], 'Question');
+assert.equal(faqPage.mainEntity[0].acceptedAnswer['@type'], 'Answer');
+assert.equal(await page.getByText('CONSOLE DESIGN PREVIEW').count(), 0);
+assert.ok((await page.getByText('SAMPLE ACTIVITY').count()) >= 1);
 const robots = await (await page.request.get(base+'/robots.txt')).text();
 assert.match(robots, /Disallow: \/$/m, 'Preview robots must disallow crawling');
 const llms = await (await page.request.get(base+'/llms.txt')).text();
 assert.match(llms, /# FetchX/);
+for(const path of ['/ai.txt', '/.well-known/ai.txt']){
+ const ai = await page.request.get(base+path);
+ assert.equal(ai.status(), 200, path+' must exist');
+ assert.match(await ai.text(), /llms\.txt/);
+}
 for(const doc of docPages){
  const response = await page.request.get(base+'/docs/'+(doc.slug || 'quickstart')+'.md');
  assert.equal(response.status(),200);
@@ -104,7 +124,7 @@ const catalog = await page.request.get(base+'/.well-known/api-catalog');
 assert.equal(catalog.status(),200);
 assert.match(catalog.headers()['content-type'],/^application\/linkset\+json/);
 assert.equal(JSON.parse(await catalog.text()).linkset[0]['service-desc'][0].href,'https://fetchx.ai/openapi.json');
-checks.push('Non-indexed preview, valid structured data, llms.txt, llms-full.txt, Markdown docs exports and answers, and the API catalog');
+checks.push('Non-production robots, FAQPage JSON-LD, Twitter tags, llms.txt alternate link, ai.txt, Markdown docs exports and answers, and the API catalog');
 assert.equal(requests.length,0,'Marketing pages and samples made external requests');assert.equal(errors.length,0);
 await fs.writeFile(out+'/site-checks.json',JSON.stringify({checks,layouts,accessibility,metadata,errors,externalRequests:requests},null,2));
 console.log(JSON.stringify({checks,layoutChecks:layouts.length,overflow:layouts.filter(l=>l.overflow),accessibility:accessibility.map(a=>({route:a.route,violations:a.violations})),errors,externalRequests:requests}));

@@ -18,13 +18,14 @@ interface Props {
   noindex?: boolean;
   breadcrumbs?: { name: string; path: string }[];
   article?: { headline: string; datePublished: string; dateModified?: string };
+  faq?: { question: string; answer: string }[];
 }
 const descriptions: Record<string, string> = {
-  '/': 'FetchX brings web scraping, proxy routing and browser workflows into one API for developers, data teams and AI applications. Explore the product preview.',
+  '/': 'FetchX brings proxy routing, browser rendering and challenge handling into one API for developers, data teams and AI agents.',
   '/samples': 'Explore fictional commerce, property and logistics records showing how source data can be used in applications. View JSON or download sample CSV files.',
-  '/pricing': 'Explore proposed FetchX API credit plans, from a free trial to developer and enterprise plans. Understand usage, limits and the commercial preview.',
+  '/pricing': 'Start with 1,000 trial credits, then buy one-time FetchX credit packs in your local currency. Only successful requests are charged.',
   '/pilot': 'Discuss source access, integration requirements and a technical evaluation with the FetchX team.',
-  '/developers': 'Build with FetchX native HTTP and reviewed browser workflows. Explore API examples, recovery guidance, project access and the interactive product preview.',
+  '/developers': 'Connect FetchX to your application with one API call. Explore cURL, JavaScript and Python examples, and the coding agent guide.',
   '/privacy': 'How FetchX handles website enquiries, security information, service providers and data retention.',
   '/terms': 'FetchX website terms for source qualification, illustrative samples, enquiries and workspace access.',
 };
@@ -32,16 +33,18 @@ const path = Astro.url.pathname.replace(/\/$/, '').replace(/\.html$/, '').replac
 const {
   title = 'FetchX — Web Scraping API & Web Unblocker',
   description = descriptions[path] || descriptions['/'],
-  active = '', appMode = false, noindex = false, breadcrumbs = [], article,
+  active = '', appMode = false, noindex = false, breadcrumbs = [], article, faq = [],
 } = Astro.props;
 const privatePage = appMode || path === '/signup' || path === '/login' || path === '/app' || path.startsWith('/app/');
 const indexable = searchIndexing && !privatePage && !noindex && path !== '/404';
 const canonical = new URL(path, 'https://fetchx.ai').href;
+const socialImage = 'https://fetchx.ai/brand/social.png';
 const organization = { '@type': 'Organization', '@id': 'https://fetchx.ai/#organization', name: 'FetchX', url: 'https://fetchx.ai', logo: 'https://fetchx.ai/brand/icon.svg' };
 const graph: Record<string, unknown>[] = [organization, { '@type': 'WebSite', '@id': 'https://fetchx.ai/#website', url: 'https://fetchx.ai', name: 'FetchX', publisher: { '@id': 'https://fetchx.ai/#organization' } }];
 if (breadcrumbs.length) graph.push({ '@type': 'BreadcrumbList', itemListElement: breadcrumbs.map((item, index) => ({ '@type': 'ListItem', position: index + 1, name: item.name, item: new URL(item.path, 'https://fetchx.ai').href })) });
-if (article) graph.push({ '@type': 'Article', headline: article.headline, datePublished: article.datePublished, dateModified: article.dateModified || article.datePublished, mainEntityOfPage: canonical, author: { '@type': 'Organization', name: 'FetchX engineering', url: 'https://fetchx.ai/about' }, publisher: { '@id': 'https://fetchx.ai/#organization' }, image: 'https://fetchx.ai/brand/social.png' });
+if (article) graph.push({ '@type': 'Article', headline: article.headline, datePublished: article.datePublished, dateModified: article.dateModified || article.datePublished, mainEntityOfPage: canonical, author: { '@type': 'Organization', name: 'FetchX engineering', url: 'https://fetchx.ai/about' }, publisher: { '@id': 'https://fetchx.ai/#organization' }, image: socialImage });
 if (path === '/products/web-scraping-api') graph.push({ '@type': 'SoftwareApplication', name: 'FetchX Web Scraping API', applicationCategory: 'DeveloperApplication', operatingSystem: 'Web', url: canonical, description, publisher: { '@id': 'https://fetchx.ai/#organization' } });
+if (faq.length) graph.push({ '@type': 'FAQPage', mainEntity: faq.map(item => ({ '@type': 'Question', name: item.question, acceptedAnswer: { '@type': 'Answer', text: item.answer } })) });
 const schema = JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
 const productLinks = [['Web Scraping API', '/products/web-scraping-api'], ['Web Unblocker', '/products/web-unblocker'], ['JavaScript Rendering', '/products/javascript-rendering'], ['Proxy Management', '/products/proxy-management']];
 const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monitoring', '/use-cases/price-monitoring'], ['Real estate data', '/use-cases/real-estate']];
@@ -53,10 +56,13 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
     <meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'}/>
     <meta name="description" content={description}/><meta name="theme-color" content="#080D12"/>
     <link rel="canonical" href={canonical}/><link rel="icon" type="image/svg+xml" href="/brand/icon.svg"/>
+    {!privatePage && <link rel="alternate" type="text/plain" href="https://fetchx.ai/llms.txt" title="LLM documentation"/>}
     <meta property="og:type" content={article ? 'article' : 'website'}/><meta property="og:site_name" content="FetchX"/>
     <meta property="og:title" content={title}/><meta property="og:description" content={description}/><meta property="og:url" content={canonical}/>
-    <meta property="og:image" content="https://fetchx.ai/brand/social.png"/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/>
-    <meta property="og:image:alt" content="FetchX — Unlock the web. With one API."/><meta name="twitter:card" content="summary_large_image"/>
+    <meta property="og:image" content={socialImage}/><meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/>
+    <meta property="og:image:alt" content="FetchX — Unlock the web. With one API."/>
+    <meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content={title}/>
+    <meta name="twitter:description" content={description}/><meta name="twitter:image" content={socialImage}/>
     <title>{title}</title>
     {!privatePage && <script type="application/ld+json" set:html={schema}/>}
     <slot name="head"/>
@@ -64,7 +70,7 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
   <body class:list={{ 'app-mode': appMode }}>
     <a href="#main" class="skip-link">Skip to content</a>
     {!appMode && <>
-      {!searchIndexing && <div class="review-banner"><span class="review-dot"></span> Product design preview <span class="review-divider">/</span><span>Sample activity</span><a href="/app">Explore the workspace <span aria-hidden="true">↗</span></a></div>}
+      {!searchIndexing && <div class="review-banner"><span class="review-dot"></span> Non-production build <span class="review-divider">/</span><span>Sample activity</span><a href="/app">Explore the workspace <span aria-hidden="true">↗</span></a></div>}
       <header class="fx-header">
         <div class="fx-nav-shell">
           <a class="logo-link" href="/" aria-label="FetchX home"><Brand/></a>
@@ -86,7 +92,7 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
     {!appMode && <footer class="fx-footer">
       <div class="fx-footer-grid container">
         <div class="fx-footer-brand"><a href="/" class="logo-link" aria-label="FetchX home"><Brand/></a><p>Web access.<br/>Engineered for what’s next.</p><MotionControl/></div>
-        <div class="fx-footer-column"><h2>Product</h2>{productLinks.map(([label, href]) => <a href={href}>{label}</a>)}<a href="/pricing">Pricing</a><a href="/app">Workspace preview</a></div>
+        <div class="fx-footer-column"><h2>Product</h2>{productLinks.map(([label, href]) => <a href={href}>{label}</a>)}<a href="/pricing">Pricing</a><a href="/app">Workspace</a></div>
         <div class="fx-footer-column"><h2>Build</h2><a href="/docs">API documentation</a><a href="/developers">Developer overview</a><a href="/resources">Guides & resources</a><a href="/changelog">API changelog</a><a href="/status">Status</a><a href="/llms.txt">For AI readers</a></div>
         <div class="fx-footer-column"><h2>Company</h2><a href="/about">About FetchX</a><a href="/contact">Contact us</a><a href="/privacy">Privacy</a><a href="/terms">Website terms</a><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></div>
       </div>

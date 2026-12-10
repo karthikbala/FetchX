@@ -2,7 +2,7 @@
 
 An Astro website for the FetchX web scraping and unblocking API. The graphite, lime and cyan design uses self-hosted fonts and original execution diagrams. The account workspace connects to the FetchX gateway through a same-origin Pages Function; technical enquiries retain their separate intake handler.
 
-This remains a **non-indexed review build**. Sign-up, projects, API keys, the playground, request history, credits and purchases use the configured gateway; an unavailable gateway produces an explicit unavailable state, never simulated account activity. See [console](../docs/console.md).
+Production (`https://fetchx.ai`, `PUBLIC_SITE_ENV=production` with `openToCrawlers` in `src/lib/site-launch.ts`) is open to search engines and AI crawlers. Preview and `*.pages.dev` builds stay noindex. Sign-up, projects, API keys, the playground, request history, credits and purchases use the configured gateway; an unavailable gateway produces an explicit unavailable state, never simulated account activity. See [console](../docs/console.md).
 
 ## Country-selected credit pricing
 
@@ -80,7 +80,20 @@ Runtime variables: `SITE_ENV`, `ALLOWED_ORIGINS`, `TURNSTILE_HOSTNAMES`, `MAIL_F
 
 Notifications go to `hello@fetchx.ai`, from `FetchX <hello@fetchx.ai>`, with the visitor's address in Reply-To. Verify the sales mailbox and Gmail sender authorization before opening intake. Root-domain Google mail records must remain unchanged.
 
-An absent site key leaves the enquiry form disabled. Missing server secrets fail closed. Production builds (`PUBLIC_SITE_ENV=production`) are open to search engines and AI crawlers while `openToCrawlers` in `src/lib/site-launch.ts` is true (it has been since 2026-12-03); they then drop the design preview banner. Any other build emits noindex metadata, robots disallow crawling and the banner shows. All Pages-hosted domains additionally receive an `X-Robots-Tag` noindex header. Signup and workspace pages stay non-indexed even in a launch build. Confirm actual hosting crawler controls separately before publication.
+An absent site key leaves the enquiry form disabled. Missing server secrets fail closed. Production builds (`PUBLIC_SITE_ENV=production`) are open to search engines and AI crawlers while `openToCrawlers` in `src/lib/site-launch.ts` is true (it has been since 2026-12-03); they then drop the non-production banner. Any other build emits noindex metadata, robots disallow crawling and the banner shows. All Pages-hosted domains additionally receive an `X-Robots-Tag` noindex header. Signup and workspace pages stay non-indexed even in a production build.
+
+### Agent and library User-Agents (ops)
+
+There is no in-repo Cloudflare WAF / Bot Fight configuration for Pages. On 2026-12-10, production returned **HTTP 403** to `Python-urllib/3.12` on marketing and docs URLs while curl, Googlebot and GPTBot received 200. That blocks common coding-agent HTTP stacks from reading `/`, `/docs*`, `/llms.txt`, `/llms-full.txt`, `/sitemap.xml` and `/openapi.json`.
+
+In the Cloudflare dashboard for the `fetchx.ai` zone (and the Pages project if Bot Fight is enabled there):
+
+1. Reproduce: `curl -A 'Python-urllib/3.12' -o /dev/null -w '%{http_code}\n' https://fetchx.ai/llms.txt` (expect 403 today) vs `curl -o /dev/null -w '%{http_code}\n' https://fetchx.ai/llms.txt` (200).
+2. Soften Bot Fight Mode / Super Bot Fight Mode, or add WAF skip / allow rules, so non-browser library UAs can **GET** discovery paths: `/`, `/docs`, `/docs/*`, `/llms.txt`, `/llms-full.txt`, `/ai.txt`, `/.well-known/ai.txt`, `/.well-known/api-catalog`, `/sitemap.xml`, `/robots.txt`, `/openapi.json`, `/changelog.json`, `/changelog.xml`.
+3. Keep Turnstile and bot checks on `/api/*`, `/signup`, `/login` and `/connect`.
+4. Retest with `Python-urllib/3.12`, a bare `node` fetch UA, and `axios/` if used by agents; confirm Googlebot/GPTBot still succeed.
+
+Do not rely on the Astro app to fix this — it is hosting policy.
 
 ## Intake and failure handling
 

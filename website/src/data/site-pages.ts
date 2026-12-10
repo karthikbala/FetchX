@@ -10,7 +10,7 @@ export const publicPages = [
   { path: '/samples', title: 'Sample data', description: 'Fictional commerce, property and logistics datasets.' },
   { path: '/pilot', title: 'Technical evaluation', description: 'Discuss your source access and integration requirements.' },
   { path: '/privacy', title: 'Privacy', description: 'Website enquiries and data handling.' },
-  { path: '/terms', title: 'Website terms', description: 'Website and product preview terms.' },
+  { path: '/terms', title: 'Website terms', description: 'Website terms for enquiries, samples and workspace access.' },
   ...marketingPages,
   ...docPages.map(page => ({ path: page.slug ? '/docs/' + page.slug : '/docs', title: page.title, description: page.description })),
 ];
