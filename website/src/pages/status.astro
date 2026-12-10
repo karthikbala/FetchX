@@ -6,12 +6,14 @@ import '../styles/status.css';
   <div class="container st-page" data-status-root aria-busy="true">
     <header class="page-intro st-intro">
       <span class="eyebrow">FETCHX STATUS</span>
-      <h1 class="st-headline"><span class="st-dot" data-status-dot data-state="unknown" aria-hidden="true"></span><span data-status-headline>Checking the API…</span></h1>
+      <h1>FetchX API Status</h1>
+      <p class="st-static-lead">Live availability for the FetchX web scraping API, updated from a monitor that runs outside FetchX’s own servers.</p>
+      <p class="st-headline"><span class="st-dot" data-status-dot data-state="unknown" aria-hidden="true"></span><span data-status-headline>Checking the API…</span></p>
       <p data-status-summary>The API is checked every minute by a monitor on Cloudflare, outside FetchX’s own servers, so this page still answers when the API does not.</p>
       <p class="st-meta mono" data-status-checked></p>
     </header>
 
-    <noscript><p class="st-note">This page needs JavaScript to show the live state. The same data is at <a href="/api/status">/api/status</a>, and the API’s own view at <a href="https://app.fetchx.ai/v1/status">app.fetchx.ai/v1/status</a>.</p></noscript>
+    <noscript><p class="st-note">Live component detail needs JavaScript. The same data is at <a href="/api/status">/api/status</a>, and the API’s own view at <a href="https://app.fetchx.ai/v1/status">app.fetchx.ai/v1/status</a>.</p></noscript>
 
     <section class="st-section" data-status-notices hidden aria-labelledby="st-notices-title">
       <h2 id="st-notices-title">Now and coming up</h2>

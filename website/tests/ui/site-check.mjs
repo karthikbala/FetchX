@@ -94,15 +94,25 @@ assert.equal(faqPage.mainEntity[0]['@type'], 'Question');
 assert.equal(faqPage.mainEntity[0].acceptedAnswer['@type'], 'Answer');
 assert.equal(await page.getByText('CONSOLE DESIGN PREVIEW').count(), 0);
 assert.ok((await page.getByText('SAMPLE ACTIVITY').count()) >= 1);
+assert.ok((await page.getByRole('heading', { level: 1 }).textContent()).toLowerCase().includes('scraping api'));
+assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), '/apple-touch-icon.png');
+assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.legalName === 'FetchAll Inc.'));
+assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && Array.isArray(node.sameAs) && node.sameAs.includes('https://pypi.org/project/fetchx-sdk/') && node.sameAs.includes('https://x.com/fetchxai')));
+assert.ok((await page.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent()).includes('$'));
+assert.equal(await page.locator('#guides a[href^="/guides/"]').count(), 4);
 const robots = await (await page.request.get(base+'/robots.txt')).text();
 assert.match(robots, /Disallow: \/$/m, 'Preview robots must disallow crawling');
 const llms = await (await page.request.get(base+'/llms.txt')).text();
 assert.match(llms, /# FetchX/);
-for(const path of ['/ai.txt', '/.well-known/ai.txt']){
- const ai = await page.request.get(base+path);
- assert.equal(ai.status(), 200, path+' must exist');
- assert.match(await ai.text(), /llms\.txt/);
+for(const path of ['/ai.txt', '/.well-known/ai.txt', '/favicon.ico', '/apple-touch-icon.png']){
+ const asset = await page.request.get(base+path);
+ assert.equal(asset.status(), 200, path+' must exist');
+ if(path.endsWith('.txt')) assert.match(await asset.text(), /llms\.txt/);
 }
+assert.match(sitemap, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
+await page.goto(base+'/status');
+assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'FetchX API Status');
+assert.ok((await page.locator('.st-static-lead').textContent()).includes('web scraping API'));
 for(const doc of docPages){
  const response = await page.request.get(base+'/docs/'+(doc.slug || 'quickstart')+'.md');
  assert.equal(response.status(),200);

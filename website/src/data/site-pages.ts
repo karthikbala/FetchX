@@ -2,7 +2,7 @@ import { docPages } from './api-docs';
 import { marketingPages } from './marketing-content';
 
 export const publicPages = [
-  { path: '/', title: 'FetchX', description: 'Web Scraping API & Web Unblocker for developers, data teams and AI builders.' },
+  { path: '/', title: 'FetchX', description: 'Web scraping API and web unblocker for developers, data teams and AI builders.' },
   { path: '/developers', title: 'Developers', description: 'API examples in cURL, JavaScript and Python, and the coding agent guide.' },
   { path: '/pricing', title: 'Pricing', description: 'A one-time free trial for eligible accounts and prepaid credit packs with local checkout pricing.' },
   { path: '/changelog', title: 'API changelog', description: 'Every change to the FetchX API, newest first, with deprecations and retired routes.' },

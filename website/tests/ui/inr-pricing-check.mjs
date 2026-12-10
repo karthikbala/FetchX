@@ -99,9 +99,10 @@ async function openHostedCheckout(button, visits) {
 try {
   delayPricing = new Promise(resolve => { releasePricing = resolve; });
   await go('/pricing');
-  await expect(page.locator('[data-pricing-status]')).toHaveText('Loading local pricing…');
+  await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in USD · Checking local currency…');
   const loading = await page.locator('[data-local-pricing]').innerText();
-  assert.ok(!loading.includes('$') && !loading.includes('₹'), 'Initial HTML must not flash another market currency');
+  assert.ok(loading.includes('$2.00') && loading.includes('$0.20 / 1,000 credits'), 'Initial HTML must server-render default USD pack prices for crawlers');
+  assert.ok(!loading.includes('₹'), 'Initial HTML must not show INR before local pricing loads');
   releasePricing(); delayPricing = null;
   await expect(page.locator('[data-local-pricing]')).toHaveAttribute('data-pricing-currency', 'inr');
   await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in INR · Pay with UPI, or by card in USD');
