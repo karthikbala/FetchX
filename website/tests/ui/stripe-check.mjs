@@ -120,18 +120,40 @@ await page.route('**/api/control/**', async route => {
 
 try {
   await go('/pricing');
-  const trialCard = page.locator('.mkt-plan').filter({ has: page.getByRole('heading', { name: 'Free trial', exact: true }) });
-  await expect(trialCard.locator('.mkt-plan-price')).toHaveText('$0.00');
-  await expect(trialCard).toContainText('1,000 trial credits');
-  await expect(trialCard).toContainText('Once per account');
-  await expect(trialCard.getByRole('link', { name: 'Start free' })).toHaveAttribute('href', '/signup');
-  for (const [name, price, rate] of [['10,000 credits', '$2.00', '$0.20 / 1,000 credits'], ['50,000 credits', '$8.00', '$0.16 / 1,000 credits'], ['150,000 credits', '$20.00', '$0.1333 / 1,000 credits'], ['1,000,000 credits', '$100.00', '$0.10 / 1,000 credits']]) {
-    const card = page.locator('.mkt-plan').filter({ has: page.getByRole('heading', { name, exact: true }) });
-    await expect(card.locator('.mkt-plan-price')).toHaveText(price);
-    await expect(card.locator('.mkt-plan-credits strong')).toHaveText(rate);
+  const trial = page.locator('.mkt-trial-strip');
+  await expect(trial).toContainText('1,000 free credits');
+  await expect(trial).toContainText('Once per account');
+  await expect(trial.getByRole('link', { name: 'Start free' })).toHaveAttribute('href', '/signup');
+  await expect(page.locator('[data-local-pricing]')).toContainText('Paid credits never expire');
+  for (const [name, price, rate, saving, pages] of [['10,000 credits', '$2', '$0.20 per 1,000 credits', '', '10,000 pages over HTTP'], ['50,000 credits', '$8', '$0.16 per 1,000 credits', 'Save 20%', '5,000 pages in a browser'], ['150,000 credits', '$20', '$0.13 per 1,000 credits', 'Save 33%', '6,000 protected pages'], ['1,000,000 credits', '$100', '$0.10 per 1,000 credits', 'Save 50%', '1,000,000 pages over HTTP']]) {
+    const card = page.getByRole('article', { name, exact: true });
+    await expect(card.locator('[data-pricing-amount]')).toHaveText(price);
+    await expect(card.locator('[data-pricing-rate]')).toHaveText(rate);
+    if (saving) await expect(card.locator('[data-pricing-saving]')).toHaveText(saving);
+    else await expect(card.locator('[data-pricing-saving]')).toBeHidden();
+    await expect(card).toContainText(pages);
+    await expect(card.getByRole('link', { name: `Buy ${name}`, exact: true })).toBeVisible();
   }
+  await expect(page.getByRole('article', { name: '1,000,000 credits' })).toContainText('Best value');
+  await expect(page.locator('.mkt-pack-flag')).toHaveCount(1);
+  // The estimator turns pages a month into credits and the pack that covers them.
+  const estimator = page.locator('[data-credit-estimator]');
+  await expect(estimator.locator('[data-estimate-credits]')).toHaveText('200,000');
+  await expect(estimator.locator('[data-estimate-pack]')).toHaveText('The 1,000,000-credit pack ($100) lasts about 5 months at this rate.');
+  await estimator.getByLabel('Usually fetched over').selectOption('1');
+  await estimator.getByLabel('Pages a month').fill('3000');
+  await expect(estimator.locator('[data-estimate-credits]')).toHaveText('3,000');
+  await expect(estimator.getByRole('link', { name: 'Buy 10,000 credits' })).toHaveAttribute('href', '/signup?plan=credits-10000');
+  await estimator.getByLabel('Pages a month').fill('400');
+  await expect(estimator.getByRole('link', { name: 'Start free' })).toHaveAttribute('href', '/signup');
+  await estimator.getByLabel('Usually fetched over').selectOption('25');
+  await estimator.getByLabel('Pages a month').fill('100000');
+  await expect(estimator.locator('[data-estimate-pack]')).toHaveText('About 3 × the 1,000,000-credit pack ($300) a month. For steady volume like this, talk to us.');
+  const pricingAudit = await new AxeBuilder({ page }).include('[data-local-pricing]').include('[data-credit-estimator]').include('#credits').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+  assert.deepEqual(pricingAudit.violations, [], 'Pricing page accessibility');
   await page.screenshot({ path: `${out}/credit-pricing-desktop.png`, fullPage: true });
-  await page.getByRole('link', { name: 'Review package for 50,000 credits' }).click();
+  await page.getByRole('link', { name: 'Buy 50,000 credits', exact: true }).click();
+  await expect(page.locator('[data-auth-plan]')).toHaveText(/YOUR PACK\s*50,000 credits for \$8/);
   await expect(page.locator('.pp-auth-switch')).toHaveAttribute('href', /\/login\?view=billing&plan=credits-50000$/);
   await page.locator('[data-signup-email] input').fill('billing-fixture@example.test');
   await page.locator('[data-signup-email] button').click();
@@ -144,7 +166,12 @@ try {
   await expect(balance('trial')).toHaveText(['20', '20']);
   await expect(balance('purchased')).toHaveText(['0', '0']);
   await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('50,000 credits');
-  await expect(stripe('plans')).toContainText('$0.16 / 1,000 credits');
+  await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('Your pick');
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Buy for $8');
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveClass(/pp-button-primary/);
+  await expect(page.locator('.pp-stripe-plan-best')).toContainText('Best value');
+  await expect(stripe('billing')).toContainText('Up to 50,000 pages over HTTP or 5,000 pages in a browser');
+  await expect(stripe('plans')).toContainText('$0.16 per 1,000 credits');
   await expect(page.locator('[data-stripe-plan="credits-1000000"]')).toBeHidden();
   await expect(stripe('plans')).toContainText('Currently unavailable for this workspace.');
   assert.equal(checkoutPosts.length, 0, 'A plan hint must not start a checkout');
@@ -210,7 +237,8 @@ try {
   // The deployment moves to live billing: the panel starts again in live mode.
   Object.assign(fixture, { mode: 'live', pending: null, trial: 998, purchased: 10_000, purchases: [] });
   await page.locator('[data-refresh-workspace]').click();
-  await expect(stripe('mode')).toHaveText('LIVE BILLING');
+  await expect(stripe('mode')).toBeHidden();
+  await expect(stripe('mode-help')).toContainText('Pick a pack and pay once by card in Stripe Checkout. Prices are in USD');
   await expect(balance('total')).toHaveText(['10,998', '10,998']);
   await expect(balance('trial')).toHaveText(['998', '998']);
   await expect(balance('purchased')).toHaveText(['10,000', '10,000']);
@@ -221,7 +249,8 @@ try {
   await buy().click();
   await expect.poll(() => checkoutPosts.length).toBe(4);
   await select.selectOption(primary.id);
-  await expect(stripe('mode')).toHaveText('LIVE BILLING');
+  await expect(stripe('mode')).toBeHidden();
+  await expect(stripe('mode-help')).toContainText('pay once by card');
   release();
   await select.selectOption(secondary.id);
   await expect(stripe('status')).toContainText('awaiting payment');

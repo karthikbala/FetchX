@@ -183,7 +183,9 @@
 }
 
 .pp-stripe-billing {
-  margin: 20px 0;
+  margin: 0 0 20px;
+  container-type: inline-size;
+  scroll-margin-top: 120px;
 }
 .pp-stripe-heading, .pp-stripe-actions {
   display: flex;
@@ -193,23 +195,33 @@
 }
 .pp-stripe-heading h2 {
   margin: 0;
+  font-size: 18px;
 }
 .pp-stripe-heading .pp-soft-tag {
   color: var(--pp-amber);
+}
+.pp-stripe-billing .pp-stripe-lead {
+  max-width: 680px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.7;
 }
 .pp-stripe-history, .pp-stripe-notice {
   border-top: 1px solid var(--line);
   margin-top: 16px;
   padding-top: 14px;
 }
-.pp-stripe-notice p {
+.pp-stripe-notice[hidden] {
+  display: none;
+}
+.pp-stripe-billing .pp-stripe-notice p {
+  max-width: none;
   margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--ink);
 }
 .pp-stripe-notice p:empty {
   margin: 0;
-}
-.pp-stripe-price {
-  color: var(--ink);
 }
 .pp-stripe-history h3 {
   margin: 0 0 7px;
@@ -232,45 +244,202 @@
   row-gap: 3px;
 }
 .pp-stripe-methods .pp-mode-options strong {
-  font-size: 12px;
+  font-size: 13px;
 }
 .pp-stripe-methods .pp-mode-options small {
   grid-column: 1;
-  font-size: 10px;
+  font-size: 11px;
 }
 .pp-stripe-plans {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
-  margin-top: 14px;
+  margin-top: 16px;
+}
+.pp-stripe-plans:empty {
+  display: none;
 }
 .pp-stripe-plan {
+  /* Six rows of the plan grid (subgrid): prices, rates and buttons line up across cards. */
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  align-content: start;
   min-width: 0;
-  padding: 16px;
+  padding: 18px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow-wrap: anywhere;
+  border-radius: 8px;
+  background: #0c141b;
+}
+.pp-stripe-plan-best {
+  border-color: #b4dc8866;
 }
 .pp-stripe-plan-preferred {
-  border-color: #b4dc88a6;
-  background: #b4dc8808;
+  border-color: var(--lime);
+  background: #c7f36b0a;
+  box-shadow: inset 0 0 0 1px var(--lime);
+}
+.pp-stripe-plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  min-height: 24px;
 }
 .pp-stripe-plan h3 {
-  margin: 0 0 8px;
-  font-size: 15px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 650;
 }
-.pp-stripe-plan p {
-  margin: 4px 0;
-}
-.pp-stripe-plan .pp-stripe-price {
-  font-size: 18px;
+.pp-stripe-flag {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #c7f36b1c;
+  color: var(--lime);
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.pp-stripe-flag-selected {
+  background: var(--lime);
+  color: #17200f;
+}
+.pp-stripe-billing .pp-stripe-plan p {
+  max-width: none;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pp-stripe-billing .pp-stripe-plan .pp-stripe-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 7px;
+  margin-top: 14px;
+}
+.pp-stripe-price strong {
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.pp-stripe-billing .pp-stripe-plan .pp-stripe-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.pp-stripe-saving {
+  padding: 1px 8px;
+  border: 1px solid #c7f36b40;
+  border-radius: 999px;
+  color: var(--lime);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pp-stripe-billing .pp-stripe-plan .pp-stripe-pages {
+  margin: 12px 0 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.pp-stripe-pages strong {
+  color: var(--ink);
+  font-weight: 650;
 }
 .pp-stripe-plan button {
-  max-width: 100%;
-  margin-top: 14px;
-  white-space: normal;
-  text-align: left;
+  align-self: end;
+  width: 100%;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.pp-stripe-billing .pp-stripe-plan .pp-stripe-plan-note {
+  margin-top: 8px;
+  font-size: 11px;
+}
+.pp-stripe-promises {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pp-stripe-promises li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.pp-stripe-promises svg {
+  flex: none;
+  color: var(--lime);
+}
+.pp-stripe-plans:empty + .pp-stripe-promises {
+  display: none;
+}
+.pp-credit-summary {
+  position: relative;
+}
+.pp-credit-buy {
+  position: absolute;
+  top: 20px;
+  right: 24px;
+}
+@media (max-width: 550px) {
+  .pp-credit-buy {
+    position: static;
+    margin-top: 14px;
+  }
+}
+.pp-auth-plan {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 26px;
+  padding: 14px 16px;
+  border: 1px solid #c7f36b55;
+  border-radius: 8px;
+  background: #c7f36b0a;
+}
+.pp-auth-plan[hidden] {
+  display: none;
+}
+.pp-auth-plan > span {
+  color: var(--lime);
+  font: 500 10px/1.5 'IBM Plex Mono', monospace;
+  letter-spacing: 1px;
+}
+.pp-auth-plan > strong {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 650;
+}
+.pp-auth-plan > small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pp-auth-plan a {
+  color: var(--lime);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@container (max-width: 760px) {
+  .pp-stripe-plans {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 400px) {
+  .pp-stripe-plans {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 550px) {

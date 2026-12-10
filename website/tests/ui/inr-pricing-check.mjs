@@ -101,33 +101,37 @@ try {
   await go('/pricing');
   await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in USD · Checking local currency…');
   const loading = await page.locator('[data-local-pricing]').innerText();
-  assert.ok(loading.includes('$2.00') && loading.includes('$0.20 / 1,000 credits'), 'Initial HTML must server-render default USD pack prices for crawlers');
+  assert.ok(loading.includes('$2') && loading.includes('$0.20 per 1,000 credits') && loading.includes('Save 50%'), 'Initial HTML must server-render default USD pack prices for crawlers');
   assert.ok(!loading.includes('₹'), 'Initial HTML must not show INR before local pricing loads');
   releasePricing(); delayPricing = null;
   await expect(page.locator('[data-local-pricing]')).toHaveAttribute('data-pricing-currency', 'inr');
   await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in INR · Pay with UPI, or by card in USD');
-  for (const [credits, price, rate, discount] of [[10000, '₹175', '₹17.50 / 1,000 credits', 'Entry pack'], [50000, '₹750', '₹15.00 / 1,000 credits', '14.3% lower unit price'], [150000, '₹1,800', '₹12.00 / 1,000 credits', '31.4% lower unit price'], [1000000, '₹9,000', '₹9.00 / 1,000 credits', '48.6% lower unit price']]) {
+  for (const [credits, price, rate, discount] of [[10000, '₹175', '₹17.50 per 1,000 credits', ''], [50000, '₹750', '₹15.00 per 1,000 credits', 'Save 14%'], [150000, '₹1,800', '₹12.00 per 1,000 credits', 'Save 31%'], [1000000, '₹9,000', '₹9.00 per 1,000 credits', 'Save 48%']]) {
     const card = page.locator(`[data-pricing-credits="${credits}"]`);
     await expect(card.locator('[data-pricing-amount]')).toHaveText(price);
     await expect(card.locator('[data-pricing-rate]')).toHaveText(rate);
-    await expect(card.locator('[data-pricing-saving]')).toHaveText(discount);
+    if (discount) await expect(card.locator('[data-pricing-saving]')).toHaveText(discount);
+    else await expect(card.locator('[data-pricing-saving]')).toBeHidden();
     await expect(card.locator('[data-pricing-link]')).toHaveAttribute('href', `/signup?plan=credits-${credits}-inr`);
   }
   assert.ok(!(await page.locator('[data-local-pricing]').innerText()).includes('$'));
+  await expect(page.locator('[data-estimate-pack]')).toHaveText('The 1,000,000-credit pack (₹9,000) lasts about 5 months at this rate.');
+  await expect(page.locator('[data-estimate-link]')).toHaveAttribute('href', '/signup?plan=credits-1000000-inr');
   for (const width of [320, 360, 1200]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `INR pricing overflow at ${width}`);
-    const audit = await new AxeBuilder({ page }).include('[data-local-pricing]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
+    const audit = await new AxeBuilder({ page }).include('[data-local-pricing]').include('[data-credit-estimator]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
     assert.deepEqual(audit.violations, []);
     await page.screenshot({ path: `${out}/inr-pricing-${width}.png`, fullPage: true });
   }
-  await page.getByRole('link', { name: 'Review package for 50,000 credits' }).click();
+  await page.getByRole('link', { name: 'Buy 50,000 credits', exact: true }).click();
+  await expect(page.locator('[data-auth-plan-name]')).toHaveText('50,000 credits for ₹750');
   await expect(page.locator('.pp-auth-switch')).toHaveAttribute('href', /plan=credits-50000-inr$/);
   await go('/app/billing?plan=credits-10000-inr');
-  await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
+  await expect(stripe('mode-help')).toContainText('Pick a pack and pay once with UPI in Stripe Checkout. Prices are in INR');
   await expect(stripe('methods')).toBeHidden();
   await expect(stripe('plans')).toContainText('₹175');
-  await expect(stripe('plans')).toContainText('14.3% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 14%');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
   await page.locator('[data-stripe-plan="credits-10000-inr"]').click();
   await expect(stripe('error')).toContainText('Checkout could not be confirmed');
@@ -162,7 +166,7 @@ try {
   await expect(stripe('status')).toContainText('INR checkout is currently unavailable');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
   await expect(stripe('plans')).toContainText('₹175');
-  await expect(stripe('plans')).toContainText('48.6% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 48%');
   for (const button of await stripe('plans').locator('[data-stripe-plan]').all()) await expect(button).toBeHidden();
   assert.equal(posts.length, 3, 'Displaying paused INR prices must not create checkout');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
@@ -177,11 +181,11 @@ try {
   mixedCatalog = false; market = 'usd';
   await go('/pricing');
   await expect(page.locator('[data-local-pricing]')).toHaveAttribute('data-pricing-currency', 'usd');
-  await expect(page.locator('[data-pricing-credits="10000"] [data-pricing-amount]')).toHaveText('$2.00');
+  await expect(page.locator('[data-pricing-credits="10000"] [data-pricing-amount]')).toHaveText('$2');
   assert.ok(!(await page.locator('[data-local-pricing]').innerText()).includes('₹'));
   await go('/app/billing');
-  await expect(stripe('mode-help')).toContainText('Prices and payment are in USD. Pay by card');
-  await expect(stripe('plans')).toContainText('$2.00');
+  await expect(stripe('mode-help')).toContainText('Pick a pack and pay once by card in Stripe Checkout. Prices are in USD');
+  await expect(stripe('plans')).toContainText('Buy for $2');
   await expect(stripe('purchases')).toContainText('₹175 · Paid');
   await openHostedCheckout(page.locator('[data-stripe-plan="credits-10000"]'), 3);
   const originalUsdKey = pending.key;
@@ -196,15 +200,15 @@ try {
   await go('/app/billing');
   await expect(stripe('methods')).toBeVisible();
   await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
-  await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
+  await expect(stripe('mode-help')).toContainText('Pick a pack and pay once with UPI in Stripe Checkout. Prices are in INR');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
-  await expect(stripe('plans')).toContainText('14.3% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 14%');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
   await page.getByRole('radio', { name: /^Card/ }).check();
-  await expect(stripe('mode-help')).toContainText('Prices and payment are in USD. Pay by card');
+  await expect(stripe('mode-help')).toContainText('Pick a pack and pay once by card in Stripe Checkout. Prices are in USD');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
-  await expect(stripe('plans')).toContainText('$2.00');
-  await expect(stripe('plans')).toContainText('50% lower unit price');
+  await expect(stripe('plans')).toContainText('Buy for $2');
+  await expect(stripe('plans')).toContainText('Save 50%');
   assert.ok(!(await stripe('plans').innerText()).includes('₹'));
   for (const width of [320, 1200]) {
     await page.setViewportSize({ width, height: 900 });
@@ -235,7 +239,7 @@ try {
   await expect(stripe('resume')).toContainText('Resume saved INR checkout');
   await expect(stripe('cancel')).toBeVisible();
   await expect(page.locator('[data-stripe-plan="credits-10000-inr"]')).toHaveText('Resume this checkout');
-  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toHaveText('Choose 50,000 credits');
+  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toHaveText('Buy for ₹750');
   await page.getByRole('radio', { name: /^Card/ }).check();
   await expect(page.locator('[data-stripe-plan="credits-50000"]')).toBeVisible();
   for (const width of [320, 1200]) {
@@ -255,7 +259,7 @@ try {
   await stripe('cancel').click();
   await expect(stripe('status')).toContainText('The saved checkout was cancelled. Choose a pack to continue.');
   await expect(stripe('resume')).toBeHidden(); await expect(stripe('cancel')).toBeHidden(); await expect(stripe('check')).toBeHidden();
-  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Choose 50,000 credits');
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Buy for $8');
   assert.equal(cancels.length, 2);
   // A gateway without the cancel route keeps the old resume-only behaviour.
   cancellable = false;

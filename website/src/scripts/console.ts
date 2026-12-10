@@ -6,7 +6,7 @@ import { mountGoogleSignIn } from './google-sign-in';
 import { consumeGithubResult, mountGithubSignIn } from './github-sign-in';
 import { clearConnectReturn, readConnectReturn } from './connect-return';
 import { mountStripeBilling } from './stripe-billing';
-import { isCreditPlanId, formatCredits } from '../data/credit-packages';
+import { findCreditPackage, formatCredits, formatPrice } from '../data/credit-packages';
 import { requestCode } from '../data/console';
 
 type Json = Record<string, any>;
@@ -36,7 +36,7 @@ async function initConsole(root: HTMLElement) {
   const authPage = view === 'signup' || view === 'login';
   const query = new URLSearchParams(window.location.search);
   const plan = query.get('plan');
-  const preferredPlan = isCreditPlanId(plan) ? plan : null;
+  const preferredPack = findCreditPackage(plan), preferredPlan = preferredPack?.id ?? null;
   const billingPath = '/app/billing' + (preferredPlan ? '?plan=' + preferredPlan : '');
   const authDestination = preferredPlan || query.get('view') === 'billing' ? billingPath : '/app';
   const selectedStorage = 'fetchx-selected-project';
@@ -68,9 +68,18 @@ async function initConsole(root: HTMLElement) {
   if (authPage && authDestination === billingPath) {
     const switchLink = q<HTMLAnchorElement>('.pp-auth-switch');
     if (switchLink) switchLink.search = 'view=billing' + (preferredPlan ? '&plan=' + preferredPlan : '');
-    qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"]').forEach(link => { link.href = billingPath; });
+    qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"]').forEach(link => {
+      link.href = billingPath;
+      if (preferredPack) link.firstChild!.textContent = 'Continue to buy credits ';
+    });
     const finish = q<HTMLAnchorElement>('[data-finish-signup]');
     if (finish) { finish.href = billingPath; finish.textContent = 'Buy credits'; }
+  }
+  // The pack chosen on the pricing page stays in view while signing in.
+  const planBox = authPage && preferredPack ? q('[data-auth-plan]') : null;
+  if (planBox && preferredPack) {
+    q('[data-auth-plan-name]', planBox)!.textContent = `${preferredPack.name} for ${formatPrice(preferredPack.amount_minor, preferredPack.currency)}`;
+    planBox.hidden = false;
   }
 
   // ---------- small helpers ----------

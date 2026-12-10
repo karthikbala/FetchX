@@ -1,34 +1,44 @@
 ---
 import Icon from './Icon.astro';
-import { creditPackages, formatUsd, formatUsdPerThousand } from '../data/credit-packages';
+import { bestValue, creditPackages, formatPrice, formatRate, pageCosts, pagesFor, savingPercent } from '../data/credit-packages';
 import '../styles/marketing.css';
 interface Props { compact?: boolean; }
 const { compact = false } = Astro.props;
+const best = bestValue(creditPackages);
+// Server-rendered in USD so crawlers and visitors without JavaScript see real prices.
 ---
 <div class:list={['mkt-pricing', { 'mkt-pricing-compact': compact }]} data-local-pricing aria-busy="true">
-  <div class="mkt-proposal-note"><span class="mkt-dot"></span><span>PREPAID CREDITS</span><p>One-time payments. No automatic renewal or scheduled expiration.</p></div>
-  <p class="mkt-pricing-note" data-pricing-status role="status">Prices in USD · Checking local currency…</p>
-  <div class="mkt-pricing-grid">
-    <article class="mkt-plan mkt-plan-trial">
-      <div class="mkt-plan-top"><h3>Free trial</h3></div>
-      <div class="mkt-plan-price"><strong data-pricing-trial>Free</strong></div>
-      <div class="mkt-plan-credits"><strong>1,000 trial credits</strong><span>Once per account</span></div>
-      <a class="mkt-button mkt-button-secondary" href="/signup">Start free <Icon name="arrow" size={15}/></a>
-    </article>
-    {creditPackages.map(pack => <article class:list={['mkt-plan', { 'mkt-plan-featured': pack.credits === 1_000_000 }]} data-pricing-credits={pack.credits}>
-      <div class="mkt-plan-top"><h3>{pack.name}</h3></div>
-      <div class="mkt-plan-price"><strong data-pricing-amount>{formatUsd(pack.amount_minor)}</strong></div>
-      <div class="mkt-plan-credits"><strong data-pricing-rate>{formatUsdPerThousand(pack.amount_minor, pack.credits)}</strong><span data-pricing-saving>{pack.saving ? `${pack.saving} lower unit price` : 'Entry pack'}</span></div>
-      <a class:list={['mkt-button', pack.credits === 1_000_000 ? 'mkt-button-primary' : 'mkt-button-secondary']} href={`/signup?plan=${pack.id}`} data-pricing-link aria-label={`Review package for ${pack.name}`}>Review package <Icon name="arrow" size={15}/></a>
-    </article>)}
+  <div class="mkt-pricing-bar">
+    <p class="mkt-pricing-status" data-pricing-status role="status">Prices in USD · Checking local currency…</p>
+    <ul class="mkt-pricing-promises" aria-label="Every pack">
+      <li><Icon name="check" size={14}/>One-time payment, no subscription</li>
+      <li><Icon name="check" size={14}/>Paid credits never expire</li>
+      <li><Icon name="check" size={14}/>Failed requests are free</li>
+    </ul>
   </div>
-  <p class="mkt-pricing-note"><span data-pricing-note>USD pack prices are shown by default. Sign in to see eligibility, limits, and checkout availability for your location.</span> Trial and purchased credits share one balance; only successful requests are charged. <a href="/pricing#credits">How credits work <Icon name="arrow" size={12}/></a></p>
+  <div class="mkt-pack-grid">
+    {creditPackages.map(pack => {
+      const saving = savingPercent(pack, creditPackages), featured = pack.id === best.id;
+      return <article class:list={['mkt-pack', { 'mkt-pack-featured': featured }]} data-pricing-credits={pack.credits} aria-labelledby={`pack-${pack.credits}`}>
+        <div class="mkt-pack-head">
+          <h3 id={`pack-${pack.credits}`}>{pack.name}</h3>
+          {featured && <span class="mkt-pack-flag">Best value</span>}
+        </div>
+        <p class="mkt-pack-price"><strong data-pricing-amount>{formatPrice(pack.amount_minor, 'usd')}</strong><span>one-time</span></p>
+        <p class="mkt-pack-rate"><span data-pricing-rate>{formatRate(pack.amount_minor, pack.credits, 'usd')}</span><span class="mkt-pack-saving" data-pricing-saving hidden={!saving}>{saving ? `Save ${saving}%` : ''}</span></p>
+        <div class="mkt-pack-pages">
+          <p>Enough for up to</p>
+          <ul>{pageCosts.map(cost => <li><strong>{pagesFor(pack.credits, cost.credits)}</strong> {cost.label}</li>)}</ul>
+        </div>
+        <a class:list={['mkt-button', featured ? 'mkt-button-primary' : 'mkt-button-secondary']} href={`/signup?plan=${pack.id}`} data-pricing-link aria-label={`Buy ${pack.name}`}>Buy credits <Icon name="arrow" size={15}/></a>
+      </article>;
+    })}
+  </div>
+  <div class="mkt-trial-strip">
+    <div><strong>Not ready to buy? Start with 1,000 free credits.</strong><span>Once per account, no payment details needed, and every route is included.</span></div>
+    <a class="mkt-button mkt-button-secondary" href="/signup">Start free <Icon name="arrow" size={15}/></a>
+  </div>
+  <p class="mkt-pricing-note"><span data-pricing-note>Prices are shown in USD until your local currency loads. Savings compare the price per credit with the {formatPrice(creditPackages[0].amount_minor, 'usd')} pack.</span> Page counts assume every page succeeds at that price; a solved captcha adds 10 credits. Trial and purchased credits share one balance. {!compact && <a href="#credits">What each request costs <Icon name="arrow" size={12}/></a>}{compact && <a href="/pricing#credits">What each request costs <Icon name="arrow" size={12}/></a>}</p>
   <noscript><p class="mkt-pricing-note">USD pack prices above are the default catalog. With JavaScript enabled, this page can switch to local currency when available.</p></noscript>
 </div>
 <script>import '../scripts/pricing';</script>
-<style>
-  .mkt-pricing[data-pricing-currency="inr"] .mkt-plan-price > strong {
-    font-size: clamp(27px, 3.7vw, 52px);
-    letter-spacing: -.055em;
-  }
-</style>
