@@ -8,6 +8,7 @@ const { view } = Astro.props as { view: ConsoleView };
     <h2 id="credit-summary-title">Workspace credits</h2>
     <p class="pp-credit-total" data-credit-total>Loading…</p>
     <p class="pp-form-help">One balance, shared by every project in your workspace.</p>
+    {view === 'overview' && <a href="/app/billing#buy" class="pp-button pp-button-secondary pp-button-small pp-credit-buy">Buy credits <Icon name="arrow" size={14}/></a>}
     <dl class="pp-credit-breakdown" data-credit-breakdown hidden>
       <div><dt>Trial</dt><dd data-credit-trial>—</dd></div>
       <div><dt>Purchased</dt><dd data-credit-purchased>—</dd></div>
@@ -15,6 +16,21 @@ const { view } = Astro.props as { view: ConsoleView };
     </dl>
     <p class="pp-inline-error" data-credit-hold role="alert" hidden>Spending is paused while a payment is reviewed. Contact FetchX if this does not clear.</p>
   </section>
+</>}
+{view === 'billing' && <>
+  <section class="pp-card pp-info-card pp-stripe-billing" id="buy" data-stripe-billing aria-labelledby="stripe-billing-heading" hidden>
+    <div class="pp-stripe-heading"><h2 id="stripe-billing-heading">Buy credits</h2><span class="pp-soft-tag" data-stripe-mode hidden></span></div>
+    <p class="pp-stripe-lead" data-stripe-mode-help></p>
+    <fieldset class="pp-mode-field pp-stripe-methods" data-stripe-methods hidden><legend>Pay with</legend><div class="pp-mode-options" data-stripe-method-options></div></fieldset>
+    <div class="pp-stripe-notice"><p data-stripe-status role="status"></p><div class="pp-stripe-actions"><button type="button" class="pp-button pp-button-secondary" data-stripe-check hidden>Check checkout status</button><button type="button" class="pp-button pp-button-primary" data-stripe-resume hidden>Resume saved checkout <Icon name="arrow" size={15}/></button><button type="button" class="pp-button pp-button-secondary" data-stripe-cancel hidden>Cancel saved checkout</button></div></div>
+    <p class="pp-inline-error" data-stripe-error role="alert" hidden></p>
+    <div class="pp-stripe-plans" data-stripe-plans></div>
+    <ul class="pp-stripe-promises" aria-label="Every pack"><li><Icon name="lock" size={14}/>Secure checkout by Stripe</li><li><Icon name="check" size={14}/>One-time payment, no subscription</li><li><Icon name="check" size={14}/>Paid credits never expire</li><li><Icon name="check" size={14}/>Failed requests are free</li></ul>
+    <div class="pp-stripe-history" data-stripe-history hidden><h3>Purchase history</h3><ul data-stripe-purchases></ul></div>
+  </section>
+  <p class="pp-form-help" data-stripe-unavailable hidden>Buying credits is not available for this workspace yet. <a href="/contact" class="pp-text-link">Contact FetchX</a></p>
+</>}
+{(view === 'overview' || view === 'billing') && <>
   <div class="pp-metrics">
     <article class="pp-card pp-metric"><span>Credits used</span><strong data-usage-credits>—</strong><small>By this project, this month</small></article>
     <article class="pp-card pp-metric"><span>Successful requests</span><strong data-usage-succeeded>—</strong><small>Charged at the step that worked</small></article>
@@ -35,16 +51,6 @@ const { view } = Astro.props as { view: ConsoleView };
     <h3>Prices</h3>
     <dl class="pp-live-facts" data-price-list></dl>
   </section>
-  <section class="pp-card pp-info-card pp-stripe-billing" data-stripe-billing aria-labelledby="stripe-billing-heading" hidden>
-    <div class="pp-stripe-heading"><h2 id="stripe-billing-heading">Buy credits</h2><span class="pp-soft-tag" data-stripe-mode></span></div>
-    <p data-stripe-mode-help></p>
-    <fieldset class="pp-mode-field pp-stripe-methods" data-stripe-methods hidden><legend>Pay with</legend><div class="pp-mode-options" data-stripe-method-options></div></fieldset>
-    <div class="pp-stripe-notice"><p data-stripe-status role="status"></p><div class="pp-stripe-actions"><button type="button" class="pp-button pp-button-secondary" data-stripe-check hidden>Check checkout status</button><button type="button" class="pp-button pp-button-primary" data-stripe-resume hidden>Resume saved checkout <Icon name="arrow" size={15}/></button><button type="button" class="pp-button pp-button-secondary" data-stripe-cancel hidden>Cancel saved checkout</button></div></div>
-    <p class="pp-inline-error" data-stripe-error role="alert" hidden></p>
-    <div class="pp-stripe-plans" data-stripe-plans></div>
-    <div class="pp-stripe-history" data-stripe-history hidden><h3>Purchase history</h3><ul data-stripe-purchases></ul></div>
-  </section>
-  <p class="pp-form-help" data-stripe-unavailable hidden>Buying credits is not available for this workspace yet. <a href="/contact" class="pp-text-link">Contact FetchX</a></p>
 </>}
 {view === 'overview' && <section class="pp-card"><div class="pp-card-heading"><div><h2>Recent requests</h2><p>The last requests made in this project.</p></div><a href="/app/requests" class="pp-text-link">View all <Icon name="arrow" size={16}/></a></div><div data-request-list data-request-limit="5"></div></section>}
 {view === 'playground' && <div class="pp-playground-grid">

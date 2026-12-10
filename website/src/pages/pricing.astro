@@ -4,9 +4,21 @@ import Pricing from '../components/Pricing.astro';
 import Closing from '../components/Closing.astro';
 import Icon from '../components/Icon.astro';
 import Faq from '../components/marketing/Faq.astro';
+import { ESTIMATE_PAGES_MAX, estimateCredits, formatCredits } from '../data/credit-packages';
 import '../styles/marketing.css';
+// The estimator's starting answer, rendered in USD so the section reads right before scripts run.
+const estimate = estimateCredits(20_000, 10, 'usd');
+const routes = [['1', 'HTTP · 1 credit'], ['5', 'HTTP over a residential IP · 5'], ['10', 'Browser · 10'], ['25', 'Browser over a residential IP · 25']];
+const costs = [
+  ['HTTP', 'Direct or through a datacenter proxy', '1'],
+  ['HTTP over a residential IP', 'First MB included, then 5 per MB', '5'],
+  ['Browser', 'Renders the page like a visitor', '10'],
+  ['Browser over a residential IP', 'First 5 MB included, then 5 per MB', '25'],
+  ['Captcha solved', 'Added to the step that got the data', '+10'],
+  ['JSON extraction', 'Per started 25,000 tokens of page text', '+10'],
+];
 const faqs = [
-  ['How do I buy credits?', 'Choose a pack and sign in. Your workspace’s Credits & usage page shows your balance; continue to Stripe to confirm a one-time purchase, by card in USD or UPI in INR.'],
+  ['How do I buy credits?', 'Choose a pack and sign in (or create a free account). Your workspace’s Credits & usage page opens with that pack selected; continue to Stripe to pay once, by card in USD or with UPI in INR. Credits are added as soon as Stripe confirms the payment, and your purchase history lists every pack. Changed your mind before paying? Pick another pack or payment method and the unpaid checkout is replaced.'],
   ['Do paid credits expire?', 'Paid credits have no scheduled expiration. Each top-up is a one-time payment, with no automatic renewal.'],
   ['How does the trial work?', 'Each account gets 1,000 trial credits once, in its workspace. Trial and purchased credits share one balance that all your projects spend, and every route is available.'],
   ['Am I charged for failed requests?', 'No. A request is charged only when it succeeds, at the price of the step that got the data: 1 credit over HTTP, 5 over a residential IP, 10 in a browser, 25 in a browser over a residential IP, plus 10 when a captcha was solved. Set max_credits to cap any request.'],
@@ -16,9 +28,27 @@ const faqs = [
 ---
 <Layout title="Pricing — FetchX" description="Start with 1,000 trial credits, then buy one-time FetchX credit packs in your local currency. Only successful requests are charged." active="pricing">
   <div class="mkt"><div class="mkt-container">
-    <header class="mkt-page-intro mkt-centered"><span class="mkt-eyebrow">PREPAID FETCHX CREDITS</span><h1>Buy credits once.<br/><span class="mkt-muted">Use them as you go.</span></h1><p>Choose a pack from 10,000 to 1,000,000 credits. Your project shows available paid routes and checkout status.</p></header>
+    <header class="mkt-page-intro mkt-centered"><span class="mkt-eyebrow">PRICING</span><h1>Pay only for<br/><span class="mkt-muted">the pages you get.</span></h1><p>Start with 1,000 free credits, then top up with a one-time pack. No subscription, paid credits never expire, and failed requests cost nothing.</p></header>
     <div id="compare"><Pricing/></div>
-    <section class="mkt-credit-section" id="credits"><div><span class="mkt-eyebrow">01 / HOW USAGE WORKS</span><h2>You pay for the step that worked.</h2><p>Each request climbs from the cheapest route until the site gives its real answer. Only that step is charged; blocks, timeouts and every earlier failed attempt are free. Set max_credits to cap any request.</p></div><div class="mkt-credit-factors"><article><Icon name="route" size={22}/><div><h3>HTTP · 1 credit</h3><p>Direct or through a datacenter proxy.</p></div></article><article><Icon name="globe" size={22}/><div><h3>Residential HTTP · 5 credits</h3><p>Plus 5 credits per MB beyond the first MB.</p></div></article><article><Icon name="code" size={22}/><div><h3>Browser · 10 or 25 credits</h3><p>25 over a residential IP (5 MB included). A solved captcha adds 10.</p></div></article></div></section>
-    <section class="mkt-section mkt-faq-section"><div><span class="mkt-eyebrow">02 / BILLING AND ACCESS</span><h2>Before your<br/><span class="mkt-muted">first request.</span></h2><a class="mkt-text-link" href="/contact">Discuss your workload <Icon name="arrow" size={16}/></a></div><Faq items={faqs}/></section>
+    <section class="mkt-estimator" id="estimate" data-credit-estimator aria-labelledby="estimate-title">
+      <div><span class="mkt-eyebrow">01 / HOW MANY CREDITS?</span><h2 id="estimate-title">Estimate your month.</h2><p>Enter the pages you expect to read and how they are usually fetched. Failed requests cost nothing, so this is the most those pages can cost.</p></div>
+      <div class="mkt-estimator-form">
+        <label>Pages a month<input type="number" inputmode="numeric" min="0" max={ESTIMATE_PAGES_MAX} step="1" value="20000" data-estimate-pages/></label>
+        <label>Usually fetched over<select data-estimate-route>{routes.map(([value, label]) => <option value={value} selected={value === '10'}>{label}</option>)}</select></label>
+        <div class="mkt-estimator-result" aria-live="polite"><span>Credits needed</span><strong data-estimate-credits>{formatCredits(estimate.credits)}</strong><p data-estimate-pack>{estimate.text}</p></div>
+        <a class="mkt-button mkt-button-primary" href={estimate.pack ? `/signup?plan=${estimate.pack.id}` : '/signup'} data-estimate-link><span data-estimate-link-text>{estimate.pack ? `Buy ${estimate.pack.name}` : 'Start free'}</span><Icon name="arrow" size={15}/></a>
+      </div>
+    </section>
+    <section class="mkt-credit-section" id="credits"><div><span class="mkt-eyebrow">02 / WHAT A REQUEST COSTS</span><h2>You pay for the step that worked.</h2><p>Each request climbs from the cheapest route until the site gives its real answer. Only that step is charged; blocks, timeouts and every earlier failed attempt are free. Set max_credits to cap any request.</p></div>
+      <table class="mkt-cost-table">
+        <caption class="mkt-sr-only">Credits charged per successful request</caption>
+        <thead><tr><th scope="col">How the data was fetched</th><th scope="col">Credits</th></tr></thead>
+        <tbody>
+          {costs.map(([name, detail, credits]) => <tr><th scope="row">{name}<small>{detail}</small></th><td>{credits}</td></tr>)}
+          <tr class="mkt-cost-free"><th scope="row">Failed, blocked or timed-out request<small>Every attempt that did not get the data</small></th><td>0</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="mkt-section mkt-faq-section"><div><span class="mkt-eyebrow">03 / BILLING AND ACCESS</span><h2>Before your<br/><span class="mkt-muted">first request.</span></h2><a class="mkt-text-link" href="/contact">Discuss your workload <Icon name="arrow" size={16}/></a></div><Faq items={faqs}/></section>
   </div><Closing/></div>
 </Layout>
