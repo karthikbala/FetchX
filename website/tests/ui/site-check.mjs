@@ -97,7 +97,7 @@ assert.ok((await page.getByText('SAMPLE ACTIVITY').count()) >= 1);
 assert.ok((await page.getByRole('heading', { level: 1 }).textContent()).toLowerCase().includes('scraping api'));
 assert.equal(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href'), '/apple-touch-icon.png');
 assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.legalName === 'FetchAll Inc.'));
-assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && Array.isArray(node.sameAs) && node.sameAs.includes('https://pypi.org/project/fetchx-sdk/')));
+assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && Array.isArray(node.sameAs) && node.sameAs.includes('https://pypi.org/project/fetchx-sdk/') && node.sameAs.includes('https://x.com/fetchxai')));
 assert.ok((await page.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent()).includes('$'));
 assert.equal(await page.locator('#guides a[href^="/guides/"]').count(), 4);
 const robots = await (await page.request.get(base+'/robots.txt')).text();
