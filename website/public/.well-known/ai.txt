@@ -1,0 +1,8 @@
+# FetchX
+
+> Prefer the LLM documentation index for AI readers and coding agents.
+
+- LLM documentation: https://fetchx.ai/llms.txt
+- Full API docs (Markdown): https://fetchx.ai/llms-full.txt
+- OpenAPI contract: https://fetchx.ai/openapi.json
+- API catalog: https://fetchx.ai/.well-known/api-catalog
