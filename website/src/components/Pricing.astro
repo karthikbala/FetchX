@@ -1,9 +1,11 @@
 ---
 import Icon from './Icon.astro';
-import { creditPackages, formatUsd, formatUsdPerThousand } from '../data/credit-packages';
+import { bestValueId, creditPackages, formatUsd, formatUsdPerThousand, packReach, savingText } from '../data/credit-packages';
 import '../styles/marketing.css';
 interface Props { compact?: boolean; }
 const { compact = false } = Astro.props;
+const best = bestValueId(creditPackages);
+const included = ['Credits never expire', 'No subscription or renewal', 'Every route, browser and country', 'One balance for all your projects', 'Failed requests are free'];
 ---
 <div class:list={['mkt-pricing', { 'mkt-pricing-compact': compact }]} data-local-pricing aria-busy="true">
   <div class="mkt-proposal-note"><span class="mkt-dot"></span><span>PREPAID CREDITS</span><p>One-time payments. No automatic renewal or scheduled expiration.</p></div>
@@ -12,16 +14,22 @@ const { compact = false } = Astro.props;
     <article class="mkt-plan mkt-plan-trial">
       <div class="mkt-plan-top"><h3>Free trial</h3></div>
       <div class="mkt-plan-price"><strong data-pricing-trial>Free</strong></div>
-      <div class="mkt-plan-credits"><strong>1,000 trial credits</strong><span>Once per account</span></div>
+      <div class="mkt-plan-credits"><strong>1,000 trial credits</strong><span>Once per account · no card</span></div>
+      <p class="mkt-plan-reach">{packReach(1000)}</p>
       <a class="mkt-button mkt-button-secondary" href="/signup">Start free <Icon name="arrow" size={15}/></a>
     </article>
-    {creditPackages.map(pack => <article class:list={['mkt-plan', { 'mkt-plan-featured': pack.credits === 1_000_000 }]} data-pricing-credits={pack.credits}>
-      <div class="mkt-plan-top"><h3>{pack.name}</h3></div>
+    {creditPackages.map(pack => <article class:list={['mkt-plan', { 'mkt-plan-featured': pack.id === best }]} data-pricing-credits={pack.credits}>
+      <div class="mkt-plan-top"><h3>{pack.name}</h3>{pack.id === best && <span class="mkt-plan-flag">BEST VALUE</span>}</div>
       <div class="mkt-plan-price"><strong data-pricing-amount>{formatUsd(pack.amount_minor)}</strong></div>
-      <div class="mkt-plan-credits"><strong data-pricing-rate>{formatUsdPerThousand(pack.amount_minor, pack.credits)}</strong><span data-pricing-saving>{pack.saving ? `${pack.saving} lower unit price` : 'Entry pack'}</span></div>
-      <a class:list={['mkt-button', pack.credits === 1_000_000 ? 'mkt-button-primary' : 'mkt-button-secondary']} href={`/signup?plan=${pack.id}`} data-pricing-link aria-label={`Review package for ${pack.name}`}>Review package <Icon name="arrow" size={15}/></a>
+      <div class="mkt-plan-credits"><strong data-pricing-rate>{formatUsdPerThousand(pack.amount_minor, pack.credits)}</strong><span class:list={['mkt-plan-saving', { 'mkt-plan-saving-on': pack.saving }]} data-pricing-saving>{savingText(pack.saving)}</span></div>
+      <p class="mkt-plan-reach">{packReach(pack.credits)}</p>
+      <a class:list={['mkt-button', pack.id === best ? 'mkt-button-primary' : 'mkt-button-secondary']} href={`/signup?plan=${pack.id}`} data-pricing-link>Buy {pack.name} <Icon name="arrow" size={15}/></a>
     </article>)}
   </div>
+  <ul class="mkt-pricing-included" aria-label="Every pack includes">
+    {included.map(item => <li><Icon name="check" size={13}/>{item}</li>)}
+    <li><Icon name="check" size={13}/><span data-pricing-pay>Secure Stripe checkout by card</span></li>
+  </ul>
   <p class="mkt-pricing-note"><span data-pricing-note>USD pack prices are shown by default. Sign in to see eligibility, limits, and checkout availability for your location.</span> Trial and purchased credits share one balance; only successful requests are charged. <a href="/pricing#credits">How credits work <Icon name="arrow" size={12}/></a></p>
   <noscript><p class="mkt-pricing-note">USD pack prices above are the default catalog. With JavaScript enabled, this page can switch to local currency when available.</p></noscript>
 </div>

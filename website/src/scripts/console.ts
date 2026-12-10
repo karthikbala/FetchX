@@ -425,6 +425,7 @@ async function initConsole(root: HTMLElement) {
   // saved checkout whichever project is selected.
   function showStripe() {
     hide('[data-stripe-unavailable]', !!billing?.stripe);
+    hide('[data-credit-buy]', !(Array.isArray(billing?.stripe?.plans) && billing.stripe.plans.length > 0));
     if (workspace && ready) stripeBilling?.setWorkspace(workspace.id, billing?.stripe);
   }
 

@@ -131,7 +131,7 @@ try {
     await expect(card.locator('.mkt-plan-credits strong')).toHaveText(rate);
   }
   await page.screenshot({ path: `${out}/credit-pricing-desktop.png`, fullPage: true });
-  await page.getByRole('link', { name: 'Review package for 50,000 credits' }).click();
+  await page.getByRole('link', { name: 'Buy 50,000 credits' }).click();
   await expect(page.locator('.pp-auth-switch')).toHaveAttribute('href', /\/login\?view=billing&plan=credits-50000$/);
   await page.locator('[data-signup-email] input').fill('billing-fixture@example.test');
   await page.locator('[data-signup-email] button').click();

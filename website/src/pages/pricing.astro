@@ -6,7 +6,7 @@ import Icon from '../components/Icon.astro';
 import Faq from '../components/marketing/Faq.astro';
 import '../styles/marketing.css';
 const faqs = [
-  ['How do I buy credits?', 'Choose a pack and sign in. Your workspace’s Credits & usage page shows your balance; continue to Stripe to confirm a one-time purchase, by card in USD or UPI in INR.'],
+  ['How do I buy credits?', 'Pick a pack here and sign in (new accounts start with 1,000 free credits). On your workspace’s Credits & usage page, choose the pack and pay once on Stripe’s secure checkout, by card in USD or, in India, UPI in INR. Credits are added as soon as Stripe confirms the payment, and your purchase history lists every pack. Changed your mind before paying? Pick another pack or payment method and the unpaid checkout is replaced.'],
   ['Do paid credits expire?', 'Paid credits have no scheduled expiration. Each top-up is a one-time payment, with no automatic renewal.'],
   ['How does the trial work?', 'Each account gets 1,000 trial credits once, in its workspace. Trial and purchased credits share one balance that all your projects spend, and every route is available.'],
   ['Am I charged for failed requests?', 'No. A request is charged only when it succeeds, at the price of the step that got the data: 1 credit over HTTP, 5 over a residential IP, 10 in a browser, 25 in a browser over a residential IP, plus 10 when a captcha was solved. Set max_credits to cap any request.'],
@@ -16,8 +16,22 @@ const faqs = [
 ---
 <Layout title="Pricing — FetchX" description="Start with 1,000 trial credits, then buy one-time FetchX credit packs in your local currency. Only successful requests are charged." active="pricing">
   <div class="mkt"><div class="mkt-container">
-    <header class="mkt-page-intro mkt-centered"><span class="mkt-eyebrow">PREPAID FETCHX CREDITS</span><h1>Buy credits once.<br/><span class="mkt-muted">Use them as you go.</span></h1><p>Choose a pack from 10,000 to 1,000,000 credits. Your project shows available paid routes and checkout status.</p></header>
+    <header class="mkt-page-intro mkt-centered"><span class="mkt-eyebrow">PREPAID FETCHX CREDITS</span><h1>Buy credits once.<br/><span class="mkt-muted">Use them as you go.</span></h1><p>Start with 1,000 free credits. Then buy a one-time pack from 10,000 to 1,000,000 credits: no subscription, no expiry, and only successful requests are charged.</p></header>
     <div id="compare"><Pricing/></div>
+    <section class="mkt-estimator" data-credit-estimator aria-labelledby="estimator-title">
+      <div><span class="mkt-eyebrow">HOW MANY CREDITS?</span><h2 id="estimator-title">Estimate your month.</h2><p>Enter the pages you expect to read and how they are usually fetched. Requests that fail cost nothing, so this is an upper bound for those pages.</p></div>
+      <div class="mkt-estimator-form">
+        <label>Pages a month<input type="number" inputmode="numeric" min="0" max="100000000" step="1000" value="20000" data-estimate-pages/></label>
+        <label>Usually fetched<select data-estimate-route>
+          <option value="1">HTTP · 1 credit</option>
+          <option value="5">Residential HTTP · 5 credits</option>
+          <option value="10" selected>Browser · 10 credits</option>
+          <option value="25">Browser, residential IP · 25 credits</option>
+        </select></label>
+        <div class="mkt-estimator-result" role="status"><span>Credits needed</span><strong data-estimate-credits>200,000</strong><p data-estimate-pack>&nbsp;</p></div>
+        <a class="mkt-button mkt-button-primary" href="/signup" data-estimate-link><span data-estimate-link-text>Start free</span> <Icon name="arrow" size={15}/></a>
+      </div>
+    </section>
     <section class="mkt-credit-section" id="credits"><div><span class="mkt-eyebrow">01 / HOW USAGE WORKS</span><h2>You pay for the step that worked.</h2><p>Each request climbs from the cheapest route until the site gives its real answer. Only that step is charged; blocks, timeouts and every earlier failed attempt are free. Set max_credits to cap any request.</p></div><div class="mkt-credit-factors"><article><Icon name="route" size={22}/><div><h3>HTTP · 1 credit</h3><p>Direct or through a datacenter proxy.</p></div></article><article><Icon name="globe" size={22}/><div><h3>Residential HTTP · 5 credits</h3><p>Plus 5 credits per MB beyond the first MB.</p></div></article><article><Icon name="code" size={22}/><div><h3>Browser · 10 or 25 credits</h3><p>25 over a residential IP (5 MB included). A solved captcha adds 10.</p></div></article></div></section>
     <section class="mkt-section mkt-faq-section"><div><span class="mkt-eyebrow">02 / BILLING AND ACCESS</span><h2>Before your<br/><span class="mkt-muted">first request.</span></h2><a class="mkt-text-link" href="/contact">Discuss your workload <Icon name="arrow" size={16}/></a></div><Faq items={faqs}/></section>
   </div><Closing/></div>

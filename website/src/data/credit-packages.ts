@@ -28,3 +28,20 @@ export const formatUsdPerThousand = (cents: number, credits: number) => formatPe
 export function formatCredits(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? integer.format(value) : '—';
 }
+
+// What a pack buys at the two common request prices (pricing page and console): HTTP over a direct or
+// datacenter route costs 1 credit, a browser page 10. Residential routes and captchas cost more.
+export const HTTP_CREDITS = 1, BROWSER_CREDITS = 10;
+export function packReach(credits: number) {
+  return `Up to ${integer.format(Math.floor(credits / HTTP_CREDITS))} HTTP pages or ${integer.format(Math.floor(credits / BROWSER_CREDITS))} browser pages`;
+}
+// The pack with the lowest price per credit.
+export function bestValueId(packs: readonly { id: string; amount_minor: number; credits: number }[]) {
+  return packs.reduce<(typeof packs)[number] | null>((best, pack) => !best || pack.amount_minor / pack.credits < best.amount_minor / best.credits ? pack : best, null)?.id ?? null;
+}
+// Smallest pack that covers the credits, or the largest when none does.
+export function packFor<T extends { credits: number }>(packs: readonly T[], needed: number): T {
+  const sorted = [...packs].sort((a, b) => a.credits - b.credits);
+  return sorted.find(pack => pack.credits >= needed) ?? sorted[sorted.length - 1];
+}
+export const savingText = (saving: string | null) => saving ? `Save ${saving}` : 'Entry pack';

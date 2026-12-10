@@ -1,6 +1,6 @@
 // Hosted billing leaves payment details with Stripe. A saved operation key and
 // its plan ID allow recovery after a lost response or a return from Checkout.
-import { formatCredits, formatMoney, formatPerThousand, isBillingCurrency, type BillingCurrency } from '../data/credit-packages';
+import { bestValueId, formatCredits, formatMoney, formatPerThousand, isBillingCurrency, packReach, type BillingCurrency } from '../data/credit-packages';
 
 type Mode = 'test' | 'live';
 type PaymentMethod = 'upi' | 'card';
@@ -62,6 +62,7 @@ const checkoutMessages = new Map([
 ]);
 const terminal = new Set(['expired', 'paid', 'test_paid_unapplied', 'payment_failed', 'failed', 'reversed']);
 const resumable = new Set(['creating', 'awaiting_payment', 'missing']);
+const buyText = (plan: Plan) => `Buy for ${formatMoney(plan.amount_minor, plan.currency)}`;
 const purchaseLabels = new Map([['paid', 'Paid'], ['test_paid_unapplied', 'Test payment'], ['reversed', 'Reversed']]);
 const matchesPaymentMode = (state: string, mode: Mode) => state === 'paid' ? mode === 'live' : state !== 'test_paid_unapplied' || mode === 'test';
 
@@ -103,6 +104,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
   const purchases = find('purchases');
   const check = find<HTMLButtonElement>('check'), resume = find<HTMLButtonElement>('resume'), cancel = find<HTMLButtonElement>('cancel');
   let current: Context | null = null;
+  let revealed = false;
   let planButtons: { plan: Plan; button: HTMLButtonElement }[] = [];
   const url = new URL(window.location.href);
   let returnHint = url.searchParams.get('checkout');
@@ -184,14 +186,14 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       button.hidden = !canStart || plan.can_purchase !== true;
       button.disabled = actionsDisabled;
       const saved = switchable && pending?.planId === plan.id;
-      button.textContent = saved ? 'Resume this checkout' : `Choose ${plan.name}`;
+      button.textContent = saved ? 'Resume this checkout' : buyText(plan);
       button.className = `pp-button ${saved ? 'pp-button-primary' : 'pp-button-secondary'}`;
     }
     status.textContent = busy || context.notice ||
       readiness(stripe) ||
       (switchable && pending?.state === 'awaiting_payment' ? `Your saved ${pending.currency ? pending.currency.toUpperCase() + ' ' : ''}checkout is awaiting payment. Resume it, or choose another pack or payment method to replace it.` : '') ||
       (pending && checkoutMessages.get(pending.state || '')) ||
-      (pending ? 'A checkout key is saved. Check its status to continue.' : canStart ? 'Choose a package to continue to Stripe Checkout.' :
+      (pending ? 'A checkout key is saved. Check its status to continue.' : canStart ? 'Pick a pack. You pay once on Stripe’s secure checkout page, then return here.' :
         'Buying credits is currently unavailable for this workspace.');
   }
   function configure(context: Context) {
@@ -240,34 +242,46 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     modeHelp.textContent = stripe.mode === 'test'
       ? 'Sandbox payments use Stripe test payment details and leave the workspace balance unchanged.'
       : currency === 'inr'
-        ? 'Prices and payment are in INR. Pay with UPI in Stripe Checkout. Purchased credits do not expire.'
-        : 'Prices and payment are in USD. Pay by card in Stripe Checkout. Purchased credits do not expire.';
+        ? 'Prices and payment are in INR. Pay with UPI in Stripe Checkout.'
+        : 'Prices and payment are in USD. Pay by card in Stripe Checkout.';
     const shown = shownPlans(context);
     plans.replaceChildren();
+    const best = shown.length > 1 ? bestValueId(shown) : null;
+    const entry = shown.reduce<Plan | null>((first, item) => !first || item.credits < first.credits ? item : first, null);
     planButtons = shown.map(plan => {
       const card = document.createElement('article');
       card.className = 'pp-stripe-plan';
       if (plan.id === options.preferredPlan) card.classList.add('pp-stripe-plan-preferred');
-      const name = document.createElement('h3'), price = document.createElement('p'), total = document.createElement('p');
+      if (plan.id === best) {
+        card.classList.add('pp-stripe-plan-best');
+        const badge = document.createElement('span');
+        badge.className = 'pp-stripe-badge';
+        badge.textContent = 'Best value';
+        card.append(badge);
+      }
+      const name = document.createElement('h3'), total = document.createElement('p'), price = document.createElement('p'), reach = document.createElement('p');
       name.textContent = plan.name;
-      price.className = 'pp-stripe-price';
+      total.className = 'pp-stripe-total';
+      total.textContent = formatMoney(plan.amount_minor, plan.currency);
+      price.className = 'pp-stripe-price pp-stripe-rate';
       price.textContent = formatPerThousand(plan.amount_minor, plan.credits, plan.currency);
-      total.textContent = `${formatCredits(plan.credits)} credits for ${formatMoney(plan.amount_minor, plan.currency)}`;
+      reach.className = 'pp-stripe-reach';
+      reach.textContent = packReach(plan.credits);
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'pp-button pp-button-secondary';
       button.dataset.stripePlan = plan.id;
-      button.textContent = `Choose ${plan.name}`;
+      button.textContent = buyText(plan);
       button.addEventListener('click', () => { void checkout(context, plan.id); });
-      card.append(name, price, total);
-      const entry = shown.reduce((first, item) => item.credits < first.credits ? item : first, plan);
-      const saving = Math.round((1 - plan.amount_minor / plan.credits / (entry.amount_minor / entry.credits)) * 1000) / 10;
+      card.append(name, total, price);
+      const saving = entry ? Math.round((1 - plan.amount_minor / plan.credits / (entry.amount_minor / entry.credits)) * 1000) / 10 : 0;
       if (saving > 0) {
         const discount = document.createElement('p');
-        discount.textContent = `${saving}% lower unit price than the entry pack`;
+        discount.className = 'pp-stripe-saving';
+        discount.textContent = `Save ${saving}% per credit`;
         card.append(discount);
       }
-      card.append(button);
+      card.append(reach, button);
       if (plan.can_purchase !== true && !stripe.checkout_unavailable_reason) {
         const unavailable = document.createElement('p');
         unavailable.textContent = 'Currently unavailable for this workspace.';
@@ -464,6 +478,9 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     current = context;
     root.hidden = false;
     configure(context);
+    // A link that names a pack, or the balance card's Buy credits button, opens on the packs.
+    if (!revealed && (options.preferredPlan || window.location.hash === '#buy-credits')) root.scrollIntoView({ block: 'start' });
+    revealed = true;
     if (context.pending) void lookup(context);
   }
   return { reset, setWorkspace };

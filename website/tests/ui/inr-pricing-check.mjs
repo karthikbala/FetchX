@@ -106,7 +106,7 @@ try {
   releasePricing(); delayPricing = null;
   await expect(page.locator('[data-local-pricing]')).toHaveAttribute('data-pricing-currency', 'inr');
   await expect(page.locator('[data-pricing-status]')).toHaveText('Prices in INR · Pay with UPI, or by card in USD');
-  for (const [credits, price, rate, discount] of [[10000, '₹175', '₹17.50 / 1,000 credits', 'Entry pack'], [50000, '₹750', '₹15.00 / 1,000 credits', '14.3% lower unit price'], [150000, '₹1,800', '₹12.00 / 1,000 credits', '31.4% lower unit price'], [1000000, '₹9,000', '₹9.00 / 1,000 credits', '48.6% lower unit price']]) {
+  for (const [credits, price, rate, discount] of [[10000, '₹175', '₹17.50 / 1,000 credits', 'Entry pack'], [50000, '₹750', '₹15.00 / 1,000 credits', 'Save 14.3%'], [150000, '₹1,800', '₹12.00 / 1,000 credits', 'Save 31.4%'], [1000000, '₹9,000', '₹9.00 / 1,000 credits', 'Save 48.6%']]) {
     const card = page.locator(`[data-pricing-credits="${credits}"]`);
     await expect(card.locator('[data-pricing-amount]')).toHaveText(price);
     await expect(card.locator('[data-pricing-rate]')).toHaveText(rate);
@@ -121,13 +121,13 @@ try {
     assert.deepEqual(audit.violations, []);
     await page.screenshot({ path: `${out}/inr-pricing-${width}.png`, fullPage: true });
   }
-  await page.getByRole('link', { name: 'Review package for 50,000 credits' }).click();
+  await page.getByRole('link', { name: 'Buy 50,000 credits' }).click();
   await expect(page.locator('.pp-auth-switch')).toHaveAttribute('href', /plan=credits-50000-inr$/);
   await go('/app/billing?plan=credits-10000-inr');
   await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
   await expect(stripe('methods')).toBeHidden();
   await expect(stripe('plans')).toContainText('₹175');
-  await expect(stripe('plans')).toContainText('14.3% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 14.3% per credit');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
   await page.locator('[data-stripe-plan="credits-10000-inr"]').click();
   await expect(stripe('error')).toContainText('Checkout could not be confirmed');
@@ -162,7 +162,7 @@ try {
   await expect(stripe('status')).toContainText('INR checkout is currently unavailable');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
   await expect(stripe('plans')).toContainText('₹175');
-  await expect(stripe('plans')).toContainText('48.6% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 48.6% per credit');
   for (const button of await stripe('plans').locator('[data-stripe-plan]').all()) await expect(button).toBeHidden();
   assert.equal(posts.length, 3, 'Displaying paused INR prices must not create checkout');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
@@ -198,13 +198,13 @@ try {
   await expect(page.getByRole('radio', { name: /^UPI/ })).toBeChecked();
   await expect(stripe('mode-help')).toContainText('Prices and payment are in INR. Pay with UPI');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
-  await expect(stripe('plans')).toContainText('14.3% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 14.3% per credit');
   assert.ok(!(await stripe('plans').innerText()).includes('$'));
   await page.getByRole('radio', { name: /^Card/ }).check();
   await expect(stripe('mode-help')).toContainText('Prices and payment are in USD. Pay by card');
   await expect(stripe('plans').locator('.pp-stripe-plan')).toHaveCount(4);
   await expect(stripe('plans')).toContainText('$2.00');
-  await expect(stripe('plans')).toContainText('50% lower unit price');
+  await expect(stripe('plans')).toContainText('Save 50% per credit');
   assert.ok(!(await stripe('plans').innerText()).includes('₹'));
   for (const width of [320, 1200]) {
     await page.setViewportSize({ width, height: 900 });
@@ -235,7 +235,7 @@ try {
   await expect(stripe('resume')).toContainText('Resume saved INR checkout');
   await expect(stripe('cancel')).toBeVisible();
   await expect(page.locator('[data-stripe-plan="credits-10000-inr"]')).toHaveText('Resume this checkout');
-  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toHaveText('Choose 50,000 credits');
+  await expect(page.locator('[data-stripe-plan="credits-50000-inr"]')).toHaveText('Buy for ₹750');
   await page.getByRole('radio', { name: /^Card/ }).check();
   await expect(page.locator('[data-stripe-plan="credits-50000"]')).toBeVisible();
   for (const width of [320, 1200]) {
@@ -255,7 +255,7 @@ try {
   await stripe('cancel').click();
   await expect(stripe('status')).toContainText('The saved checkout was cancelled. Choose a pack to continue.');
   await expect(stripe('resume')).toBeHidden(); await expect(stripe('cancel')).toBeHidden(); await expect(stripe('check')).toBeHidden();
-  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Choose 50,000 credits');
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveText('Buy for $8.00');
   assert.equal(cancels.length, 2);
   // A gateway without the cancel route keeps the old resume-only behaviour.
   cancellable = false;

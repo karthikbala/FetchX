@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { currencyForRequest, handlePricing, requestCountry } from '../src/server/pricing';
-import { formatMoney, formatPerThousand, inrCreditPackages, isCreditPlanId } from '../src/data/credit-packages';
+import { bestValueId, creditPackages, formatMoney, formatPerThousand, inrCreditPackages, isCreditPlanId, packFor, packReach, savingText } from '../src/data/credit-packages';
 
 function request(country?: unknown, init: RequestInit = {}) {
   const value = new Request('https://fetchx.ai/api/pricing?currency=usd&country=US', init);
@@ -47,5 +47,17 @@ describe('country-selected public pricing', () => {
     expect(isCreditPlanId('credits-10000-inr')).toBe(true);
     expect(isCreditPlanId('credits-10000')).toBe(true);
     expect(isCreditPlanId('credits-10000-eur')).toBe(false);
+  });
+  it('describes what each pack buys and picks packs for the estimator', () => {
+    expect(packReach(50000)).toBe('Up to 50,000 HTTP pages or 5,000 browser pages');
+    expect(packReach(1000)).toBe('Up to 1,000 HTTP pages or 100 browser pages');
+    expect(bestValueId(creditPackages)).toBe('credits-1000000');
+    expect(bestValueId(inrCreditPackages)).toBe('credits-1000000-inr');
+    expect(packFor(creditPackages, 9000).id).toBe('credits-10000');
+    expect(packFor(creditPackages, 10001).id).toBe('credits-50000');
+    expect(packFor(creditPackages, 150000).id).toBe('credits-150000');
+    expect(packFor(creditPackages, 5_000_000).id).toBe('credits-1000000');
+    expect(savingText(null)).toBe('Entry pack');
+    expect(savingText('20%')).toBe('Save 20%');
   });
 });

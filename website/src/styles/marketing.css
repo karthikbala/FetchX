@@ -367,3 +367,26 @@
 @media(max-width:389px){.mkt-hero h1{font-size:clamp(38px,11.3vw,44px)}}
 
 @media(max-width:767px){.mkt-plan-trial{grid-column:1/-1}}
+/* Pricing: what each pack buys, savings, what every pack includes, and the credit estimator. */
+.mkt-plan-flag{font-size:9px;padding:4px 7px}
+.mkt-plan-credits>span.mkt-plan-saving{font-size:11px}
+.mkt-plan-credits>span.mkt-plan-saving-on{align-self:flex-start;color:var(--lime);background:#c7f36b14;border:1px solid #c7f36b30;border-radius:2px;padding:2px 6px;margin-top:4px}
+.mkt-plan-reach{font-size:11px;line-height:1.6;color:var(--muted);margin:-8px 0 20px;flex:1}
+.mkt-plan .mkt-button{white-space:normal;text-align:left}
+.mkt-pricing-included{display:flex;flex-wrap:wrap;gap:10px 22px;list-style:none;padding:16px 0 0;margin:18px 0 0;border-top:1px solid var(--line)}
+.mkt-pricing-included li{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink)}
+.mkt-pricing-included svg{color:var(--lime);flex:none}
+.mkt-estimator{display:grid;grid-template-columns:1fr 1.15fr;gap:64px;padding:48px 58px;margin-block:28px;background:#101a23;border:1px solid var(--line);border-radius:5px}
+.mkt-estimator h2{font-size:34px;line-height:1.2}
+.mkt-estimator>div>p{color:var(--muted);font-size:13px;margin-top:20px;max-width:420px}
+.mkt-estimator-form{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start}
+.mkt-estimator-form label{display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--muted);min-width:0}
+.mkt-estimator-form input,.mkt-estimator-form select{font:inherit;font-size:15px;color:var(--ink);background:#0b131b;border:1px solid var(--line);border-radius:4px;padding:12px 13px;min-height:48px;width:100%}
+.mkt-estimator-form input:focus-visible,.mkt-estimator-form select:focus-visible{outline:2px solid var(--lime);outline-offset:1px}
+.mkt-estimator-result{grid-column:1/-1;border-top:1px solid var(--line);padding-top:16px}
+.mkt-estimator-result>span{font-size:12px;color:var(--muted)}
+.mkt-estimator-result>strong{display:block;font-size:40px;font-weight:500;letter-spacing:-.05em;line-height:1.2;margin-top:4px}
+.mkt-estimator-result>p{font-size:13px;color:var(--ink);margin-top:8px;min-height:21px}
+.mkt-estimator-form>.mkt-button{grid-column:1/-1;justify-self:start}
+@media(max-width:991px){.mkt-estimator{grid-template-columns:1fr;gap:28px;padding:36px}}
+@media(max-width:767px){.mkt-estimator{padding:26px 20px}.mkt-estimator-form{grid-template-columns:1fr}.mkt-estimator h2{font-size:30px}.mkt-pricing-included{flex-direction:column}}
