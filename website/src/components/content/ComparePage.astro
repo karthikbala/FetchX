@@ -19,7 +19,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
         {' '}
         <span class="compare-h1-promise">{page.h1Promise}</span>
       </h1>
-      <p class="content-lead">{page.subhead}</p>
+      <p class="content-lead" set:html={emphasize(page.subhead)} />
       <ul class="compare-chips" aria-label="FetchX proof points">
         {page.proofChips.map((chip) => (
           <li><Icon name="check" size={14}/><span>{chip}</span></li>
@@ -56,7 +56,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
     <div class="content-section-heading">
       <span class="content-kicker">02 / HEAD TO HEAD</span>
       <h2 id="table-heading">Head-to-head</h2>
-      <p class="compare-section-lead">{page.tableIntro}</p>
+      <p class="compare-section-lead" set:html={emphasize(page.tableIntro)} />
     </div>
 
     <div class="compare-table-shell" role="region" aria-label={`Comparison of FetchX and ${page.shortName}`} tabindex="0">
@@ -86,7 +86,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
 
     <p class="compare-honest-note">
       <span class="compare-honest-icon" aria-hidden="true">ⓘ</span>
-      <span>{page.honestNote}</span>
+      <span set:html={emphasize(page.honestNote)} />
     </p>
     <p class="compare-asof">Checked 11 Dec 2026.</p>
   </section>
@@ -147,7 +147,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
               <tr>
                 {row.cells.map((cell, index) => (
                   <td class:list={{ 'compare-cost-win': row.emphasizeCell === index || (index === row.cells.length - 1 && row.badge?.tone === 'fetchx'), 'compare-cost-lose': index === row.cells.length - 1 && row.badge?.tone === 'competitor' }}>
-                    {index === 0 ? <strong>{cell}</strong> : <span set:html={emphasize(cell)} />}
+                    {index === 0 ? <strong set:html={emphasize(cell)} /> : <span set:html={emphasize(cell)} />}
                     {row.badge && index === row.cells.length - 1 && (
                       <span class:list={['compare-diff-pill', row.badge.tone === 'fetchx' ? 'is-fetchx' : 'is-competitor']}>{row.badge.label}</span>
                     )}
@@ -175,7 +175,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
                 <tr>
                   {row.cells.map((cell, index) => (
                     <td class:list={{ 'compare-cost-win': row.cheapIndex === index }}>
-                      {index === 0 ? <strong>{cell}</strong> : cell}
+                      {index === 0 ? <strong set:html={emphasize(cell)} /> : <span set:html={emphasize(cell)} />}
                     </td>
                   ))}
                 </tr>
@@ -185,7 +185,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
         </div>
         <p class="compare-cost-note" set:html={emphasize(page.cost.breakEven.rule)} />
         <article class="compare-scenario">
-          <h3>{page.cost.breakEven.exampleTitle}</h3>
+          <h3 set:html={emphasize(page.cost.breakEven.exampleTitle)} />
           <ul>
             {page.cost.breakEven.exampleLines.map((line) => <li set:html={emphasize(line)} />)}
           </ul>
@@ -209,8 +209,8 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
     <div class="compare-faq-list">
       {page.faq.map((item) => (
         <details>
-          <summary><h3>{item.question}</h3><span aria-hidden="true">+</span></summary>
-          <p>{item.answer}</p>
+          <summary><h3 set:html={emphasize(item.question)} /><span aria-hidden="true">+</span></summary>
+          <p set:html={emphasize(item.answer)} />
         </details>
       ))}
     </div>
@@ -219,7 +219,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
   <section class="compare-final-cta">
     <div>
       <h2>{page.finalTitle}</h2>
-      <p>{page.finalText}</p>
+      <p set:html={emphasize(page.finalText)} />
       <div class="content-actions">
         <a class="button button-lime" href="/signup" data-cta={`compare-${page.slug}-final`}>Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
         <a class="content-text-link" href="/docs">Read the quickstart <span aria-hidden="true">→</span></a>
@@ -229,7 +229,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
   </section>
 
   <section class="compare-sources-line">
-    <p>{page.sourcesLine}</p>
+    <p set:html={emphasize(page.sourcesLine)} />
     <details class="compare-sources-details">
       <summary>Sources</summary>
       <ul>

@@ -92,12 +92,15 @@ export interface ComparePage {
   hubCard: { headline: string; keyNumber: string };
 }
 
+/** Escape HTML, then render inline `code`, **bold**, and *italic* from copy markdown. */
 export function emphasize(text: string): string {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
 }
 
 export function cellWins(fetchx: CompareCell, competitor: CompareCell): boolean {
@@ -264,7 +267,7 @@ print(result.markdown, result.credits)  # auto mode uses a browser only if the p
       { label: 'FetchX pricing', href: 'https://fetchx.ai/pricing' },
       { label: 'FetchX MCP', href: 'https://fetchx.ai/docs/mcp' },
     ],
-    hubCard: { headline: 'Your credits reset every month. Ours don\'t.', keyNumber: '20k rendered pages/mo: $149 vs $28' },
+    hubCard: { headline: 'Your credits reset every month. Ours don\'t.', keyNumber: '20k rendered pages/mo: **$149 vs $28**' },
   },
   {
     slug: 'scrapingbee',
@@ -427,7 +430,7 @@ print(result.markdown, result.credits, result.step)`,
       { label: 'FetchX pricing', href: 'https://fetchx.ai/pricing' },
       { label: 'FetchX MCP', href: 'https://fetchx.ai/docs/mcp' },
     ],
-    hubCard: { headline: 'Credits that last forever, not 30 days. Residential pages at half the credits.', keyNumber: 'Residential page: 10 → 5 credits' },
+    hubCard: { headline: 'Credits that last forever, not 30 days. Residential pages at half the credits.', keyNumber: 'Residential page: **10 → 5 credits**' },
   },
   {
     slug: 'bright-data',
@@ -565,7 +568,7 @@ print(result.markdown, result.credits, result.step)`,
       { label: 'FetchX pricing', href: 'https://fetchx.ai/pricing' },
       { label: 'FetchX MCP', href: 'https://fetchx.ai/docs/mcp' },
     ],
-    hubCard: { headline: 'Stop paying $1.50 per 1k for pages that aren\'t blocked.', keyNumber: 'Easy pages: $1.50 → $0.10 per 1k' },
+    hubCard: { headline: 'Stop paying $1.50 per 1k for pages that aren\'t blocked.', keyNumber: 'Easy pages: **$1.50 → $0.10 per 1k**' },
   },
   {
     slug: 'zyte',
@@ -696,7 +699,7 @@ print(result.markdown, result.credits, result.step)`,
       { label: 'FetchX pricing', href: 'https://fetchx.ai/pricing' },
       { label: 'FetchX MCP', href: 'https://fetchx.ai/docs/mcp' },
     ],
-    hubCard: { headline: 'One published price per route, not a tier per site.', keyNumber: 'Browser pages: $1.01–$16.08 → $1.00–$2.50 per 1k' },
+    hubCard: { headline: 'One published price per route, not a tier per site.', keyNumber: 'Browser pages: **$1.01–$16.08 → $1.00–$2.50 per 1k**' },
   },
   {
     slug: 'oxylabs',

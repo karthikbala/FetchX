@@ -12,7 +12,7 @@ import '../../styles/content.css';
   faq={compareIndex.faq}
 >
   <div class="content-page container compare-page">
-    <section class="content-hero compare-hero compare-hub-hero">
+    <section class="content-hero compare-hero">
       <div class="content-hero-copy">
         <span class="content-kicker">{compareIndex.eyebrow.toUpperCase()}</span>
         <h1>
@@ -20,13 +20,26 @@ import '../../styles/content.css';
           {' '}
           <span class="compare-h1-promise">{compareIndex.h1Promise}</span>
         </h1>
-        <p class="content-lead">{compareIndex.subhead}</p>
+        <p class="content-lead" set:html={emphasize(compareIndex.subhead)} />
         <div class="content-actions">
           <a class="button button-lime" href="/signup" data-cta="compare-hub-hero">Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
           <a class="content-text-link" href="#providers">Jump to your current provider ↓</a>
         </div>
         <p class="compare-micro">No card needed. Every route included.</p>
       </div>
+      <aside class="compare-visual compare-hub-summary" aria-label="At a glance money claims">
+        <span class="compare-receipt-label">At a glance</span>
+        <ul class="compare-hub-claims">
+          {comparePages.map((page) => (
+            <li>
+              <a href={`/compare/${page.slug}`}>
+                <strong>{page.shortName}</strong>
+                <span set:html={emphasize(page.hubCard.keyNumber)} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
     </section>
 
     <section class="content-section compare-pillars" aria-labelledby="pillars-heading">
@@ -55,7 +68,7 @@ import '../../styles/content.css';
           <a class="compare-index-card" href={`/compare/${page.slug}`}>
             <span class="content-kicker">{page.shortName.toUpperCase()}</span>
             <h3>{page.hubCard.headline}</h3>
-            <p class="compare-index-number">{page.hubCard.keyNumber}</p>
+            <p class="compare-index-number" set:html={emphasize(page.hubCard.keyNumber)} />
             <span class="content-text-link">See the full comparison <span aria-hidden="true">→</span></span>
           </a>
         ))}
@@ -92,7 +105,7 @@ import '../../styles/content.css';
           </tbody>
         </table>
       </div>
-      <p class="compare-cost-note">{compareIndex.matrixFootnote}</p>
+      <p class="compare-cost-note" set:html={emphasize(compareIndex.matrixFootnote)} />
     </section>
 
     <section class="content-section compare-agents" aria-labelledby="agents-heading">
@@ -133,8 +146,8 @@ import '../../styles/content.css';
       <div class="compare-faq-list">
         {compareIndex.faq.map((item) => (
           <details>
-            <summary><h3>{item.question}</h3><span aria-hidden="true">+</span></summary>
-            <p>{item.answer}</p>
+            <summary><h3 set:html={emphasize(item.question)} /><span aria-hidden="true">+</span></summary>
+            <p set:html={emphasize(item.answer)} />
           </details>
         ))}
       </div>

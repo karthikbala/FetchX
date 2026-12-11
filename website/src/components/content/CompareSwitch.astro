@@ -1,6 +1,7 @@
 ---
 import { Code } from 'astro:components';
 import type { SwitchSection } from '../../data/compare';
+import { emphasize } from '../../data/compare';
 interface Props { section: SwitchSection; slug: string }
 const { section, slug } = Astro.props;
 ---
@@ -31,7 +32,7 @@ const { section, slug } = Astro.props;
           <span class="content-sr-only" role="status" aria-live="polite" data-content-copy-status></span>
         </figure>
       </div>
-      {section.afterNote && <p class="compare-code-note">{section.afterNote}</p>}
+      {section.afterNote && <p class="compare-code-note" set:html={emphasize(section.afterNote)} />}
     </div>
 
     <div class="compare-tabpanel" role="tabpanel" id={`panel-python-${slug}`} aria-labelledby={`tab-python-${slug}`} data-panel="python" hidden>
@@ -65,8 +66,8 @@ const { section, slug } = Astro.props;
         <tbody>
           {section.paramMap.map((row) => (
             <tr>
-              <td><code>{row.from}</code></td>
-              <td><code>{row.to}</code></td>
+              <td set:html={emphasize('`' + row.from + '`')} />
+              <td set:html={emphasize('`' + row.to + '`')} />
             </tr>
           ))}
         </tbody>
