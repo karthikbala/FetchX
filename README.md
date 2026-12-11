@@ -9,6 +9,18 @@ curl https://app.fetchx.ai/v1/fetch \
   -d '{"url": "https://example.com/", "formats": ["markdown"]}'
 ```
 
+## Use FetchX as an MCP server
+
+Hosted endpoint (Streamable HTTP): **`https://mcp.fetchx.ai/mcp`**
+
+| Client | Quick install |
+| --- | --- |
+| **Cursor** | Install the FetchX Studio plugin from Customize / Marketplace (`plugins/fetchx-studio/`), or add an MCP server with URL `https://mcp.fetchx.ai/mcp`. |
+| **Cline** | Follow [`llms-install.md`](llms-install.md): add a remote `streamableHttp` server pointing at that URL (OAuth, or `Authorization: Bearer $FETCHX_TOKEN`). |
+| **Claude** | Claude Code: `/plugin install fetchx-studio --marketplace karthikbala/FetchX`. Claude.ai / desktop: add a connector with `https://mcp.fetchx.ai/mcp` (or `/mcp/read` for page-reading tools only). |
+
+Auth: OAuth 2.1 via FetchX Connect (preferred), or an API key from the [console](https://fetchx.ai) / Connect as `Authorization: Bearer fxk_...`. Free without sign-in: `studio_start`, `site_blocked`, `coach`, `save_recipe`. Docs: [fetchx.ai/docs/mcp](https://fetchx.ai/docs/mcp).
+
 ## FetchX Studio for Claude, ChatGPT and Codex
 
 [FetchX Studio](plugins/fetchx-studio/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site needs FetchX to get the data. In Claude Code:
