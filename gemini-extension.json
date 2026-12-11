@@ -4,7 +4,8 @@
   "description": "Web scraping API and web unblocker for developers, data teams and AI agents. POST a URL and FetchX starts with plain HTTP, escalating to datacenter or residential proxies and a real browser only when needed, solving captchas on the way. HTML, markdown, JSON or screenshots back. Pay only for success.",
   "mcpServers": {
     "fetchx": {
-      "httpUrl": "https://mcp.fetchx.ai/mcp"
+      "type": "http",
+      "url": "https://mcp.fetchx.ai/mcp"
     }
   },
   "contextFileName": "GEMINI.md"

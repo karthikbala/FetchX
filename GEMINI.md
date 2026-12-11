@@ -11,7 +11,8 @@ FetchX (https://fetchx.ai) is a web scraping API and web unblocker. This extensi
   {
     "mcpServers": {
       "fetchx": {
-        "httpUrl": "https://mcp.fetchx.ai/mcp",
+        "type": "http",
+        "url": "https://mcp.fetchx.ai/mcp",
         "headers": { "Authorization": "Bearer ${FETCHX_TOKEN}" }
       }
     }
