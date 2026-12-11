@@ -1,0 +1,71 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ContentCTA from '../../components/content/ContentCTA.astro';
+import { compareIndex, comparePages } from '../../data/compare';
+import '../../styles/content.css';
+const faq = [
+  {
+    question: 'What does FetchX compare against?',
+    answer: 'These pages compare FetchX with ScraperAPI, ScrapingBee, Bright Data Web Unlocker, Zyte API and Oxylabs Web Unblocker using public pricing and docs as of December 2026.',
+  },
+  {
+    question: 'Are these pages sales pitches?',
+    answer: 'No. Each page states when FetchX fits and when the other product may fit better. Claims without a clear public source are omitted.',
+  },
+  {
+    question: 'Where do FetchX facts come from?',
+    answer: 'FetchX pricing, success-only billing, route escalation, formats, captcha coverage, MCP and trial credits come from fetchx.ai product, pricing and docs pages.',
+  },
+];
+---
+<Layout
+  title={compareIndex.title}
+  description={compareIndex.description}
+  active="resources"
+  breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Compare', path: '/compare' }]}
+  faq={faq}
+>
+  <div class="content-page container compare-page">
+    <section class="content-hub-hero">
+      <span class="content-kicker">COMPARE</span>
+      <h1>{compareIndex.h1}</h1>
+      <p class="content-lead">{compareIndex.intro}</p>
+      <p class="compare-asof">As of {compareIndex.asOf}. Keywords covered: “X alternative” and “FetchX vs X”.</p>
+      <div class="content-actions">
+        <a class="button button-lime" href="/signup">Start with free credits <span aria-hidden="true">↗</span></a>
+        <a class="content-text-link" href="/pricing">See FetchX pricing <span aria-hidden="true">→</span></a>
+      </div>
+    </section>
+
+    <section class="content-section" aria-labelledby="compare-list-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">ALTERNATIVES</span>
+        <h2 id="compare-list-heading">FetchX vs each product.</h2>
+      </div>
+      <div class="compare-index-grid">
+        {comparePages.map((page) => (
+          <a class="compare-index-card" href={`/compare/${page.slug}`}>
+            <span class="content-kicker">{page.productFocus}</span>
+            <h3>{page.shortName} alternative</h3>
+            <p>FetchX vs {page.shortName}: pricing model, pay-for-success, escalation, captcha, formats, MCP and free/trial notes.</p>
+            <span class="content-text-link">Open comparison <span aria-hidden="true">→</span></span>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="content-section content-faq" aria-labelledby="compare-faq-heading">
+      <div class="content-section-heading"><span class="content-kicker">THE DETAILS MATTER</span><h2 id="compare-faq-heading">A few useful answers.</h2></div>
+      <div>
+        {faq.map((item) => (
+          <details>
+            <summary>{item.question}<span aria-hidden="true">+</span></summary>
+            <p>{item.answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <ContentCTA />
+  </div>
+</Layout>

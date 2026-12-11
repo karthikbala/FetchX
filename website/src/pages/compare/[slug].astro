@@ -1,0 +1,25 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import ComparePage from '../../components/content/ComparePage.astro';
+import { comparePages } from '../../data/compare';
+import '../../styles/content.css';
+
+export function getStaticPaths() {
+  return comparePages.map((page) => ({ params: { slug: page.slug }, props: { page } }));
+}
+
+const { page } = Astro.props;
+---
+<Layout
+  title={page.title}
+  description={page.description}
+  active="resources"
+  breadcrumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Compare', path: '/compare' },
+    { name: page.shortName, path: '/compare/' + page.slug },
+  ]}
+  faq={page.faq}
+>
+  <ComparePage page={page} />
+</Layout>

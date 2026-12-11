@@ -1,0 +1,132 @@
+---
+import type { ComparePage } from '../../data/compare';
+import { comparePages } from '../../data/compare';
+import ContentFAQ from './ContentFAQ.astro';
+import ContentCTA from './ContentCTA.astro';
+interface Props { page: ComparePage }
+const { page } = Astro.props;
+const others = comparePages.filter((entry) => entry.slug !== page.slug);
+---
+<div class="content-page container compare-page">
+  <section class="content-hub-hero compare-hero">
+    <span class="content-kicker">COMPARE / {page.shortName.toUpperCase()}</span>
+    <h1>{page.h1}</h1>
+    <p class="content-lead">{page.intro}</p>
+    <p class="compare-asof">Feature and pricing notes as of {page.asOf}. Sources linked below.</p>
+    <div class="content-actions">
+      <a class="button button-lime" href="/signup">Try FetchX free <span aria-hidden="true">↗</span></a>
+      <a class="content-text-link" href="/pricing">FetchX pricing <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+
+  <section class="content-section compare-summary" aria-labelledby="pricing-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">PRICING MODELS</span>
+      <h2 id="pricing-heading">How each product sells capacity.</h2>
+    </div>
+    <div class="compare-summary-grid">
+      <article>
+        <span class="content-number">FETCHX</span>
+        <h3>Prepaid credits</h3>
+        <p>{page.pricingSummary}</p>
+      </article>
+      <article>
+        <span class="content-number">{page.shortName.toUpperCase()}</span>
+        <h3>{page.productFocus}</h3>
+        <p>{page.competitorPricing}</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="content-section compare-table-section" aria-labelledby="table-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">SIDE BY SIDE</span>
+      <h2 id="table-heading">FetchX vs {page.shortName}.</h2>
+    </div>
+    <div class="content-table-wrap">
+      <table>
+        <caption class="content-sr-only">Comparison of FetchX and {page.shortName}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Topic</th>
+            <th scope="col">FetchX</th>
+            <th scope="col">{page.shortName}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {page.rows.map((row) => (
+            <tr>
+              <th scope="row">{row.label}</th>
+              <td>{row.fetchx}</td>
+              <td>{row.competitor}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="content-section compare-choose" aria-labelledby="choose-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">WHEN TO CHOOSE EACH</span>
+      <h2 id="choose-heading">Pick the fit, not a slogan.</h2>
+    </div>
+    <div class="compare-choose-grid">
+      <div>
+        <h3>Choose FetchX when</h3>
+        {page.chooseFetchx.map((item) => (
+          <article>
+            <h4>{item.title}</h4>
+            <p>{item.text}</p>
+          </article>
+        ))}
+      </div>
+      <div>
+        <h3>Choose {page.shortName} when</h3>
+        {page.chooseCompetitor.map((item) => (
+          <article>
+            <h4>{item.title}</h4>
+            <p>{item.text}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <ContentFAQ items={page.faq} />
+
+  <section class="content-section compare-sources" aria-labelledby="sources-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">SOURCES</span>
+      <h2 id="sources-heading">Where these figures came from.</h2>
+    </div>
+    <ul class="compare-source-list">
+      {page.sources.map((source) => (
+        <li><a href={source.href} rel="noopener" target="_blank">{source.label}<span aria-hidden="true">↗</span></a></li>
+      ))}
+    </ul>
+    {page.omitted.length > 0 && (
+      <div class="compare-omitted">
+        <h3>Omitted for lack of a clear public source</h3>
+        <ul>{page.omitted.map((item) => <li>{item}</li>)}</ul>
+      </div>
+    )}
+  </section>
+
+  <section class="content-section compare-more" aria-labelledby="more-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">MORE COMPARISONS</span>
+      <h2 id="more-heading">Other FetchX alternatives.</h2>
+    </div>
+    <ul class="compare-link-list">
+      <li><a href="/compare">All comparisons<span aria-hidden="true">→</span></a></li>
+      {others.map((entry) => (
+        <li><a href={`/compare/${entry.slug}`}>FetchX vs {entry.shortName}<span aria-hidden="true">→</span></a></li>
+      ))}
+      <li><a href="/pricing">FetchX pricing<span aria-hidden="true">→</span></a></li>
+      <li><a href="/products/web-scraping-api">Web Scraping API<span aria-hidden="true">→</span></a></li>
+    </ul>
+  </section>
+
+  <ContentCTA title={`Try FetchX as a ${page.name} alternative.`} text="Start with 1,000 trial credits. Only successful requests are charged." />
+</div>

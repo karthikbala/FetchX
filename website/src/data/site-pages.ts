@@ -1,6 +1,7 @@
 import { docPages } from './api-docs';
 import { marketingPages } from './marketing-content';
 import { benchmark, benchmarkMeta } from './benchmark';
+import { compareIndex, comparePages } from './compare';
 
 export const publicPages = [
   { path: '/', title: 'FetchX', description: 'Web scraping API and web unblocker for developers, data teams and AI builders.' },
@@ -13,6 +14,8 @@ export const publicPages = [
   { path: '/privacy', title: 'Privacy', description: 'Website enquiries and data handling.' },
   { path: '/terms', title: 'Website terms', description: 'Website terms for enquiries, samples and workspace access.' },
   ...marketingPages,
+  { path: '/compare', title: compareIndex.title, description: compareIndex.description },
+  ...comparePages.map(({ slug, title, description }) => ({ path: '/compare/' + slug, title, description })),
   ...(benchmark ? [benchmarkMeta] : []),
   ...docPages.map(page => ({ path: page.slug ? '/docs/' + page.slug : '/docs', title: page.title, description: page.description })),
 ];

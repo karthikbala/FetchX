@@ -19,7 +19,7 @@ const routes = [...sitemap.matchAll(/<loc>https:\/\/fetchx\.ai([^<]*)<\/loc>/g)]
 assert.ok(routes.length >= 29, 'Product, use-case, resource and documentation pages must be in the sitemap');
 assert.equal(new Set(routes).size, routes.length, 'Sitemap routes must be unique');
 for(const route of docsRoutes) assert.ok(routes.includes(route));
-for(const route of ['/products/web-scraping-api','/products/web-unblocker','/products/javascript-rendering','/products/proxy-management','/use-cases/ai-agents','/use-cases/price-monitoring','/use-cases/real-estate','/resources','/about','/contact']) assert.ok(routes.includes(route));
+for(const route of ['/products/web-scraping-api','/products/web-unblocker','/products/javascript-rendering','/products/proxy-management','/use-cases/ai-agents','/use-cases/price-monitoring','/use-cases/real-estate','/resources','/about','/contact','/compare','/compare/scraperapi','/compare/scrapingbee','/compare/bright-data','/compare/zyte','/compare/oxylabs']) assert.ok(routes.includes(route));
 assert.ok(routes.every(route => !route.startsWith('/app') && route !== '/signup' && route !== '/login'));
 for(const route of routes){
  const response=await page.goto(base+route);assert.equal(response.status(),200);
