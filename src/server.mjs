@@ -18,6 +18,7 @@ import {WebhookSender} from './fetch/webhooks.mjs';
 import {BatchRunner, BatchService} from './fetch/batches.mjs';
 import {FeedbackService} from './fetch/feedback.mjs';
 import {StudioKits, StudioKnowledge} from './mcp/studio-store.mjs';
+import {McpCallLog} from './mcp/call-log.mjs';
 import {BrowserSessionFront, refuseUpgrade} from './fetch/browser-sessions.mjs';
 import {registerApi, registerRequestIds, apiError, API_SCOPES, ANY_SCOPE, UNAVAILABLE_RETRY_SECONDS} from './api/v1.mjs';
 import {registerLifecycle} from './api/lifecycle.mjs';
@@ -56,6 +57,8 @@ export function createPlatform({store, config, deps = {}}) {
   // FetchX Studio: the shared site knowledge behind its free tools on /mcp, and the kit they hand out.
   platform.studio = new StudioKnowledge(store.pool);
   platform.studioKits = new StudioKits(store.pool);
+  // One row per MCP tool call, kept as long as request metadata (src/mcp/call-log.mjs).
+  platform.mcpCalls = deps.mcpCalls ?? new McpCallLog(store.pool, {days: platform.front.limits.metadataDays});
   platform.batchRunner = new BatchRunner({batches: platform.batches, engine: platform.engine, intervalMs: deps.batchIntervalMs});
   platform.batches.kickRunner = () => { if (platform.batchRunner.timer) void platform.batchRunner.kick(); };
   platform.webhooks = new WebhookSender({store, front: platform.front, batches: platform.batches, config, intervalMs: deps.webhookIntervalMs,
@@ -215,7 +218,8 @@ async function main() {
   const refresh = setInterval(() => loadBudgets(store.pool, config).catch(() => process.stderr.write('budgets_refresh_failed\n')),
     30_000);
   refresh.unref();
-  const retention = setInterval(() => Promise.all([platform.front.prune(), platform.batches.prune(), platform.feedback.prune(), platform.studio.prune()])
+  const retention = setInterval(() => Promise.all([platform.front.prune(), platform.batches.prune(), platform.feedback.prune(), platform.studio.prune(),
+    platform.mcpCalls.prune()])
     .catch(() => process.stderr.write('retention_failed\n')), 3_600_000);
   retention.unref();
   const port = (name, fallback) => {

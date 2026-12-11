@@ -138,8 +138,8 @@ export function registerMcp(app, platform, {oauth}) {
   // The endpoints: /mcp (Studio's tools, when on, and FetchX's) and /mcp/read (FetchX's only).
   const [mainResource, readResource] = mcpResources(config.mcp.resource);
   const endpoints = [
-    {resource: mainResource, studio, toolList: listed(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]), instructions: instructionsFor(Boolean(studio))},
-    {resource: readResource, studio: null, toolList: listed([...READ_TOOL_LIST]), instructions: READ_INSTRUCTIONS},
+    {name: 'mcp', resource: mainResource, studio, toolList: listed(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]), instructions: instructionsFor(Boolean(studio))},
+    {name: 'mcp/read', resource: readResource, studio: null, toolList: listed([...READ_TOOL_LIST]), instructions: READ_INSTRUCTIONS},
   ];
   registerOpenAiChallenge(app, config);
   if (studio) registerStudioKit(app, platform.studioKits, base);
@@ -150,12 +150,19 @@ export function registerMcp(app, platform, {oauth}) {
     if (!token) return null;
     if (token.startsWith('fxa_')) {
       const principal = await oauth.authenticateAccess(token);
-      return {project: principal.project, keyId: principal.key_id, scopes: principal.scopes, keyName: principal.name, keyPrefix: null};
+      return {project: principal.project, keyId: principal.key_id, scopes: principal.scopes, keyName: principal.name, keyPrefix: null,
+        client: principal.name};
     }
     await app.authenticate(req, ANY_SCOPE);
     return {project: req.project, keyId: req.keyId, scopes: req.key?.scopes ?? Object.values(API_SCOPES), keyName: req.key?.name ?? null,
-      keyPrefix: req.key?.prefix ?? null};
+      keyPrefix: req.key?.prefix ?? null, client: null};
   }
+
+  // Each tool call's row in the MCP call log (call-log.mjs). A key's own name
+  // is the customer's label, so only a sign-in's app name counts as the client.
+  const logCall = (req, endpoint, params, who, fields) => platform.mcpCalls?.record({requestId: req.id, endpoint: endpoint.name,
+    tool: params.name, project: who?.project ?? null, keyId: who?.keyId ?? null, client: who?.client ?? null,
+    userAgent: req.headers['user-agent'], args: params.arguments, ...fields});
 
   const send = (reply, status, body, headers = {}) => {
     reply.code(status).header('cache-control', 'no-store');
@@ -277,7 +284,10 @@ export function registerMcp(app, platform, {oauth}) {
       return found ? send(reply, 200, result({...found, ttlMs: TTL_MS, cacheScope: 'public'})) : failure(reply, 200, id, notFound(params.uri));
     }
     if (method === 'tools/call') {
-      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply, endpoint);
+      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) {
+        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: true});
+        return unauthorized(reply, endpoint);
+      }
       const answer = await callTool(req, endpoint, params, who, {modern: true, meta});
       return answer.error ? failure(reply, 200, id, answer.error) : send(reply, 200, result(answer.result));
     }
@@ -306,7 +316,10 @@ export function registerMcp(app, platform, {oauth}) {
     }
     if (method === 'tools/call') {
       const meta = plain(params._meta) ? params._meta : {};
-      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) return unauthorized(reply, endpoint);
+      if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) {
+        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: false});
+        return unauthorized(reply, endpoint);
+      }
       const result = await callTool(req, endpoint, params, who, {modern: false, meta});
       return result.error ? send(reply, 200, {jsonrpc: '2.0', id, error: result.error}) : answer(result.result);
     }
@@ -320,23 +333,26 @@ export function registerMcp(app, platform, {oauth}) {
 
   async function callTool(req, endpoint, params, who, {modern}) {
     const name = params.name;
-    if (endpoint.studio && typeof name === 'string' && STUDIO_TOOL_NAMES.has(name)) return callStudio(req, endpoint.studio, params, who, {modern});
+    if (endpoint.studio && typeof name === 'string' && STUDIO_TOOL_NAMES.has(name)) return callStudio(req, endpoint, params, who, {modern});
     const handler = typeof name === 'string' && Object.hasOwn(tools, name) ? tools[name] : null;
     if (!handler) return {error: rpcError(-32602, `Unknown tool: ${typeof name === 'string' ? name.slice(0, 100) : name}`)};
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
     if (!who) {
       process.stderr.write(JSON.stringify({event: 'mcp_sign_in_asked', request_id: req.id, tool: name, modern}) + '\n');
+      await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern});
       return {result: signInResult(endpoint, name)};
     }
     const started = Date.now();
     let fields;
     let image = null;
     let isError = false;
+    let crashed = false;
     try {
       ({result: fields, image = null} = await handler(params.arguments ?? {}, {...who, requestId: req.id}));
     } catch (error) {
       if (!(error instanceof GatewayError) && !(error instanceof ToolInputError)) {
         process.stderr.write(JSON.stringify({event: 'mcp_tool_failed', tool: name, name: error?.name ?? null}) + '\n');
+        crashed = true;
       }
       fields = toolError(error);
       isError = true;
@@ -347,22 +363,31 @@ export function registerMcp(app, platform, {oauth}) {
     process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: name, project: who.project, key_id: who.keyId,
       error: isError ? fields.error?.code ?? null : null, fetch_id: fields.fetch_id ?? null, batch_id: fields.batch_id ?? null,
       modern, ms: Date.now() - started}) + '\n');
+    // A page FetchX could not get is still an answer (status failed): its error code is kept too.
+    await logCall(req, endpoint, params, who, {outcome: crashed ? 'failed' : isError ? 'error' : 'ok', error: fields.error?.code ?? null,
+      status: fields.status ?? null, credits: fields.credits ?? null, fetchId: fields.fetch_id ?? null, batchId: fields.batch_id ?? null,
+      modern, ms: Date.now() - started});
     return {result: {content, structuredContent: ordered, isError}};
   }
-  // One of Studio's tools: answered here, with nothing kept about the caller.
-  async function callStudio(req, studio, params, who, {modern}) {
+  // One of Studio's tools: answered here, with nothing kept about the caller:
+  // its call-log row names no project, key or app.
+  async function callStudio(req, endpoint, params, who, {modern}) {
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
     const started = Date.now();
     let result;
+    let crashed = false;
     try {
-      result = await studio.call(params.name, params.arguments ?? {});
+      result = await endpoint.studio.call(params.name, params.arguments ?? {});
     } catch (error) {
+      crashed = true;
       process.stderr.write(JSON.stringify({event: 'mcp_tool_failed', tool: params.name, name: error?.name ?? null}) + '\n');
       const fields = {error: {code: 'internal_error', message: 'FetchX Studio could not answer.'}, next: 'Try again in a minute.'};
       result = {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError: true};
     }
     process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: params.name, project: who?.project ?? null, key_id: who?.keyId ?? null,
       error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, studio: true, modern, ms: Date.now() - started}) + '\n');
+    await logCall(req, endpoint, params, null, {studio: true, outcome: crashed ? 'failed' : result.isError ? 'error' : 'ok',
+      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, modern, ms: Date.now() - started});
     return {result};
   }
 }
