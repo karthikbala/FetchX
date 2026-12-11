@@ -1,0 +1,53 @@
+{
+  "name": "fetchx-sdk",
+  "version": "0.1.0",
+  "description": "JavaScript and TypeScript client for the FetchX API: get any public URL, rendered and unblocked, with one call.",
+  "license": "MIT",
+  "author": "FetchAll Inc.",
+  "homepage": "https://fetchx.ai/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/karthikbala/FetchX.git",
+    "directory": "clients/js-sdk"
+  },
+  "keywords": [
+    "fetchx",
+    "web scraping",
+    "crawler",
+    "headless browser",
+    "api client"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./index.d.mts",
+      "default": "./index.mjs"
+    },
+    "./connect": {
+      "types": "./connect.d.mts",
+      "default": "./connect.mjs"
+    },
+    "./openapi": {
+      "types": "./openapi.d.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./index.mjs",
+  "types": "./index.d.mts",
+  "files": [
+    "index.mjs",
+    "index.d.mts",
+    "openapi.d.ts",
+    "connect.mjs",
+    "connect.d.mts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "prepack": "node ../../scripts/build-js-sdk.mjs"
+  }
+}
