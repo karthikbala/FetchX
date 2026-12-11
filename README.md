@@ -17,6 +17,7 @@ Hosted endpoint (Streamable HTTP): **`https://mcp.fetchx.ai/mcp`**
 | --- | --- |
 | **Cursor** | Install the FetchX Studio plugin from Customize / Marketplace (`plugins/fetchx-studio/`), or add an MCP server with URL `https://mcp.fetchx.ai/mcp`. |
 | **Cline** | Follow [`llms-install.md`](llms-install.md): add a remote `streamableHttp` server pointing at that URL (OAuth, or `Authorization: Bearer $FETCHX_TOKEN`). |
+| **Gemini CLI** | `gemini extensions install https://github.com/karthikbala/FetchX` (manifest: `gemini-extension.json`). |
 | **Claude** | Claude Code: `/plugin install fetchx-studio --marketplace karthikbala/FetchX`. Claude.ai / desktop: add a connector with `https://mcp.fetchx.ai/mcp` (or `/mcp/read` for page-reading tools only). |
 
 Auth: OAuth 2.1 via FetchX Connect (preferred), or an API key from the [console](https://fetchx.ai) / Connect as `Authorization: Bearer fxk_...`. Free without sign-in: `studio_start`, `site_blocked`, `coach`, `save_recipe`. Docs: [fetchx.ai/docs/mcp](https://fetchx.ai/docs/mcp).

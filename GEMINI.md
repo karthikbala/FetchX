@@ -1,0 +1,24 @@
+# FetchX
+
+FetchX (https://fetchx.ai) is a web scraping API and web unblocker. This extension connects Gemini CLI to FetchX's hosted MCP server at `https://mcp.fetchx.ai/mcp` (Streamable HTTP).
+
+- Free, no sign-in: `studio_start`, `site_blocked`, `coach`, `save_recipe` (FetchX Studio builds web crawlers from the data the user describes).
+- Needs a FetchX account: `fetch_page`, `extract_data`, `fetch_many`, `account`. The first call that needs an account asks the user to sign in to FetchX. These tools spend workspace credits; failed pages are free.
+- To read a web page, use `fetch_page` for the page content (HTML, markdown, text, links or a screenshot) and `extract_data` to get JSON fields from it. Use `fetch_many` for up to 100 URLs at once.
+- If sign-in isn't possible, the user can add a FetchX API key (`fxk_...`) as a Bearer header in their own `settings.json`, or set it in the environment and reference it there:
+
+  ```json
+  {
+    "mcpServers": {
+      "fetchx": {
+        "httpUrl": "https://mcp.fetchx.ai/mcp",
+        "headers": { "Authorization": "Bearer ${FETCHX_TOKEN}" }
+      }
+    }
+  }
+  ```
+
+  A server named `fetchx` in `settings.json` replaces the one from this extension. Never ask the user to paste an API key into the chat.
+- Only fetch pages the user asked for or that their task needs.
+
+Docs: https://fetchx.ai/docs/mcp. Help: hello@fetchx.ai
