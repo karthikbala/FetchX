@@ -314,6 +314,8 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
           { kind: 'text', text: 'FetchX serves FetchX Studio as an MCP server at `' + mcpUrl + '` (streamable HTTP). Studio’s tools build web crawlers: an agent that can run commands on your computer (Claude Code, Codex, Cowork) gets the Studio kit, which builds and verifies the crawler there, from your own connection, for free. They need no sign-in.' },
           { kind: 'text', text: 'FetchX’s tools read pages through FetchX, so they spend your workspace’s credits. The first time one is used, your agent asks you to sign in to FetchX with OAuth: you approve it once on FetchX’s Connect page, and it gets its own project in your workspace, spending your workspace’s credits within any daily or monthly limit you set there. Nothing to copy or paste.' },
           { kind: 'text', text: 'Every tool call is a normal FetchX request: charged only when it gets the page, at the price of the step that got it, and listed in the app’s project in the console. Revoke the app’s key in the console to disconnect it.' },
+          { kind: 'text', text: 'Listed in the Official MCP Registry as `ai.fetchx/fetchx-studio`, and on Glama.' },
+          { kind: 'link', label: 'FetchX Studio on Glama', href: 'https://glama.ai/mcp/connectors/ai.fetchx/fetchx-studio' },
         ],
       },
       {
