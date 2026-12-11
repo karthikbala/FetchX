@@ -27,7 +27,9 @@ test('the public price table shows each step, captcha, traffic, extraction and t
   assert.deepEqual(view.steps.browser, {credits: 12, residential: false, browser: true, route_classes: ['direct', 'datacenter'], included_mb: null});
   assert.deepEqual(view.steps.http_residential, {credits: 5, residential: true, browser: false, route_classes: ['residential'], included_mb: 1});
   assert.equal(view.steps.browser_residential.included_mb, 8);
-  assert.deepEqual([view.captcha, view.traffic], [{credits: 10}, {credits_per_mb: 5}]);
+  assert.deepEqual([view.captcha, view.cache, view.traffic], [{credits: 10}, {credits: 1}, {credits_per_mb: 5}]);
+  assert.equal(priceOf(prices({}), {step: 'cache'}), 1, 'a cached page: nothing sent, no traffic or captcha');
+  assert.throws(() => prices({pricing: {cache: -1}}), {code: 'pricing_configuration_invalid'});
   assert.deepEqual(view.extract, {credits: 10, unit_tokens: 25_000, max_tokens: 150_000, max_credits: 60});
   assert.equal(view.trial_credits, 500);
   // The trial is the billing.trialCredits budget; an invalid policy shows none rather than failing.

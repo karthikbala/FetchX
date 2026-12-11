@@ -525,6 +525,15 @@ console.log(result.status, result.error?.next ?? result.data.markdown);` }] },
         ],
       },
       {
+        id: 'cache',
+        title: 'Answers from the cache',
+        blocks: [
+          { kind: 'text', text: 'A page you read a moment ago need not be fetched again. Set `max_age_seconds` and FetchX answers from your project’s own newest result for the same request, if it finished at most that many seconds ago, for 1 credit instead of the step’s price. The answer carries `cached` (`fetch_id`, `fetched_at`, `age_seconds`), has no attempts, and its `credits.breakdown.step` is `cache`. With no fresh result, the page is fetched as usual and becomes the one later requests are answered from.' },
+          { kind: 'text', text: 'The earlier request must match in everything that shapes the page: the URL, headers, `render`, `formats`, `only_main_content`, `extract`, `country`, `route`, `login`, `wait_for`, `scroll` and the like. `max_credits`, `timeout_ms`, `max_attempts`, `async`, `webhook_url`, `tags` and `idempotency_key` may differ. Only a GET with no body, actions, capture or secrets, not made with `store: false` and not a next page, is answered from the cache; any other request with `max_age_seconds` is fetched and says so in `warnings` (`not_cached`). Results are kept 7 days, so `max_age_seconds` goes up to 604800. Leave it out (or send 0) to always fetch. Another project never sees your results.' },
+          { kind: 'code', title: 'Read a page at most an hour old', snippets: [{ label: 'JSON', language: 'json', code: json({ url: 'https://shop.example.com/category/lamps', formats: ['markdown'], max_age_seconds: 3600 }) }] },
+        ],
+      },
+      {
         id: 'traffic',
         title: 'What a browser downloads',
         blocks: [
@@ -868,7 +877,7 @@ with sync_playwright() as p:
         id: 'charging',
         title: 'How charging works',
         blocks: [
-          { kind: 'text', text: 'When a request is admitted, FetchX reserves up to `max_credits` or the price of the most expensive step it might use. If the balance cannot cover the cheapest step, the request is refused with 402 before anything is sent. On success it charges the price of the step that got the data, plus 10 for a solved captcha, plus 5 per MB of residential transfer beyond the first 1 MB (HTTP) or 5 MB (browser), plus 10 per started 25,000 tokens of page text read for `extract`, and releases the rest. Failed requests, uncertain ones, pages without what `expect` asked for and every earlier failed step cost nothing.' },
+          { kind: 'text', text: 'When a request is admitted, FetchX reserves up to `max_credits` or the price of the most expensive step it might use. If the balance cannot cover the cheapest step, the request is refused with 402 before anything is sent. On success it charges the price of the step that got the data, plus 10 for a solved captcha, plus 5 per MB of residential transfer beyond the first 1 MB (HTTP) or 5 MB (browser), plus 10 per started 25,000 tokens of page text read for `extract`, and releases the rest. A page answered from the cache (`max_age_seconds`) costs 1 credit and nothing else. Failed requests, uncertain ones, pages without what `expect` asked for and every earlier failed step cost nothing.' },
           { kind: 'text', text: 'Every answer carries `credits`: `charged`, `max` (what was reserved), `balance` (what the workspace has left, for all of its projects) and, on success, a `breakdown` of the step price, captcha credits, traffic in MB, the MB included and the traffic credits. A browser page that costs far more than its step is paying for traffic: `block_resources` (on by default) cuts the images, video and fonts out of it.' },
           { kind: 'text', text: 'To read traffic, use `credits.breakdown.traffic_mb`: what the step that got the data moved, the figure a success is charged on. Each attempt’s own traffic, failed ones included, is `attempts[].wire_bytes`. A result has no `usage` field; `GET /v1/usage` gives a project’s totals over a period.' },
           { kind: 'text', text: 'Scrolling within a page has no fee, but what it loads counts as transfer. Each next page (`POST /v1/fetch/{id}/next`) and each item of a batch is a request of its own, charged the same way: only when it succeeds, at the price of the step that got it.' },

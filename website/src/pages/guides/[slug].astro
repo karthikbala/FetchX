@@ -2,7 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import ContentCode from '../../components/content/ContentCode.astro';
 import ContentCTA from '../../components/content/ContentCTA.astro';
-import { guides, contentDate, contentAuthor } from '../../data/marketing-content';
+import { guides, contentDate, contentDateLabel, contentAuthor } from '../../data/marketing-content';
 import '../../styles/content.css';
 export function getStaticPaths() {
   return guides.map((page) => ({ params: { slug: page.slug }, props: { page } }));
@@ -11,7 +11,7 @@ const { page } = Astro.props;
 ---
 <Layout title={page.title} description={page.description} active="resources" breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Resources', path: '/resources' }, { name: page.name, path: '/guides/' + page.slug }]} article={{ headline: page.name, datePublished: contentDate, dateModified: contentDate }}>
   <div class="content-page container">
-    <header class="content-guide-hero"><a class="content-kicker content-back" href="/resources">← RESOURCES / {page.category}</a><h1>{page.name}</h1><p class="content-lead">{page.description}</p><div class="content-byline"><span>{contentAuthor}</span><span><time datetime={contentDate}>2 November 2026</time></span><span>{page.readTime}</span><span class="content-draft">DRAFT / DESIGN PREVIEW</span></div></header>
+    <header class="content-guide-hero"><a class="content-kicker content-back" href="/resources">← RESOURCES / {page.category}</a><h1>{page.name}</h1><p class="content-lead">{page.description}</p><div class="content-byline"><span>{contentAuthor}</span><span>Updated <time datetime={contentDate}>{contentDateLabel}</time></span><span>{page.readTime}</span></div></header>
     <div class="content-article-layout">
       <aside class="content-toc"><span class="content-kicker">ON THIS PAGE</span><nav aria-label="Guide sections"><a href="#direct-answer">The direct answer</a>{page.sections.map((section) => <a href={'#' + section.id}>{section.title}</a>)}</nav><a class="content-text-link" href="/docs">API documentation <span aria-hidden="true">↗</span></a></aside>
       <article class="content-article">

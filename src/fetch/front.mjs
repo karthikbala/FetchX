@@ -21,7 +21,7 @@ import {randomBytes, randomUUID} from 'node:crypto';
 import {GatewayError, fail} from '../policy.mjs';
 import {keyLimitError, keyLimitState, keyLineage, publicLimits} from './key-limits.mjs';
 import {Sealer} from '../crypto.mjs';
-import {STEPS, extractCredits, priceOf, priceParts, worstCaseOf} from '../billing/ledger.mjs';
+import {BILLED_STEPS, STEPS, extractCredits, priceOf, priceParts, worstCaseOf} from '../billing/ledger.mjs';
 import {budget} from '../budgets.mjs';
 import {blockedHosts, explainUrlRefusal} from './destination.mjs';
 
@@ -334,7 +334,7 @@ export class FetchFront {
       if (!current || current.kind !== 'fetch' || (tenant !== undefined && current.project !== tenant)) return null;
       if (current.status !== 'pending') return current;
       let charged = 0;
-      const step = status === 'succeeded' && STEPS.includes(usage?.step) ? usage.step : null;
+      const step = status === 'succeeded' && BILLED_STEPS.includes(usage?.step) ? usage.step : null;
       const captcha = step !== null && usage.captcha_solved === true;
       const wireBytes = step !== null && Number.isSafeInteger(usage.wire_bytes) && usage.wire_bytes >= 0 ? usage.wire_bytes : null;
       // The page text read for extract; a request with extract whose job read
@@ -428,7 +428,7 @@ export class FetchFront {
   // How the price of the step that got the data adds up (shown for unmetered
   // projects too, which are not charged it). Null unless the job succeeded.
   #breakdownOf(settlement) {
-    if (settlement?.status !== 'succeeded' || !STEPS.includes(settlement.step) || settlement.wire_bytes === null
+    if (settlement?.status !== 'succeeded' || !BILLED_STEPS.includes(settlement.step) || settlement.wire_bytes === null
       || settlement.wire_bytes === undefined) return null;
     return priceParts(this.ledger.prices, {step: settlement.step, captchaSolved: settlement.captcha, wireBytes: Number(settlement.wire_bytes),
       extractTokens: settlement.extract_tokens === null || settlement.extract_tokens === undefined ? null : Number(settlement.extract_tokens)});

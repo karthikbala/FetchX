@@ -15,6 +15,8 @@
 // and reports `extract_tokens` (default 1000) of page text read;
 // `extract_unavailable` (a reason) refuses the job with 503, as the engine does
 // when extraction can't run.
+// `cached` ({fetch_id, fetched_at, age_seconds}) answers the job from the
+// cache, as the engine does for max_age_seconds: usage step cache, no attempt.
 // With `capture`, a job records `network` (calls as the engine stores them, by
 // default the page's document and one JSON call) and is read through the
 // /network routes; capture without a browser (render: never, not GET) is refused.
@@ -135,14 +137,16 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     if (data && job.deleted) data.content_expired = true;
     else if (data && includeBody && (job.request.formats ?? ['body']).includes('body')) Object.assign(data, {body: job.body, body_encoding: 'utf-8'});
     return {...base, data, challenge: job.challenge, attempts: job.attempts, skipped: job.skipped, fixes: [], error: job.error,
-      warnings: job.warnings ?? [], ...(captured(job) ? {network: networkView(job)} : {}), ...(job.request.secrets ? {secrets_used: job.secrets_used ?? []} : {})};
+      warnings: job.warnings ?? [], ...(captured(job) ? {network: networkView(job)} : {}), ...(job.request.secrets ? {secrets_used: job.secrets_used ?? []} : {}),
+      ...(job.cached ? {cached: job.cached} : {})};
   };
   const envelope = (job, options) => ({job: view(job, options), tenant: job.tenant, usage: job.usage, webhook_url: job.webhook_url,
     deadline: job.deadline});
 
   function finish(job, outcome, allowed) {
-    const step = outcome.step ?? (outcome.planned ?? plannedFor(job.request)).find(tier => !allowed || allowed.has(tier));
-    const blocked = allowed && !allowed.has(step);
+    const cached = outcome.cached ?? null;
+    const step = cached ? 'cache' : outcome.step ?? (outcome.planned ?? plannedFor(job.request)).find(tier => !allowed || allowed.has(tier));
+    const blocked = !cached && allowed && !allowed.has(step);
     const succeeded = !blocked && (outcome.status ?? 'succeeded') === 'succeeded';
     const transport = step.startsWith('browser') ? 'browser' : 'http';
     const routeClass = step.endsWith('_residential') ? 'residential' : 'direct';
@@ -180,7 +184,8 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
         body: job.body}, {url: new URL('/api/items?page=1', job.request.url).href, body: '{"items":[{"name":"Lamp"}]}'}])
         .map((extra, n) => call(n + 1, extra)).map(entry => ({...entry, response_bytes: entry.body === null ? 0 : Buffer.byteLength(entry.body)}));
     }
-    job.attempts = blocked ? [] : [{transport, class: routeClass, country: null, result: succeeded ? 'success' : outcome.error_code ?? 'blocked',
+    job.cached = cached;
+    job.attempts = blocked || cached ? [] : [{transport, class: routeClass, country: null, result: succeeded ? 'success' : outcome.error_code ?? 'blocked',
       status_code: job.data.status_code, wire_bytes: outcome.wire_bytes ?? 1000, ...(outcome.sign_in ? {sign_in: outcome.sign_in} : {})}];
     job.skipped = blocked ? [{transport, class: routeClass, country: null, reason: 'over_max_credits'}] : [];
     if (job.request.secrets) job.secrets_used = outcome.secrets_used ?? Object.keys(job.request.secrets).sort();
@@ -188,7 +193,7 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     job.challenge = outcome.challenge ?? null;
     job.error = succeeded ? null : {code: outcome.error_code ?? 'blocked', message: 'The site refused every route FetchX was allowed to try.',
       next: outcome.next ?? {action: 'retry_later', retry_with_new_key: true, detail: 'Retry later.'}};
-    job.usage = succeeded ? {step, captcha_solved: outcome.captcha === true, wire_bytes: outcome.wire_bytes ?? 1000,
+    job.usage = cached ? {step, captcha_solved: false, wire_bytes: 0} : succeeded ? {step, captcha_solved: outcome.captcha === true, wire_bytes: outcome.wire_bytes ?? 1000,
       ...(extracted ? {extract: {page_tokens: outcome.extract_tokens ?? 1000, calls: 2}} : {})} : null;
     outbox.push(job.id);
   }

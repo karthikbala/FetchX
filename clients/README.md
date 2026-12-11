@@ -36,6 +36,8 @@ The hosted helper is published as [connect-client.mjs](https://fetchx.ai/connect
 
 Both clients wrap the [OpenAPI contract](../docs/openapi.json): one method per endpoint. JavaScript runs anywhere `fetch` exists and ships TypeScript types generated from the contract. Python needs `httpx`.
 
+The JavaScript client is also the npm package [`fetchx-sdk`](js-sdk/README.md) (`npm install fetchx-sdk`, then `import {FetchXClient} from 'fetchx-sdk'`, and `fetchx-sdk/connect` for Connect). `npm publish` in `clients/js-sdk` copies `javascript.mjs`, `connect.mjs` and their types in first (`scripts/build-js-sdk.mjs`).
+
 ```js
 import {FetchXClient} from './clients/javascript.mjs';
 
