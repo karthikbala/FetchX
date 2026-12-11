@@ -10,7 +10,7 @@ export interface BenchmarkFigures {
 export interface BenchmarkCategory extends BenchmarkFigures { id: string; name: string; description: string; sites: string[] }
 export interface Benchmark {
   published: true;
-  run: { started_at: string; finished_at: string; api: string; release: string | null; rounds: number; requests: number;
+  run: { started_at: string; finished_at: string; api: string; release: string | null; rounds: number; requests: number; unresolved?: number;
     usd_per_credit: number; pack: { credits: number; usd: number } };
   overall: BenchmarkFigures;
   categories: BenchmarkCategory[];

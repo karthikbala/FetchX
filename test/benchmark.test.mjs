@@ -36,6 +36,9 @@ test('the summary spreads every charge over the pages read, per category and ove
   const summary = summarize(rows, {pages: [page], startedAt: 's', finishedAt: 'f', api: 'https://app.fetchx.ai', release: 'r', rounds: 4,
     usdPerCredit: 20 / 150_000, pack: {credits: 150_000, usd: 20}});
   assert.equal(summary.overall.read, 2);
+  const withLost = summarize([...rows, {...score(page, null, {latencyS: 400, http: 0}), unresolved: true}], {pages: [page], startedAt: 's',
+    finishedAt: 'f', api: 'a', release: null, rounds: 4, usdPerCredit: 20 / 150_000, pack: {credits: 150_000, usd: 20}});
+  assert.deepEqual([withLost.run.requests, withLost.run.unresolved, withLost.overall.read_pct], [4, 1, 50], 'a lost answer is counted apart');
   assert.equal(summary.overall.read_pct, 50);
   assert.equal(summary.overall.p50_s, 15);
   assert.equal(summary.overall.credits_per_read, 45, '90 credits charged (one for a page that was not read) over 2 pages read');

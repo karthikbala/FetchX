@@ -71,9 +71,12 @@ function figures(rows, usdPerCredit) {
 
 // The published summary: per category and overall, with how the run was made.
 // Pages are named in `pages` (the method); results are per category only.
-export function summarize(rows, {pages, startedAt, finishedAt, api, release, rounds, usdPerCredit, pack}) {
+// A request with no final answer (unresolved: its cost unknown) is left out
+// of every figure and counted apart, so it can neither pass nor cheapen a run.
+export function summarize(all, {pages, startedAt, finishedAt, api, release, rounds, usdPerCredit, pack}) {
+  const rows = all.filter(row => !row.unresolved);
   return {
-    run: {started_at: startedAt, finished_at: finishedAt, api, release, rounds, requests: rows.length,
+    run: {started_at: startedAt, finished_at: finishedAt, api, release, rounds, requests: rows.length, unresolved: all.length - rows.length,
       usd_per_credit: usdPerCredit, pack},
     overall: figures(rows, usdPerCredit),
     categories: CATEGORIES.map(category => ({...category, ...figures(rows.filter(row => row.category === category.id), usdPerCredit),

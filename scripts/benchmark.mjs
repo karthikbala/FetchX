@@ -123,7 +123,7 @@ async function fetchPage(body) {
     }
     break;
   }
-  if (!answer) return {answer: null, http: 0, latencyS: (Date.now() - started) / 1000};
+  if (!answer) return {answer: null, http: 0, latencyS: (Date.now() - started) / 1000, unresolved: true};
   let {json} = answer;
   // Still running: read it until it is done.
   while (json?.status === 'pending' && Date.now() - started < 6 * 60_000) {
@@ -133,7 +133,10 @@ async function fetchPage(body) {
       if (polled.json?.id) json = polled.json;
     } catch { /* try again */ }
   }
-  return {answer: json, http: answer.status, latencyS: (Date.now() - started) / 1000};
+  // No job we could read to its end (every answer lost, or still pending):
+  // it may still have run and been charged.
+  const unresolved = !json?.id ? answer.status >= 500 || answer.status === 429 : json.status === 'pending';
+  return {answer: json, http: answer.status, latencyS: (Date.now() - started) / 1000, unresolved};
 }
 
 const health = await fetch(`${api}/healthz`).then(response => response.json()).catch(() => ({}));
@@ -150,11 +153,20 @@ for (let round = 1; round <= rounds && !stopped; round++) {
       stopped = true;
       break;
     }
-    const {answer, http, latencyS} = await fetchPage(request(page, round));
-    const row = {round, ...score(page, answer, {latencyS, http})};
+    const {answer, http, latencyS, unresolved} = await fetchPage(request(page, round));
+    const row = {round, ...score(page, answer, {latencyS, http}), ...(unresolved ? {unresolved: true} : {})};
     rows.push(row);
     spent += row.credits;
     await appendFile(join(dir, 'results.jsonl'), `${JSON.stringify(row)}\n`);
+    // Its outcome is unknown, so it may have cost its whole ceiling: count
+    // that against the budget and stop, rather than send more on a guess.
+    if (unresolved) {
+      spent += PAGE_CEILING - row.credits;
+      console.log(`stopped: ${page.id} round ${round} has no final answer (idempotency key ${request(page, round).idempotency_key}); `
+        + 'read it with GET /v1/fetch before running again. Its ceiling counts as spent.');
+      stopped = true;
+      break;
+    }
     console.log(`r${round} ${page.id.padEnd(14)} ${row.read ? 'read' : 'MISS'} ${String(row.latency_s).padStart(6)} s ${String(row.credits).padStart(4)} cr ${row.step ?? ''} ${row.why ?? ''}`);
   }
 }
