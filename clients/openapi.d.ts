@@ -760,6 +760,11 @@ export interface components {
              * @default false
              */
             only_main_content?: boolean;
+            /**
+             * @description Answer from this project’s own earlier result for the same request when it finished at most this many seconds ago, instead of fetching the page again. The answer costs the cache price (GET /v1/prices, cache.credits: 1 credit) whatever step first got the page, carries `cached`, and has no attempts. The earlier request must match in everything that shapes the page (url, headers, render, formats, only_main_content, extract, country, route, login, wait_for, scroll and the like); max_credits, timeout_ms, max_attempts, async, webhook_url, tags and idempotency_key may differ. Only a GET with no body, actions, capture or secrets, not made with store: false and not a next page, is answered from the cache or kept for it; any other request with max_age_seconds is fetched as usual and says so in warnings (not_cached). Results are kept 7 days, so at most 604800. 0 (the default): always fetch.
+             * @default 0
+             */
+            max_age_seconds?: number;
             /** @description In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page’s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. A file the page asks for again after it was held back three times loads, since a page that retries it needs it. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot. */
             block_resources?: boolean;
             /** @description What the page must show to be the content you want. Every condition given must hold, or the step is not a success: auto mode tries a browser, then one fresh IP, and a request that never gets it fails with content_missing and is not charged. A browser waits up to 10 s for the selector after the page settles. A real 404 or 410 is the site’s answer and is not checked. */
@@ -948,6 +953,14 @@ export interface components {
             network?: components["schemas"]["NetworkSummary"] | null;
             /** @description Only on a request made with secrets: the names of those FetchX typed (fill_secret) or sent (a placeholder), sorted by name. Values never appear anywhere. */
             secrets_used?: string[];
+            /** @description Only on a result answered from the cache (max_age_seconds): the earlier fetch whose result this is, when it finished, and how old it was when this request was answered. Nothing was sent to the site, so attempts is empty and credits.breakdown.step is cache. */
+            cached?: {
+                /** Format: uuid */
+                fetch_id: string;
+                /** Format: date-time */
+                fetched_at: string;
+                age_seconds: number;
+            };
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
         };
@@ -968,7 +981,7 @@ export interface components {
         /** @description charged = step_credits + captcha_credits + traffic_credits + extract_credits, capped at max. */
         CreditBreakdown: {
             /** @enum {string} */
-            step: "http" | "http_residential" | "browser" | "browser_residential";
+            step: "http" | "http_residential" | "browser" | "browser_residential" | "cache";
             /** @description The step’s price. */
             step_credits: number;
             /** @description For a captcha solved on the page, else 0. */
@@ -1216,10 +1229,10 @@ export interface components {
         /** @description Something worth changing about a request that still worked. */
         Warning: {
             /**
-             * @description timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out.
+             * @description timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out. not_cached: the request asked for max_age_seconds but is not one the cache can answer (only a GET with no body, actions, capture or secrets, not made with store: false and not a next page), so it was fetched as usual.
              * @enum {string}
              */
-            code: "timeout_tight";
+            code: "timeout_tight" | "not_cached";
             message: string;
             timeout_ms?: number;
             elapsed_ms?: number;
@@ -1279,7 +1292,7 @@ export interface components {
             };
             by_step: {
                 /** @enum {string} */
-                step: "http" | "http_residential" | "browser" | "browser_residential" | "browser_session" | "browser_session_residential";
+                step: "http" | "http_residential" | "browser" | "browser_residential" | "browser_session" | "browser_session_residential" | "cache";
                 requests: number;
                 credits: number;
             }[];
@@ -2023,6 +2036,10 @@ export interface components {
             };
             captcha: {
                 /** @description Added for each captcha solved on a browser step that succeeded. */
+                credits: number;
+            };
+            cache: {
+                /** @description The price of a result answered from the cache (max_age_seconds), whatever step first got the page. */
                 credits: number;
             };
             traffic: {

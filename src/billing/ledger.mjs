@@ -19,6 +19,11 @@ export const STEPS = Object.freeze(['http', 'http_residential', 'browser', 'brow
 // A browser session (fetch/browser-sessions.mjs) is billed once, when it ends,
 // at a flat price per route class (plus residential traffic).
 export const SESSION_STEPS = Object.freeze(['browser_session', 'browser_session_residential']);
+// An answer from the cache (max_age_seconds): the project's own earlier
+// result, copied, with nothing sent to the site. Engine contract 1.24.
+export const CACHE_STEP = 'cache';
+// Every step a successful fetch can be billed at.
+export const BILLED_STEPS = Object.freeze([...STEPS, CACHE_STEP]);
 export const DEFAULT_PRICES = Object.freeze({
   http: 1,
   http_residential: 5,
@@ -27,6 +32,8 @@ export const DEFAULT_PRICES = Object.freeze({
   browser_session: 10,
   browser_session_residential: 25,
   captcha: 10,
+  // Karthik chose 1 credit per cached page (2026-12-11), like Firecrawl's maxAge hit.
+  cache: 1,
   // Residential bandwidth is paid per GB, so large pages pay for it.
   residential_included_mb: {http_residential: 1, browser_residential: 5, browser_session_residential: 5},
   residential_overage_per_mb: 5,
@@ -42,7 +49,7 @@ export function prices(config) {
   const custom = config?.pricing ?? {};
   const merged = {...DEFAULT_PRICES, ...custom,
     residential_included_mb: {...DEFAULT_PRICES.residential_included_mb, ...custom.residential_included_mb}};
-  for (const key of [...STEPS, ...SESSION_STEPS, 'captcha', 'residential_overage_per_mb', 'extract']) {
+  for (const key of [...BILLED_STEPS, ...SESSION_STEPS, 'captcha', 'residential_overage_per_mb', 'extract']) {
     if (!Number.isSafeInteger(merged[key]) || merged[key] < 0 || merged[key] > 100_000) fail('pricing_configuration_invalid', 500);
   }
   for (const key of ['extract_unit_tokens', 'extract_max_tokens']) {
@@ -114,6 +121,8 @@ export function pricesView(table, trial) {
       residential: step('browser_session_residential', true, true, ['residential']),
     },
     captcha: {credits: table.captcha},
+    // A page answered from the cache (max_age_seconds), whatever step first got it.
+    cache: {credits: table.cache},
     traffic: {credits_per_mb: table.residential_overage_per_mb},
     extract: {credits: table.extract, unit_tokens: table.extract_unit_tokens, max_tokens: table.extract_max_tokens,
       max_credits: extractCredits(table, table.extract_max_tokens)},

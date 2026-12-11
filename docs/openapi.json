@@ -3340,6 +3340,9 @@
            "captcha": {
             "credits": 10
            },
+           "cache": {
+            "credits": 1
+           },
            "traffic": {
             "credits_per_mb": 5
            },
@@ -8235,6 +8238,13 @@
       "default": false,
       "description": "markdown and text hold only the page’s main content: its <main> or its one article when that holds the words, else the page without its header, footer, navigation, sidebars, cookie and newsletter boxes, share bars and breadcrumbs. Useful when the text goes to a model. Nothing that holds most of the page’s words is dropped, and a page left with almost none is returned whole. links, metadata and body still come from the whole page."
      },
+     "max_age_seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 604800,
+      "default": 0,
+      "description": "Answer from this project’s own earlier result for the same request when it finished at most this many seconds ago, instead of fetching the page again. The answer costs the cache price (GET /v1/prices, cache.credits: 1 credit) whatever step first got the page, carries `cached`, and has no attempts. The earlier request must match in everything that shapes the page (url, headers, render, formats, only_main_content, extract, country, route, login, wait_for, scroll and the like); max_credits, timeout_ms, max_attempts, async, webhook_url, tags and idempotency_key may differ. Only a GET with no body, actions, capture or secrets, not made with store: false and not a next page, is answered from the cache or kept for it; any other request with max_age_seconds is fetched as usual and says so in warnings (not_cached). Results are kept 7 days, so at most 604800. 0 (the default): always fetch."
+     },
      "block_resources": {
       "type": "boolean",
       "description": "In a browser, do not download images, video, audio or web fonts on the page. They carry none of the text but a good part of a rendered page’s traffic, and residential traffic past the included megabytes is charged per MB; the text and every image URL stay in the page. Captcha widgets still load theirs. A file the page asks for again after it was held back three times loads, since a page that retries it needs it. On a site whose bot protection has walled FetchX, and on any attempt after a wall, the browser loads everything anyway, since a bot check can notice an image or font that never loads. Defaults to true, or false when formats has screenshot."
@@ -8781,6 +8791,30 @@
       },
       "description": "Only on a request made with secrets: the names of those FetchX typed (fill_secret) or sent (a placeholder), sorted by name. Values never appear anywhere."
      },
+     "cached": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "fetch_id",
+       "fetched_at",
+       "age_seconds"
+      ],
+      "description": "Only on a result answered from the cache (max_age_seconds): the earlier fetch whose result this is, when it finished, and how old it was when this request was answered. Nothing was sent to the site, so attempts is empty and credits.breakdown.step is cache.",
+      "properties": {
+       "fetch_id": {
+        "type": "string",
+        "format": "uuid"
+       },
+       "fetched_at": {
+        "type": "string",
+        "format": "date-time"
+       },
+       "age_seconds": {
+        "type": "integer",
+        "minimum": 0
+       }
+      }
+     },
      "request_id": {
       "type": "string",
       "pattern": "^req_[0-9a-f]{24}$",
@@ -8851,7 +8885,8 @@
        "http",
        "http_residential",
        "browser",
-       "browser_residential"
+       "browser_residential",
+       "cache"
       ]
      },
      "step_credits": {
@@ -9658,9 +9693,10 @@
      "code": {
       "type": "string",
       "enum": [
-       "timeout_tight"
+       "timeout_tight",
+       "not_cached"
       ],
-      "description": "timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out."
+      "description": "timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this site's requests like it usually do (9 in 10 of its recent successful ones took that long). Send suggested_timeout_ms or more so the next one does not run out. not_cached: the request asked for max_age_seconds but is not one the cache can answer (only a GET with no body, actions, capture or secrets, not made with store: false and not a next page), so it was fetched as usual."
      },
      "message": {
       "type": "string"
@@ -9906,7 +9942,8 @@
           "browser",
           "browser_residential",
           "browser_session",
-          "browser_session_residential"
+          "browser_session_residential",
+          "cache"
          ]
         },
         "requests": {
@@ -12263,6 +12300,7 @@
      "steps",
      "browser_sessions",
      "captcha",
+     "cache",
      "traffic",
      "extract",
      "packs",
@@ -12311,6 +12349,20 @@
         "type": "integer",
         "minimum": 0,
         "description": "Added for each captcha solved on a browser step that succeeded."
+       }
+      }
+     },
+     "cache": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "credits"
+      ],
+      "properties": {
+       "credits": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "The price of a result answered from the cache (max_age_seconds), whatever step first got the page."
        }
       }
      },

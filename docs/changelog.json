@@ -9,11 +9,15 @@
     {
       "version": "1.30.0",
       "date": "2026-12-11",
-      "title": "Main-content markdown; requests that keep failing the same way are answered at once, unbilled",
+      "title": "Main-content markdown and answers from the cache; requests that keep failing the same way are answered at once, unbilled",
       "changes": [
         {
           "type": "added",
           "text": "only_main_content (optional, default false): markdown and text hold only the page's main content, without its header, footer, navigation, sidebars, cookie and newsletter boxes. links, metadata and body still come from the whole page."
+        },
+        {
+          "type": "added",
+          "text": "max_age_seconds (optional, 0 to 604800, default 0): answer from this project's own earlier result for the same request when it finished at most that many seconds ago, instead of fetching the page again. Such a result costs 1 credit (GET /v1/prices cache.credits), carries cached (fetch_id, fetched_at, age_seconds) and has no attempts; credits.breakdown.step and usage by_step say cache. Only a GET with no body, actions, capture or secrets, not made with store: false and not a next page, is answered from the cache; any other request with max_age_seconds is fetched as usual with a not_cached warning."
         },
         {
           "type": "added",

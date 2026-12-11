@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FetchX engine private API",
-    "version": "1.23",
+    "version": "1.24",
     "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix. More challenges (1.22): in the browser FetchX also solves GeeTest (v4) and Lemin widgets, AWS WAF's CAPTCHA page and reCAPTCHA Enterprise widgets (2Captcha), solves a form's shown captcha before the click or Enter that sends the form (Action), and holds down HUMAN (PerimeterX)'s Press & Hold button itself (no solver, not billed as a captcha); ActionResult.captcha.type adds geetest, lemin and aws_waf, and allow_hosts lets GeeTest's and Lemin's widget hosts through as it does the other widgets'. Token logins (1.23): a tenant may save a site's OAuth refresh token instead of a password (LoginInput kind oauth: token_endpoint, client_id, refresh_token, send_to), which a person got by signing in to the site themselves. A job whose URL is on one of the login's send_to hosts swaps it at the token address for an access token (plain HTTPS, one swap at a time per login, the new refresh token the site hands back saved before the access token is used; not an attempt and never billed), and sends the access token in one header (Authorization: Bearer by default) to those hosts only: over HTTP on each hop it covers, and in a browser only on a data request's call made from its page, which then follows no redirect. A refused refresh token sets the login aside (Login status rejected, error login_failed with next.action update_login); a page that refuses the access token (HTTP 401 or a sign-in page) ends the job with login_failed and the access token is dropped. A request's own secret in a header ({{secret.name}}) goes the same way in a browser: on a data request's call made from its page, to its origins only; and over HTTP it goes again on another route after a bot wall refused the attempt that sent it."
   },
   "security": [
@@ -4040,9 +4040,10 @@
           "code": {
             "type": "string",
             "enum": [
-              "timeout_tight"
+              "timeout_tight",
+              "not_cached"
             ],
-            "description": "timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this host's requests like it usually do (9 in 10 of its recent successes took that long); send suggested_timeout_ms to leave room."
+            "description": "timeout_tight: the request succeeded but took at least 80% of its timeout_ms, or this host's requests like it usually do (9 in 10 of its recent successes took that long); send suggested_timeout_ms to leave room. not_cached: the request asked for max_age_seconds but is not one the cache can answer (not a GET without body, actions, capture or secrets, made with store: false, or a next page), so it was fetched as usual."
           },
           "message": {
             "type": "string"
@@ -4232,6 +4233,12 @@
             "default": [
               "body"
             ]
+          },
+          "max_age_seconds": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "maximum": 604800,
+            "description": "Answer from this project\u2019s own earlier result for the same request when it finished at most this many seconds ago, instead of fetching the page again: the answer carries `cached` and its usage step is cache. Only a GET with no body, actions, capture or secrets, not made with store: false and not a next page, is answered from the cache or kept for it. The earlier request must match in everything that shapes the page (url, headers, render, formats, only_main_content, extract, country, route, login, wait_for, scroll and the like); max_credits, timeout_ms, max_attempts, async, webhook_url, tags and idempotency_key may differ. Content is kept 7 days, so at most 604800. 0 or null (the default): always fetch."
           },
           "only_main_content": {
             "type": "boolean",
@@ -4611,6 +4618,17 @@
               "type": "string"
             },
             "description": "Only on a request made with secrets: the names of those that were typed (fill_secret) or sent (a placeholder), sorted by name. Values never appear anywhere."
+          },
+          "cached": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["fetch_id", "fetched_at", "age_seconds"],
+            "description": "Only on an answer from the cache (max_age_seconds): the earlier request whose result this is, when it finished, and how old it was then. Nothing was sent to the site, so attempts is empty.",
+            "properties": {
+              "fetch_id": {"type": "string", "format": "uuid"},
+              "fetched_at": {"type": "string", "format": "date-time"},
+              "age_seconds": {"type": "integer", "minimum": 0}
+            }
           }
         },
         "description": "The caller-facing view of a job. The platform adds `credits` and returns it as the public FetchResult."
@@ -4677,7 +4695,11 @@
         "description": "What a successful job used; the platform prices it. Null for a failed or pending job, which is never billed.",
         "properties": {
           "step": {
-            "$ref": "#/components/schemas/Step"
+            "description": "The step that got the data, or cache for an answer from the cache (max_age_seconds), which sent nothing to the site. Contract 1.24 adds cache: a platform must price it before an engine that sends it goes live.",
+            "anyOf": [
+              {"$ref": "#/components/schemas/Step"},
+              {"type": "string", "enum": ["cache"]}
+            ]
           },
           "captcha_solved": {
             "type": "boolean"

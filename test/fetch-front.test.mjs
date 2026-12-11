@@ -92,6 +92,28 @@ test('prices come from the platform: residential, browser, captcha and bandwidth
   assert.equal(await balance(store), 45);
 });
 
+test('an answer from the cache (max_age_seconds) is charged the cache price, 1 credit, and says where it came from', {skip}, async t => {
+  const store = await openStore();
+  t.after(() => store.close());
+  const cached = {fetch_id: '00000000-0000-4000-8000-0000000000c1', fetched_at: '2026-12-11T05:00:00.000Z', age_seconds: 120};
+  const outcomes = [{step: 'browser_residential', captcha: true}, {cached}];
+  const {call, engine} = await platformFor(store, {script: () => outcomes.shift()});
+  const first = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/list', max_age_seconds: 3600}});
+  assert.equal(first.body.credits.charged, 35);
+  const again = await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/list', max_age_seconds: 3600}});
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(engine.jobs.get(again.body.id).request.max_age_seconds, 3600, 'sent to the engine as given');
+  assert.deepEqual(again.body.cached, cached);
+  assert.deepEqual(again.body.attempts, []);
+  assert.deepEqual(again.body.credits.breakdown, {step: 'cache', step_credits: 1, captcha_credits: 0, traffic_mb: 0, included_mb: null,
+    traffic_credits: 0, extract_tokens: null, extract_credits: 0});
+  assert.equal(again.body.credits.charged, 1);
+  assert.equal(await balance(store), 100 - 35 - 1);
+  const usage = (await call('GET', '/v1/usage')).body;
+  assert.deepEqual(usage.by_step.find(entry => entry.step === 'cache'), {step: 'cache', requests: 1, credits: 1});
+  assert.deepEqual((await call('GET', '/v1/prices')).body.cache, {credits: 1});
+});
+
 test('extract is priced per started 25,000 tokens of page text read, reserved for the most, and free when it cannot run', {skip}, async t => {
   const store = await openStore();
   t.after(() => store.close());
