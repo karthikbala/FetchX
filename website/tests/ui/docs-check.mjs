@@ -28,7 +28,7 @@ try {
   const fetchPage = await context.newPage();
   await fetchPage.goto(base + '/docs/fetch');
   assert.match(await fetchPage.locator('.docs-endpoint').innerText(), /POST\s+\/v1\/fetch/);
-  assert.match(await fetchPage.locator('#options tr').filter({ hasText: 'max_attempts' }).innerText(), /Maximum 5/);
+  assert.match(await fetchPage.locator('#options tr').filter({ has: fetchPage.getByRole('cell', { name: 'max_attempts', exact: true }) }).innerText(), /Maximum 5/);
   assert.match(await fetchPage.locator('#options tr').filter({ hasText: 'route.class' }).innerText(), /direct.*datacenter.*residential/);
   assert.match(await fetchPage.locator('#auto-mode').innerText(), /Only GET and HEAD climb/);
   const pending = contract.paths['/v1/fetch'].post.responses['202'].content['application/json'].examples.pending.value;

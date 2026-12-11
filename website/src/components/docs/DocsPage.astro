@@ -11,6 +11,7 @@ interface Props {
 }
 
 const { page } = Astro.props;
+const reviewedOn = page.reviewed && new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(page.reviewed.date + 'T00:00:00Z'));
 const groups = ['Getting started', 'API reference', 'Guides'];
 const pageHref = (slug: string) => slug ? `/docs/${slug}` : '/docs';
 const pageIndex = docPages.findIndex(item => item.slug === page.slug);
@@ -77,6 +78,7 @@ const searchEntries = docPages.flatMap(item => [
           <p class="docs-breadcrumb">{page.group}<span>/</span><span>{page.title}</span></p>
           <h1 id="docs-page-title">{page.title}</h1>
           <p class="docs-description">{page.description}</p>
+          {page.reviewed && <p class="docs-reviewed">Last reviewed <time datetime={page.reviewed.date}>{reviewedOn}</time>, for API {page.reviewed.apiVersion}</p>}
           <a class="docs-inline-link" href={`/docs/${page.slug || 'quickstart'}.md`}>View as Markdown <Icon name="download" size={14}/></a>
           {page.method && page.endpoint && <div class="docs-endpoint"><span class:list={['docs-method', { 'is-post': page.method === 'POST' }]}>{page.method}</span><code>{page.endpoint}</code><span class="docs-endpoint-label">Bearer token</span></div>}
         </header>
