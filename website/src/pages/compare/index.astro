@@ -57,18 +57,22 @@ const faq = [
       </div>
     </section>
 
-    <section class="content-section content-faq" aria-labelledby="compare-faq-heading">
-      <div class="content-section-heading"><span class="content-kicker">THE DETAILS MATTER</span><h2 id="compare-faq-heading">A few useful answers.</h2></div>
-      <div>
-        {faq.map((item) => (
-          <details>
-            <summary>{item.question}<span aria-hidden="true">+</span></summary>
-            <p>{item.answer}</p>
-          </details>
-        ))}
-      </div>
-    </section>
+    <div class="compare-faq-wrap">
+      <section class="content-section content-faq" aria-labelledby="compare-faq-heading">
+        <div class="content-section-heading"><span class="content-kicker">THE DETAILS MATTER</span><h2 id="compare-faq-heading">A few useful answers.</h2></div>
+        <div>
+          {faq.map((item) => (
+            <details>
+              <summary>{item.question}<span aria-hidden="true">+</span></summary>
+              <p>{item.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </div>
 
-    <ContentCTA />
+    <div class="compare-cta-wrap">
+      <ContentCTA />
+    </div>
   </div>
 </Layout>

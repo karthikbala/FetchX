@@ -96,30 +96,49 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
     <div class="content-section-heading">
       <span class="content-kicker">03 / WHEN TO CHOOSE EACH</span>
       <h2 id="choose-heading">Pick the fit, not a slogan.</h2>
+      <p class="compare-section-lead">Use these as decision rules for your workload — not marketing slogans.</p>
     </div>
     <div class="compare-choose-grid">
-      <div class="compare-choose-us">
-        <h3>Choose FetchX when</h3>
-        {page.chooseFetchx.map((item) => (
-          <article>
-            <h4>{item.title}</h4>
-            <p>{item.text}</p>
-          </article>
-        ))}
+      <div class="compare-choose-col compare-choose-us">
+        <header class="compare-choose-head">
+          <span class="compare-choose-eyebrow">FETCHX</span>
+          <h3>Choose FetchX when</h3>
+        </header>
+        <ol class="compare-choose-list">
+          {page.chooseFetchx.map((item, i) => (
+            <li>
+              <span class="compare-choose-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <h4>{item.title}</h4>
+                <p>{item.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
-      <div>
-        <h3>Choose {page.shortName} when</h3>
-        {page.chooseCompetitor.map((item) => (
-          <article>
-            <h4>{item.title}</h4>
-            <p>{item.text}</p>
-          </article>
-        ))}
+      <div class="compare-choose-col">
+        <header class="compare-choose-head">
+          <span class="compare-choose-eyebrow">{page.shortName.toUpperCase()}</span>
+          <h3>Choose {page.shortName} when</h3>
+        </header>
+        <ol class="compare-choose-list">
+          {page.chooseCompetitor.map((item, i) => (
+            <li>
+              <span class="compare-choose-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <div>
+                <h4>{item.title}</h4>
+                <p>{item.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </div>
     </div>
   </section>
 
-  <ContentFAQ items={page.faq} />
+  <div class="compare-faq-wrap">
+    <ContentFAQ items={page.faq} />
+  </div>
 
   <section class="content-section compare-sources" aria-labelledby="sources-heading">
     <div class="content-section-heading">
@@ -154,5 +173,7 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
     </ul>
   </section>
 
-  <ContentCTA title={`Try FetchX as a ${page.name} alternative.`} text="Start with 1,000 trial credits. Only successful requests are charged." />
+  <div class="compare-cta-wrap">
+    <ContentCTA title={`Try FetchX as a ${page.name} alternative.`} text="Start with 1,000 trial credits. Only successful requests are charged." />
+  </div>
 </div>
