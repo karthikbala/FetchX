@@ -1,6 +1,7 @@
 ---
 import type { ComparePage } from '../../data/compare';
 import { comparePages } from '../../data/compare';
+import CompareCell from './CompareCell.astro';
 import ContentFAQ from './ContentFAQ.astro';
 import ContentCTA from './ContentCTA.astro';
 interface Props { page: ComparePage }
@@ -12,7 +13,10 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
     <span class="content-kicker">COMPARE / {page.shortName.toUpperCase()}</span>
     <h1>{page.h1}</h1>
     <p class="content-lead">{page.intro}</p>
-    <p class="compare-asof">Feature and pricing notes as of {page.asOf}. Sources linked below.</p>
+    <ul class="compare-highlights" aria-label="FetchX highlights">
+      {page.highlights.map((item) => <li>{item}</li>)}
+    </ul>
+    <p class="compare-asof">As of {page.asOf}. Sourced claims only — see links below.</p>
     <div class="content-actions">
       <a class="button button-lime" href="/signup">Try FetchX free <span aria-hidden="true">↗</span></a>
       <a class="content-text-link" href="/pricing">FetchX pricing <span aria-hidden="true">→</span></a>
@@ -21,18 +25,20 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
 
   <section class="content-section compare-summary" aria-labelledby="pricing-heading">
     <div class="content-section-heading">
-      <span class="content-kicker">PRICING MODELS</span>
+      <span class="content-kicker">01 / PRICING AT A GLANCE</span>
       <h2 id="pricing-heading">How each product sells capacity.</h2>
     </div>
     <div class="compare-summary-grid">
-      <article>
+      <article class="compare-summary-us">
         <span class="content-number">FETCHX</span>
         <h3>Prepaid credits</h3>
+        <p class="compare-summary-lead">{page.pricingFetchxShort}</p>
         <p>{page.pricingSummary}</p>
       </article>
       <article>
         <span class="content-number">{page.shortName.toUpperCase()}</span>
         <h3>{page.productFocus}</h3>
+        <p class="compare-summary-lead">{page.pricingCompetitorShort}</p>
         <p>{page.competitorPricing}</p>
       </article>
     </div>
@@ -40,16 +46,18 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
 
   <section class="content-section compare-table-section" aria-labelledby="table-heading">
     <div class="content-section-heading">
-      <span class="content-kicker">SIDE BY SIDE</span>
+      <span class="content-kicker">02 / SIDE BY SIDE</span>
       <h2 id="table-heading">FetchX vs {page.shortName}.</h2>
+      <p class="compare-section-lead">Short phrases for scanning. Details stay under each summary — no invented competitor facts.</p>
     </div>
-    <div class="content-table-wrap">
-      <table>
+
+    <div class="compare-table-desktop" role="region" aria-label={`Comparison of FetchX and ${page.shortName}`} tabindex="0">
+      <table class="compare-table">
         <caption class="content-sr-only">Comparison of FetchX and {page.shortName}</caption>
         <thead>
           <tr>
             <th scope="col">Topic</th>
-            <th scope="col">FetchX</th>
+            <th scope="col" class="compare-col-us">FetchX</th>
             <th scope="col">{page.shortName}</th>
           </tr>
         </thead>
@@ -57,22 +65,40 @@ const others = comparePages.filter((entry) => entry.slug !== page.slug);
           {page.rows.map((row) => (
             <tr>
               <th scope="row">{row.label}</th>
-              <td>{row.fetchx}</td>
-              <td>{row.competitor}</td>
+              <td class="compare-col-us"><CompareCell cell={row.fetchx} emphasize /></td>
+              <td><CompareCell cell={row.competitor} /></td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+
+    <div class="compare-table-mobile" aria-label={`Comparison of FetchX and ${page.shortName}`}>
+      {page.rows.map((row) => (
+        <article class="compare-stack-row">
+          <h3>{row.label}</h3>
+          <div class="compare-stack-grid">
+            <div class="compare-stack-us">
+              <span class="compare-stack-label">FetchX</span>
+              <CompareCell cell={row.fetchx} emphasize />
+            </div>
+            <div>
+              <span class="compare-stack-label">{page.shortName}</span>
+              <CompareCell cell={row.competitor} />
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
   </section>
 
   <section class="content-section compare-choose" aria-labelledby="choose-heading">
     <div class="content-section-heading">
-      <span class="content-kicker">WHEN TO CHOOSE EACH</span>
+      <span class="content-kicker">03 / WHEN TO CHOOSE EACH</span>
       <h2 id="choose-heading">Pick the fit, not a slogan.</h2>
     </div>
     <div class="compare-choose-grid">
-      <div>
+      <div class="compare-choose-us">
         <h3>Choose FetchX when</h3>
         {page.chooseFetchx.map((item) => (
           <article>

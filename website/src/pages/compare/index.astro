@@ -47,7 +47,10 @@ const faq = [
           <a class="compare-index-card" href={`/compare/${page.slug}`}>
             <span class="content-kicker">{page.productFocus}</span>
             <h3>{page.shortName} alternative</h3>
-            <p>FetchX vs {page.shortName}: pricing model, pay-for-success, escalation, captcha, formats, MCP and free/trial notes.</p>
+            <p>FetchX vs {page.shortName} — pricing, pay-for-success, formats, MCP and free/trial, as of {compareIndex.asOf}.</p>
+            <ul class="compare-highlights">
+              {page.highlights.slice(0, 3).map((item) => <li>{item}</li>)}
+            </ul>
             <span class="content-text-link">Open comparison <span aria-hidden="true">→</span></span>
           </a>
         ))}

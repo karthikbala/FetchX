@@ -1,0 +1,11 @@
+---
+import type { CompareCell as CellData } from '../../data/compare';
+import { markLabel } from '../../data/compare';
+interface Props { cell: CellData; emphasize?: boolean }
+const { cell, emphasize = false } = Astro.props;
+---
+<div class:list={['compare-cell', emphasize && 'compare-cell-us']}>
+  {cell.mark && <span class={`compare-mark compare-mark-${cell.mark}`}>{markLabel(cell.mark)}</span>}
+  <strong>{cell.summary}</strong>
+  {cell.detail && <span class="compare-cell-detail">{cell.detail}</span>}
+</div>
