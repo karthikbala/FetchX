@@ -5,7 +5,7 @@ import {score, summarize, wilson} from '../scripts/benchmark/summary.mjs';
 
 const page = {id: 'shop', category: 'protected', url: 'https://www.shop.example/s?q=lamp', markers: ['lamp'], minWords: 5};
 const answer = (extra = {}) => ({id: 'f1', status: 'succeeded', page_status: 'content', data: {markdown: 'Lamp one two three four five six'},
-  credits: {charged: 30, breakdown: {step: 'browser_residential', captcha_credits: 0, traffic_mb: 1.2}}, ...extra});
+  credits: {charged: 30, breakdown: {step: 'browser_residential', step_credits: 25, captcha_credits: 0, traffic_mb: 1.2, traffic_credits: 5}}, ...extra});
 
 test('benchmark pages are public https pages with unique ids, in a known category, each with a marker', () => {
   assert.equal(new Set(PAGES.map(entry => entry.id)).size, PAGES.length);
@@ -25,6 +25,9 @@ test('a page counts as read only with success, the site\'s content, its marker a
   assert.equal(score(page, answer({data: {markdown: 'Access denied, please verify you are human today'}}), {latencyS: 1, http: 200}).why, 'marker missing');
   assert.equal(score(page, answer({data: {markdown: 'Lamp'}}), {latencyS: 1, http: 200}).why, 'only 1 words');
   assert.equal(score(page, null, {latencyS: 200, http: 0}).why, 'failed: http 0');
+  // An unmetered key is charged nothing: the cost comes from the breakdown, capped at the reservation.
+  const unmetered = answer({credits: {charged: 0, max: 40, breakdown: {step: 'browser_residential', step_credits: 25, captcha_credits: 10, traffic_credits: 10}}});
+  assert.equal(score(page, unmetered, {latencyS: 1, http: 200}).credits, 40);
 });
 
 test('the summary spreads every charge over the pages read, per category and overall, and names sites not results', () => {

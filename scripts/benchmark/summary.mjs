@@ -17,11 +17,17 @@ export function score(page, answer, {latencyS, http}) {
   const content = answer?.page_status === 'content';
   const read = succeeded && content && marker && count >= page.minWords;
   const breakdown = answer?.credits?.breakdown ?? null;
+  // What the request costs at list price: its breakdown (shown for unmetered
+  // keys too, which are charged nothing), capped at its reservation.
+  const listed = breakdown ? ['step_credits', 'captcha_credits', 'traffic_credits', 'extract_credits']
+    .reduce((sum, part) => sum + Number(breakdown[part] ?? 0), 0) : null;
+  const max = answer?.credits?.max;
+  const credits = listed === null ? Number(answer?.credits?.charged ?? 0) : Number.isFinite(max) && max !== null ? Math.min(listed, max) : listed;
   return {
     page: page.id, category: page.category, http, read,
     why: read ? null : !succeeded ? `failed: ${answer?.error?.code ?? `http ${http}`}` : !content ? `page_status ${answer?.page_status}`
       : !marker ? 'marker missing' : `only ${count} words`,
-    latency_s: Math.round(latencyS * 10) / 10, credits: Number(answer?.credits?.charged ?? 0),
+    latency_s: Math.round(latencyS * 10) / 10, credits,
     step: breakdown?.step ?? null, captcha: (breakdown?.captcha_credits ?? 0) > 0, traffic_mb: breakdown?.traffic_mb ?? null,
     words: count, fetch_id: answer?.id ?? null,
   };
