@@ -39,5 +39,7 @@ export const PAGES = Object.freeze([
   page('portals', 'cuyahoga', 'https://myplace.cuyahogacounty.gov/', ['Cuyahoga'], 30),
   page('portals', 'trapac', 'https://losangeles.trapac.com/quick-check/', ['TraPac'], 30),
   page('portals', 'apm-terminals', 'https://www.apmterminals.com/track-and-trace/import?terminal=USMOB', ['APM Terminals', 'Mobile'], 30),
-  page('portals', 'halterm', 'https://forecast.psahalifax.com/fc-HAL/', ['Halifax', 'PSA'], 20),
+  // Halterm's public site: its Forecast app (forecast.psahalifax.com/fc-HAL/) now opens on a sign-in page
+  // (login_required 3 of 3, benchmark 2026-12-11), so it is not a public page.
+  page('portals', 'halterm', 'https://www.psahalifax.com/', ['Halifax', 'PSA'], 30),
 ]);
