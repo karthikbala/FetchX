@@ -32,6 +32,9 @@ export type DocPage = {
   group: 'Getting started' | 'API reference' | 'Guides';
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   endpoint?: string;
+  // A hand-written page checked against the API: when it was last read
+  // through, and for which API version (docs/openapi.json info.version).
+  reviewed?: { date: string; apiVersion: string };
   sections: DocSection[];
 };
 
@@ -253,25 +256,44 @@ export const docPages: DocPage[] = [
   {
     slug: codingAgentGuideSlug,
     title: 'FetchX for coding agents',
-    description: 'Give a coding agent a FetchX key with Connect, make one fetch and check the result.',
+    description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
+    // Read through for every minor API version: test/docs-coding-agents.test.mjs.
+    reviewed: { date: '2026-12-11', apiVersion: '1.30.0' },
     sections: [
       {
         id: 'copy-prompt',
         title: 'Copy the prompt into your coding agent',
         blocks: [
-          { kind: 'text', text: 'Paste this into your agent and tell it the URL and what you want back. If your agent already downloaded this guide, start at step 1.' },
+          { kind: 'text', text: 'Paste this into your agent and tell it the URL and what you want back. If your agent already downloaded this guide, start at "Choose how to connect".' },
           { kind: 'code', title: 'FetchX onboarding prompt', snippets: [{ label: 'Plain text', language: 'text', code: codingAgentPrompt }], omitFromMarkdown: true },
+        ],
+      },
+      {
+        id: 'choose',
+        title: 'Choose how to connect',
+        blocks: [
+          { kind: 'text', text: 'Both ways spend the same workspace credits, and only a page FetchX gets is charged.' },
+          { kind: 'table', headers: ['When', 'Use'], rows: [
+            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many` and `account`, plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
+            ['The agent writes code that calls FetchX (a script, a crawler, an app)', 'The API with a key from Connect: steps 1 to 3 below. In Python, the SDK (`pip install fetchx-sdk`) waits, resends safely and caps spending for you.'],
+          ] },
+          { kind: 'link', label: 'Connect an MCP client', href: '/docs/mcp' },
+          { kind: 'link', label: 'SDKs and clients', href: '/docs/sdks' },
         ],
       },
       {
         id: 'get-a-key',
         title: '1. Get a key',
         blocks: [
-          { kind: 'text', text: 'If `FETCHX_URL` and `FETCHX_TOKEN` are already set, go to step 2. Otherwise run the Connect helper (Node.js 24) around the agent command. It shows a link and a short code; the user opens the link, signs in or signs up, checks that the page shows the same code, and approves within 20 minutes. The key goes in a project named after the tool (made the first time), or another project the user picks, and spends the workspace’s credits. The helper then starts the command with `FETCHX_URL` and `FETCHX_TOKEN` set. The key can send and read requests and read usage, up to the credit limits asked for (`--credits-per-day`, `--credits-per-month`, `--expires-in-days`) and approved by the user.' },
-          { kind: 'code', title: 'Download the helper and connect', snippets: [{ label: 'Shell', language: 'bash', code: `curl --fail --silent --show-error --proto '=https' --output connect-client.mjs https://fetchx.ai/connect-client.mjs
-node ./connect-client.mjs --credits-per-day 500 -- codex` }] },
-          { kind: 'text', text: 'Without Connect, the user creates a key under API keys and stores it as the secret `FETCHX_TOKEN`, with `FETCHX_URL` set to `' + hostedApi + '`.' },
+          { kind: 'text', text: 'If `FETCHX_URL` and `FETCHX_TOKEN` are already set, go to step 2. Otherwise run the Connect helper (Node.js 24) around the agent command. It shows a link and a short code; the user opens the link, signs in or signs up, checks that the page shows the same code, and approves within 20 minutes. The key goes in a project named after `--client-name` (made the first time), or another project the user picks, and spends the workspace’s credits. The helper then starts the command with `FETCHX_URL` and `FETCHX_TOKEN` set. The key can send and read requests and read usage, up to the credit limits asked for (`--credits-per-day`, `--credits-per-month`, `--expires-in-days`) and approved by the user.' },
+          { kind: 'code', title: 'Download the helper and connect', snippets: [
+            { label: 'Shell', language: 'bash', code: `curl --fail --silent --show-error --proto '=https' --output connect-client.mjs https://fetchx.ai/connect-client.mjs
+node ./connect-client.mjs --client-name Codex --credits-per-day 500 -- codex` },
+            { label: 'Python SDK', language: 'bash', code: `pip install fetchx-sdk
+python -m fetchx connect --client-name Codex --credits-per-day 500` },
+          ] },
+          { kind: 'text', text: '`python -m fetchx connect` saves the key in an owner-only file that `FetchX()` reads, instead of starting a command. Without Connect, the user creates a key under API keys and stores it as the secret `FETCHX_TOKEN`, with `FETCHX_URL` set to `' + hostedApi + '`.' },
           { kind: 'note', title: 'Keep the key private', text: 'Share only the Connect link and its short code. Keep the key out of chat, command arguments, files and logs, and send it only to `FETCHX_URL`.' },
         ],
       },
@@ -279,16 +301,29 @@ node ./connect-client.mjs --credits-per-day 500 -- codex` }] },
         id: 'fetch',
         title: '2. Fetch once',
         blocks: [
-          { kind: 'text', text: 'A fetch can use credits, so confirm the URL with the user first. Send it once with an `idempotency_key` you keep.' },
-          { kind: 'code', title: 'POST /v1/fetch', snippets: [{ label: 'Node.js', language: 'javascript', code: `const key = crypto.randomUUID();
-const response = await fetch(process.env.FETCHX_URL + '/v1/fetch', {
+          { kind: 'text', text: 'A fetch can use credits, so confirm the URL with the user first. Send it once with an `idempotency_key` you keep. The call waits up to 60 seconds; a page that takes longer (a browser, a captcha) answers 202 with `status: pending`, so read it with `GET /v1/fetch/{id}` every few seconds until it is `succeeded` or `failed`. The Python SDK does that wait for you.' },
+          { kind: 'code', title: 'POST /v1/fetch', snippets: [
+            { label: 'Node.js', language: 'javascript', code: `const auth = {Authorization: 'Bearer ' + process.env.FETCHX_TOKEN};
+const key = crypto.randomUUID();
+let response = await fetch(process.env.FETCHX_URL + '/v1/fetch', {
   method: 'POST',
-  headers: {Authorization: 'Bearer ' + process.env.FETCHX_TOKEN, 'Content-Type': 'application/json'},
-  body: JSON.stringify({url: 'https://shop.example.com/p/42', formats: ['markdown'], idempotency_key: key}),
+  headers: {...auth, 'Content-Type': 'application/json'},
+  body: JSON.stringify({url: 'https://shop.example.com/p/42', formats: ['markdown'], only_main_content: true, idempotency_key: key}),
   signal: AbortSignal.timeout(90_000),
 });
-const result = await response.json();
-console.log(response.status, result.status, result.error?.next ?? result.data?.markdown?.slice(0, 500));` }] },
+let result = await response.json();
+for (let polls = 0; result.status === 'pending' && polls < 60; polls++) {
+  await new Promise(resolve => setTimeout(resolve, 5_000));
+  response = await fetch(process.env.FETCHX_URL + '/v1/fetch/' + result.id, {headers: auth, signal: AbortSignal.timeout(30_000)});
+  result = await response.json();
+}
+console.log(response.status, result.status, result.error?.next ?? result.data?.markdown?.slice(0, 500));` },
+            { label: 'Python SDK', language: 'python', code: `from fetchx import FetchX
+
+fx = FetchX()  # FETCHX_URL and FETCHX_TOKEN, or the key Connect saved
+result = fx.fetch(url="https://shop.example.com/p/42", formats=["markdown"], only_main_content=True)
+print(result.status, result.next_action if result.failed else result.markdown[:500])` },
+          ] },
         ],
       },
       {
@@ -296,7 +331,9 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
         title: '3. Check the result and report',
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
+          { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
+          { kind: 'link', label: 'Every request option', href: '/docs/fetch' },
         ],
       },
     ],
@@ -324,6 +361,12 @@ console.log(response.status, result.status, result.error?.next ?? result.data?.m
           { kind: 'text', text: 'The plugin adds Studio’s skills too: building a crawler, fixing one that broke, and reading pages once. They carry the whole method (the questions to ask, the cheapest-route ladder, recipes and sites that need FetchX), so the agent follows it without being told. It connects to `' + mcpReadUrl + '`, and the Studio kit it builds crawlers with is a one-time setup step in its README, pinned to a version and checksum.' },
           { kind: 'link', label: 'The plugin’s source on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
           { kind: 'text', text: 'Claude Code asks you to sign in the first time a FetchX tool needs it (run `/mcp` and choose fetchx). In Claude or ChatGPT, add a custom connector with the same URL; a FetchX tool shows a Connect button the first time it needs your account. Other clients that support MCP authorization (OAuth 2.1 with PKCE, Client ID Metadata Documents or dynamic registration) connect the same way.' },
+          { kind: 'code', title: 'Other coding agents', snippets: [
+            { label: 'Codex', language: 'bash', code: 'codex mcp add fetchx --url ' + mcpUrl + '\ncodex mcp login fetchx' },
+            { label: 'Gemini CLI', language: 'bash', code: 'gemini extensions install https://github.com/karthikbala/FetchX' },
+          ] },
+          { kind: 'text', text: 'Codex signs in with `codex mcp login fetchx` (add `--no-browser` on a machine without one). The Gemini CLI extension adds the server and a short guide to FetchX’s tools. In Cursor, install the FetchX Studio plugin from the marketplace, or add an MCP server with the URL. In Cline, add a remote `streamableHttp` server with the URL; Cline then asks you to sign in.' },
+          { kind: 'link', label: 'Install notes for Cline and other agents', href: 'https://github.com/karthikbala/FetchX/blob/main/llms-install.md' },
           { kind: 'text', text: 'FetchX Studio’s listing in Claude’s connector directory connects to `' + mcpReadUrl + '`: the same server and sign-in with only FetchX’s four page-reading tools (`fetch_page`, `extract_data`, `fetch_many` and `account`). Add `' + mcpUrl + '` instead for Studio’s crawler-building tools as well.' },
           { kind: 'text', text: 'A client without OAuth can send an API key instead: `Authorization: Bearer fxk_...`. Give it a key with a daily credit limit, so an agent can’t spend more than you planned.' },
           { kind: 'code', title: 'With an API key', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
