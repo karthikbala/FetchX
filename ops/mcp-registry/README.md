@@ -2,8 +2,13 @@
 
 `server.json` lists FetchX's MCP server (https://mcp.fetchx.ai/mcp), which is
 FetchX Studio (Studio's free crawler-building tools and FetchX's tools), in the
-official MCP Registry as `ai.fetchx/fetchx`. Not published yet: publishing
-needs Karthik's go-ahead.
+official MCP Registry as `ai.fetchx/fetchx-studio`, the same name the server
+gives in its own `serverInfo`. It is live there as version 1.0.0 (published
+2026-12-11), and this file matches that entry. Publishing again needs
+Karthik's go-ahead.
+
+Check what the registry shows:
+`curl -s 'https://registry.modelcontextprotocol.io/v0/servers?search=ai.fetchx'`
 
 The `ai.fetchx/*` namespace is proven by a public key at the fetchx.ai apex,
 signed for by a private key kept root-only on porttrack
@@ -22,7 +27,10 @@ signed for by a private key kept root-only on porttrack
    `mcp-publisher login dns --domain fetchx.ai --private-key "$(openssl pkey -in key.pem -noout -text | grep -A3 priv: | tail -n +2 | tr -d ' :\n')"`
    then `mcp-publisher publish`.
 4. On each release that changes the tools, bump `version` (the API version,
-   as the server's serverInfo says) and publish again.
+   as the server's serverInfo says) and publish again. The registry refuses a
+   version it already has, so the next publish must move past 1.0.0. Keep
+   `name` as `ai.fetchx/fetchx-studio`: another name would add a second entry
+   instead of updating this one.
 
 To rotate the key, publish the new TXT record, remove the old one, and sign
 in again. Docs: https://modelcontextprotocol.io/registry/authentication and
