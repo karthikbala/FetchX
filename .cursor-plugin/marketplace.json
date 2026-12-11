@@ -1,0 +1,17 @@
+{
+  "name": "fetchx",
+  "owner": {
+    "name": "FetchX",
+    "email": "hello@fetchx.ai"
+  },
+  "metadata": {
+    "description": "FetchX plugins for Cursor: hosted MCP and Studio skills for web scraping and crawler building"
+  },
+  "plugins": [
+    {
+      "name": "fetchx-studio",
+      "source": "./plugins/fetchx-studio",
+      "description": "Build web crawlers the easy way, and connect to FetchX's hosted MCP server at https://mcp.fetchx.ai/mcp."
+    }
+  ]
+}

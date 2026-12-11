@@ -1,0 +1,33 @@
+{
+  "name": "fetchx-studio",
+  "displayName": "FetchX Studio",
+  "version": "1.2.0",
+  "description": "Build web crawlers the easy way. FetchX Studio asks what data you want, finds the cheapest way to get it from the site (often free, from your own connection), checks the records against values you can see on the page, and writes a crawler that runs again with no AI. It reads pages through FetchX when a site needs FetchX to get the data.",
+  "author": {
+    "name": "FetchX",
+    "email": "hello@fetchx.ai",
+    "url": "https://fetchx.ai"
+  },
+  "homepage": "https://fetchx.ai/docs/mcp",
+  "repository": "https://github.com/karthikbala/FetchX",
+  "license": "MIT",
+  "keywords": [
+    "web-scraping",
+    "crawler",
+    "scraper",
+    "data-extraction",
+    "web-data",
+    "datasets",
+    "mcp",
+    "fetchx"
+  ],
+  "logo": "assets/icon.png",
+  "category": "integrations",
+  "tags": [
+    "fetchx",
+    "web-scraping",
+    "mcp",
+    "crawler"
+  ],
+  "mcpServers": "./mcp.json"
+}
