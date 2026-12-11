@@ -1160,6 +1160,18 @@ export interface components {
                 time_spent_ms?: components["schemas"]["TimeSpent"];
                 /** @description login_failed: what the site’s sign-in page said when its form came back (attempts[].sign_in_message of the last attempt that has one). */
                 sign_in_message?: string;
+                /** @description The request was not tried, and nothing was charged: this project’s last requests to the same host with the same actions (their types, selectors and scripts; typed values, waits and numbers aside) failed the same way at the same action, so FetchX answered at once instead of opening another browser. code and action_index are those of the failures. Check the actions against the page. The first request of this kind after retry_after_seconds runs normally; if it fails the same way, the pause doubles, up to 30 minutes. A request with other actions runs as usual. */
+                repeated?: {
+                    /** @description Identical failures in a row. */
+                    failures: number;
+                    /**
+                     * Format: date-time
+                     * @description When the first of them failed.
+                     */
+                    since: string;
+                    /** @description When the next request of this kind runs again. */
+                    retry_after_seconds: number;
+                };
                 /** @description blocked: the page loaded, but its bot protection refused one of the page’s own calls to its site (a fetch or XHR answered 403 or 429 with the vendor’s block page), such as a sign-in form’s authenticate call, so the page stopped there: the site judged the browser, not the request. The query string is left out. Also a token login’s swap that bot protection in front of its token address refused on every route FetchX tried (method POST, the token address’s host and path); the login is unchanged. */
                 refused_call?: {
                     /** @description The bot protection that refused it (as attempts[].challenge names it), or unknown. */
