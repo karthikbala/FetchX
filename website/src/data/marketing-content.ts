@@ -418,7 +418,7 @@ export const guides: GuidePage[] = [
       {
         id: 'fetchx', title: 'How this maps to FetchX.',
         paragraphs: [
-          'FetchX auto mode climbs from plain HTTP to datacenter, residential and a browser, and stops at the site’s real answer. Every attempt is reported, and a failure comes with a stable code and a next action. Only the successful step is charged.',
+          'FetchX auto mode climbs from plain HTTP to datacenter, residential and a browser, and stops at the site’s real answer. In the browser it solves the captchas that stand in the way (Turnstile, reCAPTCHA, hCaptcha, MTCaptcha, GeeTest, Lemin and AWS WAF’s page). Every attempt is reported, and a failure comes with a stable code and a next action. Only the successful step is charged.',
           'Set route to make exactly one attempt on one route when you want a precise answer about it. Auto mode remembers what worked per site, so later requests start at that step.',
           'A useful evaluation ends with source-specific acceptance: the expected entity, fields, context and freshness are present. Neither a connected proxy nor a gateway 200 is that acceptance test.',
         ],
@@ -454,6 +454,8 @@ export const guides: GuidePage[] = [
             ['Cookies', 'Managed by your client.', 'Sent with the request; cookies the site sets come back with the result.'],
             ['Lost result', 'Your code decides how to reconcile it.', 'Retained same-key lookup and replay.'],
             ['Rendered page', 'You run and manage a browser.', 'render: always, or automatic when needed.'],
+            ['Captchas', 'You integrate and pay a solver.', 'Solved in the browser; charged only when the page comes back.'],
+            ['Reading a page again', 'Your own cache.', 'max_age_seconds answers from your project’s recent result for 1 credit.'],
             ['Record validation', 'Your application.', 'Your application.'],
           ],
         },
@@ -573,7 +575,7 @@ export const guides: GuidePage[] = [
         table: {
           headers: ['Stage', 'Responsibility', 'Persist'],
           rows: [
-            ['Acquire', 'Fetch the source; get markdown for the model.', 'Request id, final URL, status, capture time.'],
+            ['Acquire', 'Fetch the source; get markdown of its main content for the model.', 'Request id, final URL, status, capture time.'],
             ['Validate', 'Check identity, content type and required fields.', 'Validation outcome and rejection reason.'],
             ['Normalize', 'Create a stable application record.', 'Units, currency, source URL, observation time.'],
             ['Retrieve', 'Select relevant accepted content for the question.', 'Record references and freshness criteria.'],
@@ -612,6 +614,7 @@ export const guides: GuidePage[] = [
         id: 'fetchx', title: 'Where FetchX fits.',
         paragraphs: [
           'FetchX provides source access: auto mode across routes and a browser, markdown output, every attempt reported, and safe retries. Your application owns chunking, embeddings, retrieval, model selection and answer evaluation.',
+          'Two request options keep model context lean and fresh on your terms. only_main_content: true leaves the header, menus, sidebars, cookie banners and footer out of markdown and text, so the model reads the page’s own words. max_age_seconds answers from your project’s own result for the same request when it is recent enough, for 1 credit, and says how old it is in cached.age_seconds, so the freshness you pass to the model is explicit.',
           'For structured records, pass extract with a small JSON Schema and FetchX reads the page into it. Every value is checked against the page: one the page does not show comes back null, never guessed, and data.extract_report says why. A required field works like a content check, so a page without it fails and is not charged. You can still run your own extraction on the markdown or HTML instead.',
           'Start with a small set of known sources and test questions whose supporting evidence you can inspect. Expand the dataset only when source acceptance, freshness and answer support can be evaluated independently.',
         ],
@@ -621,7 +624,9 @@ export const guides: GuidePage[] = [
   },
 ];
 
-export const contentDate = '2026-12-10';
+export const contentDate = '2026-12-11';
+// contentDate as the pages show it, such as 11 December 2026.
+export const contentDateLabel = new Date(contentDate + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 export const contentAuthor = 'FetchX engineering';
 export interface MarketingPageMeta {
   path: string; title: string; description: string; kind: 'product' | 'use-case' | 'guide' | 'page';
