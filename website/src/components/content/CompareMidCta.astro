@@ -1,0 +1,11 @@
+---
+interface Props { slug: string; position: string }
+const { slug, position } = Astro.props;
+---
+<section class="compare-mid-cta">
+  <div>
+    <p class="compare-mid-cta-title">Try your own URLs. 1,000 free credits.</p>
+    <p class="compare-micro">No card needed. Every route included.</p>
+  </div>
+  <a class="button button-lime" href="/signup" data-cta={`compare-${slug}-${position}`}>Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
+</section>
