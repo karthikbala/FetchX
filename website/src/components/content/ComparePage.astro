@@ -1,0 +1,267 @@
+---
+import type { ComparePage } from '../../data/compare';
+import { cellWins, comparePages, emphasize } from '../../data/compare';
+import CompareCell from './CompareCell.astro';
+import CompareHeroVisual from './CompareHeroVisual.astro';
+import CompareMidCta from './CompareMidCta.astro';
+import CompareSwitch from './CompareSwitch.astro';
+import Icon from '../Icon.astro';
+interface Props { page: ComparePage }
+const { page } = Astro.props;
+const others = comparePages.filter((entry) => entry.slug !== page.slug);
+---
+<div class="content-page container compare-page">
+  <section class="content-hero compare-hero">
+    <div class="content-hero-copy">
+      <span class="content-kicker">{page.eyebrow.toUpperCase()}</span>
+      <h1>
+        <span class="compare-h1-lead">{page.h1Lead}</span>
+        {' '}
+        <span class="compare-h1-promise">{page.h1Promise}</span>
+      </h1>
+      <p class="content-lead" set:html={emphasize(page.subhead)} />
+      <ul class="compare-chips" aria-label="FetchX proof points">
+        {page.proofChips.map((chip) => (
+          <li><Icon name="check" size={14}/><span>{chip}</span></li>
+        ))}
+      </ul>
+      <div class="content-actions">
+        <a class="button button-lime" href="/signup" data-cta={`compare-${page.slug}-hero`}>Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
+        <a class="content-text-link" href={page.secondaryCta.href}>{page.secondaryCta.label}</a>
+      </div>
+      <p class="compare-micro">{page.microCopy}</p>
+    </div>
+    <CompareHeroVisual page={page} />
+  </section>
+
+  <section class="content-section compare-why" aria-labelledby="why-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">01 / WHY TEAMS SWITCH</span>
+      <h2 id="why-heading">{page.whyHeading}</h2>
+    </div>
+    <ol class="compare-why-grid">
+      {page.whySwitch.map((item, index) => (
+        <li>
+          <span class="compare-why-num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+          <h3>{item.title}</h3>
+          <p set:html={emphasize(item.body)} />
+        </li>
+      ))}
+    </ol>
+  </section>
+
+  <CompareMidCta slug={page.slug} position="after-why" />
+
+  <section class="content-section compare-table-section" aria-labelledby="table-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">02 / HEAD TO HEAD</span>
+      <h2 id="table-heading">Head-to-head</h2>
+      <p class="compare-section-lead" set:html={emphasize(page.tableIntro)} />
+    </div>
+
+    <div class="compare-table-shell" role="region" aria-label={`Comparison of FetchX and ${page.shortName}`} tabindex="0">
+      <table class="compare-table">
+        <caption class="content-sr-only">Comparison of FetchX and {page.shortName}</caption>
+        <thead>
+          <tr>
+            <th scope="col">Topic</th>
+            <th scope="col" class="compare-col-us">
+              <span class="compare-col-us-label">FetchX</span>
+              <span class="compare-better-badge">★ Better for most teams</span>
+            </th>
+            <th scope="col">{page.shortName}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {page.rows.map((row) => (
+            <tr class:list={{ 'compare-row-win': cellWins(row.fetchx, row.competitor) }}>
+              <th scope="row">{row.label}</th>
+              <td class="compare-col-us"><CompareCell cell={row.fetchx} /></td>
+              <td><CompareCell cell={row.competitor} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="compare-honest-note">
+      <span class="compare-honest-icon" aria-hidden="true">ⓘ</span>
+      <span set:html={emphasize(page.honestNote)} />
+    </p>
+    <p class="compare-asof">Checked 11 Dec 2026.</p>
+  </section>
+
+  <section class="content-section compare-cost" id={page.cost.id} aria-labelledby="cost-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">{page.cost.eyebrow}</span>
+      <h2 id="cost-heading">{page.cost.title}</h2>
+      <p class="compare-section-lead" set:html={emphasize(page.cost.intro)} />
+    </div>
+
+    {page.cost.chart === 'bright-ladder' && (
+      <div class="compare-chart compare-chart-bars" aria-hidden="true">
+        <div class="compare-chart-bar" style="--h:7%"><span>$0.10</span></div>
+        <div class="compare-chart-bar" style="--h:20%"><span>$0.50</span></div>
+        <div class="compare-chart-bar" style="--h:40%"><span>$1.00</span></div>
+        <div class="compare-chart-bar" style="--h:100%"><span>$2.50</span></div>
+        <div class="compare-chart-dash" style="bottom:60%"><span>$1.50 Bright Data</span></div>
+      </div>
+    )}
+
+    {page.cost.chart === 'oxylabs-lines' && (
+      <div class="compare-traffic compare-traffic-inline" aria-hidden="true">
+        <svg viewBox="0 0 320 140" role="presentation">
+          <line x1="28" y1="18" x2="28" y2="118" stroke="currentColor" stroke-opacity=".25"/>
+          <line x1="28" y1="118" x2="300" y2="118" stroke="currentColor" stroke-opacity=".25"/>
+          <path d="M28 108 L300 24" fill="none" stroke="#62dce8" stroke-width="2.5"/>
+          <path d="M28 86 L300 86" fill="none" stroke="#c7f36b" stroke-width="2.5"/>
+          <circle cx="92" cy="86" r="5" fill="#c7f36b"/>
+        </svg>
+      </div>
+    )}
+
+    {page.cost.kind === 'scenarios' && page.cost.scenarios && (
+      <div class="compare-scenario-grid">
+        {page.cost.scenarios.map((scenario) => (
+          <article class="compare-scenario">
+            <div class="compare-scenario-top">
+              <h3>{scenario.title}</h3>
+              {scenario.badge && <span class:list={['compare-diff-pill', scenario.badge.tone === 'fetchx' ? 'is-fetchx' : 'is-competitor']}>{scenario.badge.label}</span>}
+            </div>
+            <ul>
+              {scenario.lines.map((line) => <li set:html={emphasize(line)} />)}
+            </ul>
+          </article>
+        ))}
+      </div>
+    )}
+
+    {page.cost.kind === 'matrix' && page.cost.matrix && (
+      <div class="compare-cost-scroll" role="region" aria-label="Cost comparison" tabindex="0">
+        <table class="compare-cost-table">
+          <thead>
+            <tr>{page.cost.matrix.headers.map((header) => <th scope="col">{header}</th>)}</tr>
+          </thead>
+          <tbody>
+            {page.cost.matrix.rows.map((row) => (
+              <tr>
+                {row.cells.map((cell, index) => (
+                  <td class:list={{ 'compare-cost-win': row.emphasizeCell === index || (index === row.cells.length - 1 && row.badge?.tone === 'fetchx'), 'compare-cost-lose': index === row.cells.length - 1 && row.badge?.tone === 'competitor' }}>
+                    {index === 0 ? <strong set:html={emphasize(cell)} /> : <span set:html={emphasize(cell)} />}
+                    {row.badge && index === row.cells.length - 1 && (
+                      <span class:list={['compare-diff-pill', row.badge.tone === 'fetchx' ? 'is-fetchx' : 'is-competitor']}>{row.badge.label}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {page.cost.kind === 'matrix' && page.cost.matrix?.notes?.map((note) => (
+      <p class="compare-cost-note" set:html={emphasize(note)} />
+    ))}
+
+    {page.cost.kind === 'break-even' && page.cost.breakEven && (
+      <>
+        <div class="compare-cost-scroll" role="region" aria-label="Break-even table" tabindex="0">
+          <table class="compare-cost-table">
+            <thead>
+              <tr>{page.cost.breakEven.headers.map((header) => <th scope="col">{header}</th>)}</tr>
+            </thead>
+            <tbody>
+              {page.cost.breakEven.rows.map((row) => (
+                <tr>
+                  {row.cells.map((cell, index) => (
+                    <td class:list={{ 'compare-cost-win': row.cheapIndex === index }}>
+                      {index === 0 ? <strong set:html={emphasize(cell)} /> : <span set:html={emphasize(cell)} />}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="compare-cost-note" set:html={emphasize(page.cost.breakEven.rule)} />
+        <article class="compare-scenario">
+          <h3 set:html={emphasize(page.cost.breakEven.exampleTitle)} />
+          <ul>
+            {page.cost.breakEven.exampleLines.map((line) => <li set:html={emphasize(line)} />)}
+          </ul>
+        </article>
+        {page.cost.breakEven.counterExample && (
+          <p class="compare-cost-note" set:html={emphasize(page.cost.breakEven.counterExample)} />
+        )}
+      </>
+    )}
+  </section>
+
+  <CompareSwitch section={page.switchSection} slug={page.slug} />
+
+  <CompareMidCta slug={page.slug} position="after-code" />
+
+  <section class="content-section compare-faq-section" aria-labelledby="faq-heading">
+    <div class="content-section-heading">
+      <span class="content-kicker">06 / FAQ</span>
+      <h2 id="faq-heading">FAQ</h2>
+    </div>
+    <div class="compare-faq-list">
+      {page.faq.map((item) => (
+        <details>
+          <summary><h3 set:html={emphasize(item.question)} /><span aria-hidden="true">+</span></summary>
+          <p set:html={emphasize(item.answer)} />
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <section class="compare-final-cta">
+    <div>
+      <h2>{page.finalTitle}</h2>
+      <p set:html={emphasize(page.finalText)} />
+      <div class="content-actions">
+        <a class="button button-lime" href="/signup" data-cta={`compare-${page.slug}-final`}>Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
+        <a class="content-text-link" href="/docs">Read the quickstart <span aria-hidden="true">→</span></a>
+      </div>
+      <p class="compare-micro">No card needed. Every route included.</p>
+    </div>
+  </section>
+
+  <section class="compare-sources-line">
+    <p set:html={emphasize(page.sourcesLine)} />
+    <details class="compare-sources-details">
+      <summary>Sources</summary>
+      <ul>
+        {page.sources.map((source) => (
+          <li><a href={source.href} rel="noopener" target="_blank">{source.label}</a></li>
+        ))}
+        <li><a href="/compare">All FetchX comparisons</a></li>
+        <li><a href="/pricing">FetchX pricing</a></li>
+        <li><a href="/docs/mcp">FetchX MCP docs</a></li>
+        {others.map((entry) => (
+          <li><a href={`/compare/${entry.slug}`}>FetchX vs {entry.shortName}</a></li>
+        ))}
+      </ul>
+    </details>
+  </section>
+
+  <div class="compare-sticky-cta" data-compare-sticky hidden>
+    <span>1,000 free credits · Start free</span>
+    <a class="button button-small button-lime" href="/signup" data-cta={`compare-${page.slug}-sticky`}>Start free</a>
+  </div>
+</div>
+
+<script>
+  const sticky = document.querySelector<HTMLElement>('[data-compare-sticky]');
+  if (sticky) {
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const shown = max > 0 && window.scrollY / max >= 0.4 && window.matchMedia('(max-width: 780px)').matches;
+      sticky.hidden = !shown;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    onScroll();
+  }
+</script>

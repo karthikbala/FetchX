@@ -1,0 +1,114 @@
+---
+import { Code } from 'astro:components';
+import type { SwitchSection } from '../../data/compare';
+import { emphasize } from '../../data/compare';
+interface Props { section: SwitchSection; slug: string }
+const { section, slug } = Astro.props;
+---
+<section class="content-section compare-switch" aria-labelledby="switch-heading">
+  <div class="content-section-heading">
+    <span class="content-kicker">05 / SWITCH IN 5 MINUTES</span>
+    <h2 id="switch-heading">Switch in 5 minutes</h2>
+  </div>
+
+  <div class="compare-code-tabs" data-compare-code-tabs>
+    <div class="compare-tablist" role="tablist" aria-label="Code language">
+      <button type="button" role="tab" id={`tab-curl-${slug}`} aria-controls={`panel-curl-${slug}`} aria-selected="true" data-tab="curl">cURL</button>
+      <button type="button" role="tab" id={`tab-python-${slug}`} aria-controls={`panel-python-${slug}`} aria-selected="false" data-tab="python" tabindex="-1">Python</button>
+    </div>
+
+    <div class="compare-tabpanel" role="tabpanel" id={`panel-curl-${slug}`} aria-labelledby={`tab-curl-${slug}`} data-panel="curl">
+      <div class="compare-code-grid">
+        <figure class="content-code compare-code-before">
+          <figcaption><span class="content-code-title"><span class="content-code-dot"></span>Before: {section.competitorLabel}</span></figcaption>
+          <div class="content-code-body"><Code code={section.curlBefore} lang="bash" theme="github-dark-high-contrast" /></div>
+        </figure>
+        <figure class="content-code compare-code-after" data-content-code>
+          <figcaption>
+            <span class="content-code-title"><span class="content-code-dot"></span>After: FetchX</span>
+            <button type="button" data-content-copy aria-label="Copy FetchX cURL">Copy <span aria-hidden="true">↗</span></button>
+          </figcaption>
+          <div class="content-code-body"><Code code={section.curlAfter} lang="bash" theme="github-dark-high-contrast" /></div>
+          <span class="content-sr-only" role="status" aria-live="polite" data-content-copy-status></span>
+        </figure>
+      </div>
+      {section.afterNote && <p class="compare-code-note" set:html={emphasize(section.afterNote)} />}
+    </div>
+
+    <div class="compare-tabpanel" role="tabpanel" id={`panel-python-${slug}`} aria-labelledby={`tab-python-${slug}`} data-panel="python" hidden>
+      <div class="compare-code-grid">
+        <figure class="content-code compare-code-before">
+          <figcaption><span class="content-code-title"><span class="content-code-dot"></span>Before: {section.competitorLabel}</span></figcaption>
+          <div class="content-code-body"><Code code={section.pythonBefore} lang="python" theme="github-dark-high-contrast" /></div>
+        </figure>
+        <figure class="content-code compare-code-after" data-content-code>
+          <figcaption>
+            <span class="content-code-title"><span class="content-code-dot"></span>After: FetchX</span>
+            <button type="button" data-content-copy aria-label="Copy FetchX Python">Copy <span aria-hidden="true">↗</span></button>
+          </figcaption>
+          <div class="content-code-body"><Code code={section.pythonAfter} lang="python" theme="github-dark-high-contrast" /></div>
+          <span class="content-sr-only" role="status" aria-live="polite" data-content-copy-status></span>
+        </figure>
+      </div>
+    </div>
+  </div>
+
+  <div class="compare-param-wrap">
+    <h3>Parameter map</h3>
+    <div class="compare-param-scroll" role="region" aria-label="Parameter map" tabindex="0">
+      <table class="compare-param-table">
+        <thead>
+          <tr>
+            <th scope="col">{section.competitorLabel}</th>
+            <th scope="col">FetchX</th>
+          </tr>
+        </thead>
+        <tbody>
+          {section.paramMap.map((row) => (
+            <tr>
+              <td set:html={emphasize('`' + row.from + '`')} />
+              <td set:html={emphasize('`' + row.to + '`')} />
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-compare-code-tabs]').forEach((root) => {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const key = tab.dataset.tab;
+        tabs.forEach((item) => {
+          const selected = item === tab;
+          item.setAttribute('aria-selected', selected ? 'true' : 'false');
+          item.tabIndex = selected ? 0 : -1;
+        });
+        panels.forEach((panel) => {
+          panel.hidden = panel.dataset.panel !== key;
+        });
+      });
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-content-code]').forEach((block) => {
+    const button = block.querySelector<HTMLButtonElement>('[data-content-copy]');
+    const status = block.querySelector<HTMLElement>('[data-content-copy-status]');
+    button?.addEventListener('click', async () => {
+      const code = block.querySelector('pre code')?.textContent;
+      if (!code) return;
+      try {
+        await navigator.clipboard.writeText(code);
+        if (status) status.textContent = 'Code copied.';
+        button.textContent = 'Copied';
+        window.setTimeout(() => { button.textContent = 'Copy ↗'; }, 2000);
+      } catch {
+        if (status) status.textContent = 'Copy is unavailable. Select and copy the code.';
+      }
+    });
+  });
+</script>

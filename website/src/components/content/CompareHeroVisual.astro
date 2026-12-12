@@ -1,0 +1,83 @@
+---
+import type { ComparePage } from '../../data/compare';
+interface Props { page: ComparePage }
+const { page } = Astro.props;
+---
+{page.heroVisual === 'receipts' && (
+  <aside class="compare-visual" aria-label="Cost comparison receipts">
+    <div class="compare-receipt compare-receipt-them">
+      <span class="compare-receipt-label">ScraperAPI Startup</span>
+      <strong>$149</strong>
+      <p>1,000,000 credits for 20,000 rendered pages. 800,000 unused and gone at renewal.</p>
+    </div>
+    <div class="compare-receipt compare-receipt-us">
+      <span class="compare-receipt-label">FetchX</span>
+      <strong>$28</strong>
+      <p>200,000 credits (150k + 50k packs). None expire.</p>
+    </div>
+  </aside>
+)}
+{page.heroVisual === 'credit-meter' && (
+  <aside class="compare-visual" aria-label="Credit meter for 20,000 residential pages">
+    <div class="compare-meter">
+      <div class="compare-meter-row">
+        <span>ScrapingBee Freelance · $49</span>
+        <div class="compare-meter-bar"><i style="width:80%"></i></div>
+        <small>200k of 250k used · 50k expire</small>
+      </div>
+      <div class="compare-meter-row compare-meter-us">
+        <span>FetchX · $16</span>
+        <div class="compare-meter-bar"><i style="width:40%"></i></div>
+        <small>100k credits · remainder stays</small>
+      </div>
+    </div>
+  </aside>
+)}
+{page.heroVisual === 'price-ladder' && (
+  <aside class="compare-visual" aria-label="FetchX price ladder versus Bright Data flat rate">
+    <div class="compare-ladder">
+      <p class="compare-ladder-caption">You only climb when the site makes you.</p>
+      <div class="compare-ladder-track">
+        <span class="compare-ladder-step" style="left:4%"><b>$0.10</b><small>HTTP</small></span>
+        <span class="compare-ladder-step" style="left:22%"><b>$0.50</b><small>Residential</small></span>
+        <span class="compare-ladder-step" style="left:42%"><b>$1.00</b><small>Browser</small></span>
+        <span class="compare-ladder-step" style="left:72%"><b>$2.50</b><small>Res. browser</small></span>
+        <span class="compare-ladder-line" aria-hidden="true" style="left:58%"></span>
+        <span class="compare-ladder-flat" style="left:58%">$1.50 flat</span>
+      </div>
+    </div>
+  </aside>
+)}
+{page.heroVisual === 'range-bar' && (
+  <aside class="compare-visual" aria-label="Zyte price range versus FetchX fixed range">
+    <div class="compare-range">
+      <div class="compare-range-row">
+        <span>Zyte browser PAYG</span>
+        <div class="compare-range-bar compare-range-wide"><i></i><em>?</em></div>
+        <small>$1.01 – $16.08 / 1k · your site’s tier</small>
+      </div>
+      <div class="compare-range-row compare-range-us">
+        <span>FetchX</span>
+        <div class="compare-range-bar compare-range-short"><i></i></div>
+        <small>$1.00 – $2.50 / 1k · known before you send</small>
+      </div>
+    </div>
+  </aside>
+)}
+{page.heroVisual === 'traffic-chart' && (
+  <aside class="compare-visual" aria-label="Cost versus billed megabytes per page">
+    <div class="compare-traffic">
+      <p class="compare-ladder-caption">Average billed MB per page</p>
+      <svg viewBox="0 0 320 160" role="img" aria-label="Oxylabs cost climbs with MB; FetchX stays flat; lines cross near 0.5 MB">
+        <line x1="28" y1="20" x2="28" y2="130" stroke="currentColor" stroke-opacity=".25"/>
+        <line x1="28" y1="130" x2="300" y2="130" stroke="currentColor" stroke-opacity=".25"/>
+        <path d="M28 118 L300 28" fill="none" stroke="#62dce8" stroke-width="2.5"/>
+        <path d="M28 96 L300 96" fill="none" stroke="#c7f36b" stroke-width="2.5"/>
+        <circle cx="92" cy="96" r="5" fill="#c7f36b"/>
+        <text x="100" y="88" fill="#c7f36b" font-size="10" font-family="IBM Plex Mono, monospace">break-even ~0.5 MB</text>
+        <text x="210" y="40" fill="#62dce8" font-size="10" font-family="IBM Plex Mono, monospace">Oxylabs</text>
+        <text x="210" y="112" fill="#c7f36b" font-size="10" font-family="IBM Plex Mono, monospace">FetchX</text>
+      </svg>
+    </div>
+  </aside>
+)}

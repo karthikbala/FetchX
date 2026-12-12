@@ -1,0 +1,168 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import Icon from '../../components/Icon.astro';
+import { compareIndex, comparePages, emphasize } from '../../data/compare';
+import '../../styles/content.css';
+---
+<Layout
+  title={compareIndex.title}
+  description={compareIndex.description}
+  active="resources"
+  breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Compare', path: '/compare' }]}
+  faq={compareIndex.faq}
+>
+  <div class="content-page container compare-page">
+    <section class="content-hero compare-hero">
+      <div class="content-hero-copy">
+        <span class="content-kicker">{compareIndex.eyebrow.toUpperCase()}</span>
+        <h1>
+          <span class="compare-h1-lead">{compareIndex.h1Lead}</span>
+          {' '}
+          <span class="compare-h1-promise">{compareIndex.h1Promise}</span>
+        </h1>
+        <p class="content-lead" set:html={emphasize(compareIndex.subhead)} />
+        <div class="content-actions">
+          <a class="button button-lime" href="/signup" data-cta="compare-hub-hero">Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
+          <a class="content-text-link" href="#providers">Jump to your current provider ↓</a>
+        </div>
+        <p class="compare-micro">No card needed. Every route included.</p>
+      </div>
+      <aside class="compare-visual compare-hub-summary" aria-label="At a glance money claims">
+        <span class="compare-receipt-label">At a glance</span>
+        <ul class="compare-hub-claims">
+          {comparePages.map((page) => (
+            <li>
+              <a href={`/compare/${page.slug}`}>
+                <strong>{page.shortName}</strong>
+                <span set:html={emphasize(page.hubCard.keyNumber)} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      </aside>
+    </section>
+
+    <section class="content-section compare-pillars" aria-labelledby="pillars-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">01 / ONLY BY COMBINING THEM</span>
+        <h2 id="pillars-heading">The three things you get only by combining all of them</h2>
+      </div>
+      <div class="compare-pillar-grid">
+        {compareIndex.pillars.map((pillar, index) => (
+          <article>
+            <span class="compare-why-num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+            <h3>{pillar.title}</h3>
+            <p set:html={emphasize(pillar.body)} />
+          </article>
+        ))}
+      </div>
+    </section>
+
+    <section class="content-section" id="providers" aria-labelledby="providers-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">02 / PICK THE TOOL YOU'RE LEAVING</span>
+        <h2 id="providers-heading">Pick the tool you're leaving</h2>
+      </div>
+      <div class="compare-index-grid">
+        {comparePages.map((page) => (
+          <a class="compare-index-card" href={`/compare/${page.slug}`}>
+            <span class="content-kicker">{page.shortName.toUpperCase()}</span>
+            <h3>{page.hubCard.headline}</h3>
+            <p class="compare-index-number" set:html={emphasize(page.hubCard.keyNumber)} />
+            <span class="content-text-link">See the full comparison <span aria-hidden="true">→</span></span>
+          </a>
+        ))}
+      </div>
+    </section>
+
+    <section class="content-section compare-matrix-section" aria-labelledby="matrix-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">03 / AT A GLANCE</span>
+        <h2 id="matrix-heading">At a glance</h2>
+      </div>
+      <div class="compare-matrix-scroll" role="region" aria-label="At a glance comparison matrix" tabindex="0">
+        <table class="compare-matrix">
+          <thead>
+            <tr>
+              {compareIndex.matrixHeaders.map((header, index) => (
+                <th scope="col" class:list={{ 'compare-col-us': index === 1 }}>{header || 'Topic'}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {compareIndex.matrixRows.map((row) => (
+              <tr>
+                <th scope="row">{row.label}</th>
+                {row.cells.map((cell, index) => (
+                  <td class:list={{ 'compare-col-us': index === 0 }}>
+                    {cell.verdict === 'advantage' && <span class="compare-verdict compare-verdict-yes" aria-label="Advantage"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg></span>}
+                    {cell.verdict === 'disadvantage' && <span class="compare-verdict compare-verdict-no" aria-label="Disadvantage"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></span>}
+                    <span>{cell.text}</span>
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="compare-cost-note" set:html={emphasize(compareIndex.matrixFootnote)} />
+    </section>
+
+    <section class="content-section compare-agents" aria-labelledby="agents-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">04 / FOR AGENTS</span>
+        <h2 id="agents-heading">{compareIndex.agentsTitle}</h2>
+        <p class="compare-section-lead" set:html={emphasize(compareIndex.agentsLead)} />
+      </div>
+      <ul class="compare-agents-list">
+        {compareIndex.agentsPoints.map((point) => (
+          <li>
+            <Icon name="check" size={16}/>
+            <p><strong>{point.title}</strong> {point.body}</p>
+          </li>
+        ))}
+      </ul>
+      <pre class="compare-agents-command"><code>{compareIndex.agentsCommand}</code></pre>
+    </section>
+
+    <section class="content-section compare-honest" aria-labelledby="honest-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">05 / HONEST NOTE</span>
+        <h2 id="honest-heading">{compareIndex.honestTitle}</h2>
+      </div>
+      <ul class="compare-honest-list">
+        {compareIndex.honestPoints.map((point) => (
+          <li set:html={emphasize(point)} />
+        ))}
+      </ul>
+      <p class="compare-section-lead">{compareIndex.honestClose}</p>
+    </section>
+
+    <section class="content-section compare-faq-section" aria-labelledby="faq-heading">
+      <div class="content-section-heading">
+        <span class="content-kicker">06 / FAQ</span>
+        <h2 id="faq-heading">FAQ</h2>
+      </div>
+      <div class="compare-faq-list">
+        {compareIndex.faq.map((item) => (
+          <details>
+            <summary><h3 set:html={emphasize(item.question)} /><span aria-hidden="true">+</span></summary>
+            <p set:html={emphasize(item.answer)} />
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <section class="compare-final-cta">
+      <div>
+        <h2>{compareIndex.finalTitle}</h2>
+        <p>{compareIndex.finalText}</p>
+        <div class="content-actions">
+          <a class="button button-lime" href="/signup" data-cta="compare-hub-final">Start free with 1,000 credits <span aria-hidden="true">↗</span></a>
+          <a class="content-text-link" href="/docs">Read the docs <span aria-hidden="true">→</span></a>
+        </div>
+        <p class="compare-micro">No card needed. Every route included.</p>
+      </div>
+    </section>
+  </div>
+</Layout>

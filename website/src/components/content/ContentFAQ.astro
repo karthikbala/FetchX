@@ -1,6 +1,5 @@
 ---
-import type { ContentFAQ } from '../../data/marketing-content';
-interface Props { items: ContentFAQ[] }
+interface Props { items: { question: string; answer: string }[] }
 const { items } = Astro.props;
 ---
 <section class="content-section content-faq" aria-labelledby="faq-heading">
