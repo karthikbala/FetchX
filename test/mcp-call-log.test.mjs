@@ -78,6 +78,11 @@ test('call log: one row per tool call, signed in or not, Studio too, pruned afte
   assert.equal(asked.endpoint, 'mcp');
   assert.equal(asked.era, 'legacy');
   assert.match(asked.request_id, /^req_[0-9a-f]{24}$/);
+  // Whose wording each answer used, and the next step it gave the agent.
+  assert.deepEqual(logged.map(row => row.profile), ['direct', 'openai', 'direct', 'direct', 'direct', 'direct', 'direct']);
+  assert.equal(logged[2].next_step, page.structuredContent.next_step.action);
+  assert.equal(logged[3].next_step, blocked.structuredContent.next_step.action);
+  assert.ok(logged.slice(2).every(row => typeof row.next_step === 'string'), JSON.stringify(logged.map(row => row.next_step)));
   assert.equal(linking.user_agent, 'openai-mcp/1.0.0');
   assert.deepEqual(linking.args, {given: ['fields', 'url'], urls: 1, fields: 1});
   assert.equal(ok.project, PROJECT);

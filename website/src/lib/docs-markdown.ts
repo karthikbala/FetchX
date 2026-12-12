@@ -3,6 +3,7 @@ import type { DocPage } from '../data/api-docs';
 export function docMarkdown(page: DocPage): string {
   const path = page.slug ? '/docs/' + page.slug : '/docs';
   const lines = ['# ' + page.title, '', page.description, '', 'Canonical page: https://fetchx.ai' + path, ''];
+  if (page.reviewed) lines.push('Last reviewed ' + page.reviewed.date + ', for API ' + page.reviewed.apiVersion + '.', '');
   if (page.method && page.endpoint) lines.push('`' + page.method + ' ' + page.endpoint + '`', '');
   for (const section of page.sections) {
     lines.push('## ' + section.title, '');

@@ -26,6 +26,7 @@ import {GatewayError} from '../policy.mjs';
 import {API_SCOPES, ANY_SCOPE} from '../api/v1.mjs';
 import {API_VERSION} from '../api/version.mjs';
 import {createTools, toolError, ToolInputError, READ_TOOL_LIST, SIGNED_IN_TOOLS, TOOL_LIST} from './tools.mjs';
+import {DEFAULT_ORIGIN, nextSteps} from './next-step.mjs';
 import {createStudio, studioEnabled, STUDIO_TOOL_NAMES, STUDIO_TOOLS} from './studio.mjs';
 import {APP_RESOURCES, readAppResource} from './app.mjs';
 import {mcpResources} from '../control-oauth.mjs';
@@ -39,18 +40,24 @@ const META_SERVER = 'io.modelcontextprotocol/serverInfo';
 const SERVER_INFO = Object.freeze({name: 'fetchx-studio', title: 'FetchX Studio', version: API_VERSION, websiteUrl: 'https://fetchx.ai'});
 const TTL_MS = 3_600_000;
 const BODY_LIMIT = 1024 * 1024;
+// The rules that make FetchX's answers drive the work, first: some hosts
+// (Codex) weigh the first 512 characters of the instructions most.
+export const STEERING = 'Every FetchX answer ends with next_step. When its owner is agent, do it now: resume is the call to make. When its owner is user, '
+  + 'tell the user tell_user, ask ask_user with its url, and wait for their answer before calling FetchX again for that job. '
+  + 'Before collecting more than about 10 pages, call estimate (free), show the user its summary and follow its suggested_path. ';
 const FETCHX_INSTRUCTIONS = 'FetchX\'s tools read web pages, including JavaScript pages and sites that need FetchX to get the data, billed in credits from the user\'s FetchX workspace; '
   + 'the first call asks the user to sign in to FetchX. Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, '
-  + 'and account for the balance and prices. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
-  + 'Only fetch pages the user asked for or that their task needs.';
+  + 'account for the balance and prices, and estimate for what a job would cost. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, '
+  + 'or more of a long page with offset, is free. Only fetch pages the user asked for or that their task needs.';
 const STUDIO_INSTRUCTIONS = 'FetchX Studio builds web crawlers from the data the user describes. When you can run commands on the user\'s computer, '
   + 'studio_start gives the Studio kit, which builds and verifies the crawler there for free; site_blocked, coach and save_recipe are for sites that need FetchX to get the data. '
   + 'In a chat app that can\'t run commands, read the user\'s pages with extract_data instead of giving them commands. ';
-const instructionsFor = studio => (studio ? STUDIO_INSTRUCTIONS : '') + FETCHX_INSTRUCTIONS;
+const instructionsFor = studio => STEERING + (studio ? STUDIO_INSTRUCTIONS : '') + FETCHX_INSTRUCTIONS;
 const READ_INSTRUCTIONS = 'FetchX reads web pages for the user, including JavaScript pages, billed in credits from the user\'s FetchX workspace; '
-  + 'the first call asks the user to sign in to FetchX. Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, '
-  + 'and account for the balance and prices. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, or more of a long page with offset, is free. '
-  + 'Only fetch pages the user asked for or that their task needs.';
+  + `the first call asks the user to sign in to FetchX. ${STEERING}`
+  + 'Use fetch_page to read one page, extract_data to read a page into JSON fields, fetch_many for up to 100 URLs at once, '
+  + 'account for the balance and prices, and estimate for what a job would cost. Failed pages are free. FetchX keeps each result 7 days: reading it again by fetch_id, '
+  + 'or more of a long page with offset, is free. Only fetch pages the user asked for or that their task needs.';
 
 const SIGN_IN_NEEDED = 'Sign in to FetchX to use this tool';
 // Tools and FetchX Studio's in-chat card (resources, src/mcp/app.mjs); the card's
@@ -60,6 +67,11 @@ const rpcError = (code, message, data) => ({code, message, ...(data === undefine
 const notFound = uri => rpcError(-32002, 'Resource not found', {uri: typeof uri === 'string' ? uri.slice(0, 200) : null});
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validId = id => typeof id === 'string' || (typeof id === 'number' && Number.isFinite(id));
+// An answer's fields with next_step and next last, in that order: what a host reads last.
+export function lastSteps(fields) {
+  const rest = Object.fromEntries(Object.entries(fields).filter(([key]) => key !== 'next' && key !== 'next_step'));
+  return {...rest, ...(Object.hasOwn(fields, 'next_step') ? {next_step: fields.next_step} : {}), ...(Object.hasOwn(fields, 'next') ? {next: fields.next} : {})};
+}
 
 // A header value in the Base64 sentinel form (=?base64?...?=) decoded; null when malformed.
 export function headerValue(raw) {
@@ -92,13 +104,26 @@ function originAllowed(config, origin) {
   return origin === own || (Array.isArray(config.mcp.allowedOrigins) && config.mcp.allowedOrigins.includes(origin));
 }
 
+const agentMatches = (req, patterns) => {
+  const agent = String(req.headers['user-agent'] ?? '').toLowerCase();
+  return patterns.some(pattern => typeof pattern === 'string' && pattern && agent.includes(pattern.toLowerCase()));
+};
+
 // ChatGPT starts account linking from a tool result, not from an HTTP 401: its
 // calls carry openai/ keys in params._meta, or a User-Agent naming OpenAI.
 export function asksSignInInResult(req, meta, config) {
   if (Object.keys(meta).some(key => key.startsWith('openai/'))) return true;
-  const agent = String(req.headers['user-agent'] ?? '');
-  const patterns = Array.isArray(config.mcp.signInResultAgents) ? config.mcp.signInResultAgents : ['openai-mcp', 'chatgpt'];
-  return patterns.some(pattern => typeof pattern === 'string' && pattern && agent.toLowerCase().includes(pattern.toLowerCase()));
+  return agentMatches(req, Array.isArray(config.mcp.signInResultAgents) ? config.mcp.signInResultAgents : ['openai-mcp', 'chatgpt']);
+}
+
+// Whose wording a call's next steps use (src/mcp/next-step.mjs): OpenAI's
+// clients (ChatGPT, and Codex, whose User-Agent starts with its originator,
+// such as codex_cli_rs or codex-tui) get the OpenAI plugin's wording on any
+// endpoint; otherwise the endpoint's own.
+export function profileFor(req, meta, endpoint, config) {
+  if (Object.keys(meta).some(key => key.startsWith('openai/'))) return 'openai';
+  const patterns = Array.isArray(config.mcp.openaiAgents) ? config.mcp.openaiAgents : ['openai-mcp', 'chatgpt', 'codex'];
+  return agentMatches(req, patterns) ? 'openai' : endpoint.profile;
 }
 
 // The token OpenAI's plugin dashboard asks the MCP host to serve, as plain
@@ -129,8 +154,11 @@ function registerStudioKit(app, kits, base) {
 
 export function registerMcp(app, platform, {oauth}) {
   const {config} = platform;
-  const tools = createTools({front: platform.front, batches: platform.batches, ledger: platform.ledger,
+  // Next steps link to the FetchX website: the one that shows the sign-in page.
+  const origin = config.mcp.consentOrigin ?? DEFAULT_ORIGIN;
+  const tools = createTools({front: platform.front, batches: platform.batches, ledger: platform.ledger, estimator: platform.estimator, origin,
     waitMs: Number.isSafeInteger(config.mcp.waitSeconds) ? config.mcp.waitSeconds * 1000 : 45_000});
+  const stepPrices = () => Object.fromEntries(Object.entries(platform.ledger.publicPrices().steps).map(([name, value]) => [name, value.credits]));
   const base = new URL(config.mcp.resource).origin;
   const studio = studioEnabled(config) ? createStudio({knowledge: platform.studio, kits: platform.studioKits, ledger: platform.ledger, base}) : null;
   // annotations.title repeats each tool's title: some directories read the name from the annotations.
@@ -138,8 +166,9 @@ export function registerMcp(app, platform, {oauth}) {
   // The endpoints: /mcp (Studio's tools, when on, and FetchX's) and /mcp/read (FetchX's only).
   const [mainResource, readResource] = mcpResources(config.mcp.resource);
   const endpoints = [
-    {name: 'mcp', resource: mainResource, studio, toolList: listed(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]), instructions: instructionsFor(Boolean(studio))},
-    {name: 'mcp/read', resource: readResource, studio: null, toolList: listed([...READ_TOOL_LIST]), instructions: READ_INSTRUCTIONS},
+    {name: 'mcp', resource: mainResource, studio, toolList: listed(studio ? [...STUDIO_TOOLS, ...TOOL_LIST] : [...TOOL_LIST]),
+      instructions: instructionsFor(Boolean(studio)), profile: 'direct'},
+    {name: 'mcp/read', resource: readResource, studio: null, toolList: listed([...READ_TOOL_LIST]), instructions: READ_INSTRUCTIONS, profile: 'claude'},
   ];
   registerOpenAiChallenge(app, config);
   if (studio) registerStudioKit(app, platform.studioKits, base);
@@ -196,8 +225,9 @@ export function registerMcp(app, platform, {oauth}) {
 
   // A FetchX tool called without a sign-in, as an isError result that starts
   // ChatGPT's account linking.
-  const signInResult = (endpoint, name) => {
+  const signInResult = (endpoint, name, profile) => {
     const fields = {error: {code: 'sign_in_required', message: `${name} uses the user's FetchX credits, so it needs them to sign in to FetchX first.`},
+      next_step: nextSteps({profile, origin, tool: name}).refusal({code: 'sign_in_required'}),
       next: 'The user is asked to connect FetchX; once they have, call the tool again.'};
     return {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError: true,
       _meta: {'mcp/www_authenticate': [challenge(endpoint.resource, {error: 'invalid_token', description: SIGN_IN_NEEDED})]}};
@@ -284,11 +314,12 @@ export function registerMcp(app, platform, {oauth}) {
       return found ? send(reply, 200, result({...found, ttlMs: TTL_MS, cacheScope: 'public'})) : failure(reply, 200, id, notFound(params.uri));
     }
     if (method === 'tools/call') {
+      const profile = profileFor(req, meta, endpoint, config);
       if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) {
-        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: true});
+        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: true, profile});
         return unauthorized(reply, endpoint);
       }
-      const answer = await callTool(req, endpoint, params, who, {modern: true, meta});
+      const answer = await callTool(req, endpoint, params, who, {modern: true, profile});
       return answer.error ? failure(reply, 200, id, answer.error) : send(reply, 200, result(answer.result));
     }
     return failure(reply, 404, id, rpcError(-32601, `Method not found: ${method}`));
@@ -316,11 +347,12 @@ export function registerMcp(app, platform, {oauth}) {
     }
     if (method === 'tools/call') {
       const meta = plain(params._meta) ? params._meta : {};
+      const profile = profileFor(req, meta, endpoint, config);
       if (needsSignIn(params, who) && !asksSignInInResult(req, meta, config)) {
-        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: false});
+        await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern: false, profile});
         return unauthorized(reply, endpoint);
       }
-      const result = await callTool(req, endpoint, params, who, {modern: false, meta});
+      const result = await callTool(req, endpoint, params, who, {modern: false, profile});
       return result.error ? send(reply, 200, {jsonrpc: '2.0', id, error: result.error}) : answer(result.result);
     }
     return send(reply, 200, {jsonrpc: '2.0', id, error: rpcError(-32601, `Method not found: ${method}`)});
@@ -331,47 +363,48 @@ export function registerMcp(app, platform, {oauth}) {
   // A FetchX tool, called with no sign-in.
   const needsSignIn = (params, who) => !who && typeof params.name === 'string' && SIGNED_IN_TOOLS.has(params.name);
 
-  async function callTool(req, endpoint, params, who, {modern}) {
+  async function callTool(req, endpoint, params, who, {modern, profile}) {
     const name = params.name;
-    if (endpoint.studio && typeof name === 'string' && STUDIO_TOOL_NAMES.has(name)) return callStudio(req, endpoint, params, who, {modern});
+    if (endpoint.studio && typeof name === 'string' && STUDIO_TOOL_NAMES.has(name)) return callStudio(req, endpoint, params, who, {modern, profile});
     const handler = typeof name === 'string' && Object.hasOwn(tools, name) ? tools[name] : null;
     if (!handler) return {error: rpcError(-32602, `Unknown tool: ${typeof name === 'string' ? name.slice(0, 100) : name}`)};
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
     if (!who) {
       process.stderr.write(JSON.stringify({event: 'mcp_sign_in_asked', request_id: req.id, tool: name, modern}) + '\n');
-      await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern});
-      return {result: signInResult(endpoint, name)};
+      await logCall(req, endpoint, params, null, {outcome: 'sign_in_asked', modern, profile});
+      return {result: signInResult(endpoint, name, profile)};
     }
     const started = Date.now();
     let fields;
     let image = null;
     let isError = false;
     let crashed = false;
+    const caller = {...who, requestId: req.id, profile};
     try {
-      ({result: fields, image = null} = await handler(params.arguments ?? {}, {...who, requestId: req.id}));
+      ({result: fields, image = null} = await handler(params.arguments ?? {}, caller));
     } catch (error) {
       if (!(error instanceof GatewayError) && !(error instanceof ToolInputError)) {
         process.stderr.write(JSON.stringify({event: 'mcp_tool_failed', tool: name, name: error?.name ?? null}) + '\n');
         crashed = true;
       }
-      fields = toolError(error);
+      fields = toolError(error, nextSteps({profile, origin, caller, tool: name, args: plain(params.arguments) ? params.arguments : {}, prices: stepPrices()}));
       isError = true;
     }
-    const ordered = Object.hasOwn(fields, 'next') ? {...Object.fromEntries(Object.entries(fields).filter(([key]) => key !== 'next')), next: fields.next} : fields;
+    const ordered = lastSteps(fields);
     const content = [{type: 'text', text: JSON.stringify(ordered)}];
     if (image) content.push({type: 'image', data: image, mimeType: 'image/jpeg'});
     process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: name, project: who.project, key_id: who.keyId,
       error: isError ? fields.error?.code ?? null : null, fetch_id: fields.fetch_id ?? null, batch_id: fields.batch_id ?? null,
-      modern, ms: Date.now() - started}) + '\n');
+      next_step: ordered.next_step?.action ?? null, profile, modern, ms: Date.now() - started}) + '\n');
     // A page FetchX could not get is still an answer (status failed): its error code is kept too.
     await logCall(req, endpoint, params, who, {outcome: crashed ? 'failed' : isError ? 'error' : 'ok', error: fields.error?.code ?? null,
       status: fields.status ?? null, credits: fields.credits ?? null, fetchId: fields.fetch_id ?? null, batchId: fields.batch_id ?? null,
-      modern, ms: Date.now() - started});
+      nextStep: ordered.next_step?.action ?? null, profile, modern, ms: Date.now() - started});
     return {result: {content, structuredContent: ordered, isError}};
   }
   // One of Studio's tools: answered here, with nothing kept about the caller:
   // its call-log row names no project, key or app.
-  async function callStudio(req, endpoint, params, who, {modern}) {
+  async function callStudio(req, endpoint, params, who, {modern, profile}) {
     if (params.arguments !== undefined && !plain(params.arguments)) return {error: rpcError(-32602, 'arguments must be an object.')};
     const started = Date.now();
     let result;
@@ -385,9 +418,11 @@ export function registerMcp(app, platform, {oauth}) {
       result = {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError: true};
     }
     process.stderr.write(JSON.stringify({event: 'mcp_call', request_id: req.id, tool: params.name, project: who?.project ?? null, key_id: who?.keyId ?? null,
-      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, studio: true, modern, ms: Date.now() - started}) + '\n');
+      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, next_step: result.structuredContent?.next_step?.action ?? null,
+      studio: true, profile, modern, ms: Date.now() - started}) + '\n');
     await logCall(req, endpoint, params, null, {studio: true, outcome: crashed ? 'failed' : result.isError ? 'error' : 'ok',
-      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null, modern, ms: Date.now() - started});
+      error: result.isError ? result.structuredContent?.error?.code ?? 'studio_error' : null,
+      nextStep: result.structuredContent?.next_step?.action ?? null, profile, modern, ms: Date.now() - started});
     return {result};
   }
 }

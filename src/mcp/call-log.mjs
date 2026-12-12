@@ -3,12 +3,14 @@
 // afresh. A row holds what the mcp_call log line holds (request id, tool,
 // project, key, error code, fetch or batch id, time taken, protocol era) plus
 // the endpoint, how the call ended (answered, refused, asked to sign in), the
-// page's status, the credits charged, the assistant's name (its OAuth client
-// name) and product (the first word of its User-Agent), and the shape of its
-// arguments: which ones were given, how many URLs and fields, and the few
-// settings that are a word from a fixed list. Never a URL, a field name, a
-// report, page content or any other value the caller sent. Rows go after
-// `days` (the request metadata's 90 by default).
+// page's status, the credits charged, the answer's next_step action, whose
+// wording the answer used (profile: direct, claude, openai), the assistant's
+// name (its OAuth client name) and product (the first word of its
+// User-Agent), and the shape of its arguments: which ones were given, how
+// many URLs and fields, and the few settings that are a word from a fixed
+// list. Never a URL, a field name, a report, page content or any other value
+// the caller sent. Rows go after `days` (the request metadata's 90 by
+// default).
 const KEY = /^[a-z_]{1,40}$/;
 // A tool's name as tools/list gives them; anything else is kept as 'unknown'.
 const TOOL = /^[a-z][a-z0-9_]{0,63}$/;
@@ -38,7 +40,9 @@ export async function initCallLog(pool) {
       ms integer,
       args jsonb NOT NULL DEFAULT '{}',
       status text,
-      credits integer
+      credits integer,
+      next_step text,
+      profile text
     );
     CREATE INDEX IF NOT EXISTS mcp_calls_at ON mcp_calls (at);
     CREATE INDEX IF NOT EXISTS mcp_calls_tool_at ON mcp_calls (tool, at DESC);
@@ -91,14 +95,17 @@ export class McpCallLog {
   async record(call) {
     try {
       await this.pool.query(`INSERT INTO mcp_calls (request_id, endpoint, tool, studio, outcome, error, project, key_id, client, user_agent,
-        era, fetch_id, batch_id, ms, args, status, credits) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+        era, fetch_id, batch_id, ms, args, status, credits, next_step, profile)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
       [cleanText(call.requestId, 80), call.endpoint, typeof call.tool === 'string' && TOOL.test(call.tool) ? call.tool : 'unknown', call.studio === true,
         OUTCOMES.includes(call.outcome) ? call.outcome : 'failed', cleanText(call.error, 64), cleanText(call.project, 80),
         call.keyId == null ? null : cleanText(String(call.keyId), 80), cleanText(call.client, 80), userAgentProduct(call.userAgent),
         call.modern ? 'modern' : 'legacy', cleanText(call.fetchId, 80), cleanText(call.batchId, 80),
         Number.isSafeInteger(call.ms) ? Math.min(call.ms, 2_147_483_647) : null, JSON.stringify(argumentShape(call.args)),
         typeof call.status === 'string' && WORD.test(call.status) ? call.status : null,
-        Number.isSafeInteger(call.credits) && call.credits >= 0 ? Math.min(call.credits, 2_147_483_647) : null]);
+        Number.isSafeInteger(call.credits) && call.credits >= 0 ? Math.min(call.credits, 2_147_483_647) : null,
+        typeof call.nextStep === 'string' && KEY.test(call.nextStep) ? call.nextStep : null,
+        typeof call.profile === 'string' && WORD.test(call.profile) ? call.profile : null]);
     } catch (error) {
       process.stderr.write(JSON.stringify({event: 'mcp_call_log_failed', name: error?.name ?? null, code: error?.code ?? null}) + '\n');
     }

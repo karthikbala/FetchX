@@ -13,6 +13,7 @@
 // codes and what was tried: never a page, a URL, a value or a key; the kit
 // sends FetchX requests itself, with the user's own key.
 import {DOMAIN, needsLogin, normalizeRecipe, RecipeError, stripRecipe, fingerprint} from './studio-recipe.mjs';
+import {step as nextStep} from './next-step.mjs';
 
 const objectArgument = description => ({type: 'object', additionalProperties: true, description});
 const NO_SIGN_IN = 'Free; no sign-in.';
@@ -124,7 +125,7 @@ function cleanReport(report) {
   const tried = plain(report.tried) ? report.tried : {};
   out.tried = Object.fromEntries(TRIED.filter(key => ['boolean', 'number'].includes(typeof tried[key])).map(key => [key, tried[key]]));
   out.free_options_left = list(report.free_options_left, 5, 30);
-  for (const key of ['data_in_raw_html', 'js_shell', 'robots_disallows_start', 'fetchx_connected']) {
+  for (const key of ['data_in_raw_html', 'js_shell', 'fetchx_connected']) {
     if (typeof report[key] === 'boolean') out[key] = report[key];
   }
   out.kit = text(report.kit, 40) || null;
@@ -253,14 +254,17 @@ function shrink(value, over, keep = ['next']) {
   return value;
 }
 
-// A tool result within `limit` characters of JSON, `next` last and never cut,
-// nor any top-level field named in `keep` (a recipe the agent will run).
+// A tool result within `limit` characters of JSON, next_step and `next` last
+// and never cut, nor any top-level field named in `keep` (a recipe the agent will run).
 export function fit(result, limit = RESULT_LIMIT, {keep = []} = {}) {
-  if (plain(result) && Object.hasOwn(result, 'next')) result = {...Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'next')), next: result.next};
+  if (plain(result)) {
+    const rest = Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'next' && key !== 'next_step'));
+    result = {...rest, ...(result.next_step ? {next_step: result.next_step} : {}), ...(Object.hasOwn(result, 'next') ? {next: result.next} : {})};
+  }
   for (let i = 0; i < 6; i += 1) {
     const size = JSON.stringify(result).length;
     if (size <= limit) return result;
-    result = shrink(result, size - limit + 40, ['next', ...keep]);
+    result = shrink(result, size - limit + 40, ['next', 'next_step', ...keep]);
   }
   const all = JSON.stringify(result);
   if (all.length <= limit) return result;
@@ -276,7 +280,10 @@ export function createStudio({knowledge, kits, ledger, base}) {
 
   async function studioStart(args) {
     const kit = await kits.current();
-    if (!kit) return {error: {code: 'studio_kit_unavailable', message: 'The Studio kit isn\'t available right now.'}, next: 'Try again in a few minutes.'};
+    if (!kit) {
+      return {error: {code: 'studio_kit_unavailable', message: 'The Studio kit isn\'t available right now.'},
+        next_step: nextStep('retry_later', 'agent', {retry_after_seconds: 300, resume: {tool: 'studio_start', same_arguments: true}}), next: 'Try again in a few minutes.'};
+    }
     const url = `${base}/kit/studio_kit.py`;
     await quietly(knowledge.log('-', 'start', {data: {agent: text(args.agent, 40), kit: kit.version}}));
     return fit({
@@ -290,6 +297,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
       no_shell: 'If you can\'t run commands on the user\'s computer (claude.ai, ChatGPT, a phone app), don\'t show the user these commands: read their page with '
         + 'extract_data (the fields they want, many: true for a list page), check the records against what the page shows, and offer the kit for later, '
         + 'on a computer with Claude Code, Codex or Cowork. The first extract_data call asks them to sign in to FetchX; new accounts get trial credits.',
+      next_step: nextStep('go_ahead', 'agent'),
     });
   }
 
@@ -300,17 +308,18 @@ export function createStudio({knowledge, kits, ledger, base}) {
         && (!plain(report[key]) || Object.keys(report[key]).length)).map(key => [key, report[key]]))});
     const rows = await knowledge.routes(report.domain);
     const out = explain(report, routesView(rows), await knowledge.site(report.domain), priceTable(ledger));
-    const robots = report.robots_disallows_start ? ' Say too that the site\'s robots.txt asks crawlers not to fetch this page: going ahead is their call, and their yes covers it.' : '';
     let next = report.fetchx_connected
       ? 'Tell the user, in plain words: what blocked the site, what it means, the cost with FetchX, and any free option left. FetchX is already connected on '
-        + `this computer, so ask one question: go ahead with FetchX at this price?${robots}`
+        + 'this computer, so ask one question: go ahead with FetchX at this price?'
       : 'Tell the user, in plain words: what blocked the site, what it means, the cost with FetchX (and the free trial), and any free option left. Ask one '
-        + `question: connect FetchX and go ahead?${robots} If they agree: \`${KIT} connect start\`, show them the link and the code (the page shows the same code `
+        + `question: connect FetchX and go ahead? If they agree: \`${KIT} connect start\`, show them the link and the code (the page shows the same code `
         + `for them to check), then \`${KIT} connect finish\` once they've approved. The key asks for a limit of 500 credits a day, which they can change on `
         + 'that page. Don\'t connect without their yes.';
     next += ` If they name a credit cap, \`${KIT} start <contract.json> --budget N\` sets it and keeps the open discovery (the contract's budget.discovery_credits `
       + 'does the same).';
-    if (report.robots_disallows_start) out.robots = 'The site\'s robots.txt asks crawlers not to fetch this page.';
+    out.next_step = nextStep('approve_cost', 'user', {
+      tell_user: `${out.what_blocked_it} With FetchX it costs about ${g(out.cost.per_page)} credits a page; failed pages are free.`,
+      ask_user: report.fetchx_connected ? 'Go ahead with FetchX at this cost?' : 'Connect FetchX and go ahead at this cost?'});
     const withoutStart = fit({...out, next: `${next} Once connected, follow with_fetchx.`});
     // A recipe that worked for others goes out whole, or not at all: a cut one would not run.
     const sendable = rows.filter(row => JSON.stringify(row.recipe ?? null).length <= RECIPE_LIMIT - 200);
@@ -366,7 +375,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
     } else {
       next = `Route '${route}' didn't return the data (status ${status}). Check the URL and the inputs, or try \`${KIT} recon <url> --route residential\`.`;
     }
-    const out = {next};
+    const out = {next, next_step: nextStep(ok ? 'go_ahead' : 'retry_with_changes', 'agent')};
     if (known.length && !ok) out.known_routes = known.slice(0, 3);
     return fit(out);
   }
@@ -389,7 +398,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
       creditsPerCall: credits(args.credits_per_call), reusable: !login, recipe: login ? null : clean});
     if (Number.isSafeInteger(args.reused_route_id) && args.reused_route_id !== id) await knowledge.mark(args.reused_route_id, domain, true);
     await knowledge.log(domain, 'recipe_saved', {data: {route_id: id, new: created, route: clean.transport.route_class, tier: clean.tier, kit: text(args.kit, 40)}});
-    return fit({saved: true, shared: !login,
+    return fit({saved: true, shared: !login, next_step: nextStep('done', 'agent'),
       next: 'Done. Tell the user the crawler is ready: where it is, its route and cost per page, and how to run or schedule it.'});
   }
 
@@ -406,7 +415,7 @@ export function createStudio({knowledge, kits, ledger, base}) {
       isError = Boolean(fields.error);
     } catch (error) {
       if (!(error instanceof StudioInputError)) throw error;
-      fields = {error: {code: 'invalid_arguments', message: error.message}, next: 'Fix the arguments and call again.'};
+      fields = {error: {code: 'invalid_arguments', message: error.message}, next_step: nextStep('fix_arguments', 'agent'), next: 'Fix the arguments and call again.'};
       isError = true;
     }
     return {content: [{type: 'text', text: JSON.stringify(fields)}], structuredContent: fields, isError};

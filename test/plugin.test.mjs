@@ -16,11 +16,18 @@ test('the FetchX Studio plugin passes its own checks for both directories', () =
 
 test('each plugin README lists exactly the tools its MCP endpoint serves', () => {
   const listed = readme => [...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match => match[1]);
-  // Claude's plugin connects to /mcp/read: FetchX's four page-reading tools.
+  // Claude's plugin connects to /mcp/read: FetchX's page-reading tools and estimate.
   assert.deepEqual(listed(plugin('README.md')), READ_TOOL_LIST.map(tool => tool.name));
-  assert.deepEqual(listed(openaiPlugin('README.md')), [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
+  // OpenAI's 1.0.0 is in review as submitted, so its README stays as it was; /mcp tools added since then are
+  // listed in its next version, and this list must be empty once that version is out.
+  const openaiVersion = JSON.parse(openaiPlugin('plugin.json')).version;
+  const sinceOpenaiSubmission = openaiVersion === '1.0.0' ? ['estimate'] : [];
+  assert.deepEqual(listed(openaiPlugin('README.md')),
+    [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name).filter(name => !sinceOpenaiSubmission.includes(name)));
   for (const readme of [plugin('README.md'), openaiPlugin('README.md')]) {
-    for (const tool of TOOL_LIST) assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
+    for (const tool of TOOL_LIST.filter(tool => readme === plugin('README.md') || !sinceOpenaiSubmission.includes(tool.name))) {
+      assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
+    }
   }
   for (const tool of STUDIO_TOOLS) assert.match(openaiPlugin('README.md'), new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| None, free \\|`));
 });
@@ -104,4 +111,19 @@ test('the OpenAI ZIP leaves out the Claude-only files and unpacks to the same by
     offset += 30 + nameLength + packed;
   }
   assert.equal(archive.readUInt32LE(archive.length - 22), 0x06054b50);
+});
+
+test('the Claude skills follow next_step, call estimate before many pages and carry no robots.txt or terms rule', () => {
+  const chat = [plugin('skills/read-web-data/SKILL.md'), plugin('skills/build-crawler/references/in-chat.md')];
+  for (const text of chat) {
+    assert.match(text, /## FetchX's answers say what's next/);
+    for (const field of ['`next_step`', '`owner: "agent"`', '`owner: "user"`', '`resume`', '`tell_user`', '`ask_user`', '`estimate`']) assert.ok(text.includes(field), field);
+    // The link comes from FetchX's answer, so the skill names no FetchX page of its own.
+    assert.doesNotMatch(text, /fetchx\.ai\/(app|pricing)/);
+  }
+  assert.match(plugin('skills/build-crawler/SKILL.md'), /`next_step`/);
+  for (const path of ['skills/read-web-data/SKILL.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md',
+    'skills/fix-crawler/SKILL.md', 'agents/route-finder.md']) {
+    assert.doesNotMatch(plugin(path), /robots|terms forbid|its terms/i, path);
+  }
 });

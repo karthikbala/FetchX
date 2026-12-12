@@ -2,8 +2,11 @@ import {chromium} from 'playwright';
 import AxeBuilder from '@axe-core/playwright';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {docPages} from '../../src/data/api-docs.ts';
 const base=process.env.TEST_BASE_URL||'http://127.0.0.1:4328';
+// script-src of the CSP served with every HTML page (public/_headers).
+const deployedScriptSrc=(await fs.readFile(new URL('../../public/_headers',import.meta.url),'utf8')).match(/script-src [^;]+/)[0];
 const out=process.env.TEST_OUTPUT_DIR||'../../../outputs/launch-review';
 await fs.mkdir(out,{recursive:true});
 const browser=await chromium.launch({headless:true});
@@ -25,7 +28,10 @@ for(const route of routes){
  const response=await page.goto(base+route);assert.equal(response.status(),200);
  await page.evaluate(()=>document.fonts.ready);
  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
- assert.equal(await page.locator('script:not([src]):not([type="application/json"]):not([type="application/ld+json"])').count(),0,'Executable scripts must stay external for the deployed CSP');
+ for(const inline of await page.locator('script:not([src]):not([type="application/json"]):not([type="application/ld+json"])').allTextContents()){
+  const hash="'sha256-"+createHash('sha256').update(inline).digest('base64')+"'";
+  assert.ok(deployedScriptSrc.includes(hash),'Inline scripts run only when the deployed CSP lists their hash: '+hash+' on '+route);
+ }
  assert.equal(await page.locator('h1').count(), 1, route+' needs one main heading');
  assert.equal(await page.locator('meta[name=robots]').getAttribute('content'), 'noindex,nofollow', 'Non-production builds must remain non-indexed');
  assert.equal(await page.locator('link[rel="alternate"][type="text/plain"]').getAttribute('href'), 'https://fetchx.ai/llms.txt');

@@ -42,6 +42,7 @@
 .docs-breadcrumb > span:last-child { color: var(--ink); }
 .docs-intro h1 { font-size: clamp(35px, 3.7vw, 49px); line-height: 1.12; font-weight: 550; margin-top: 18px; letter-spacing: -.055em; }
 .docs-description { color: var(--muted); font-size: 16px; line-height: 1.85; margin-top: 18px; max-width: 75ch; }
+.docs-reviewed { color: var(--muted); font-size: 13px; margin-top: 10px; }
 .docs-endpoint { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 7px; padding: 13px 15px; margin-top: 25px; background: var(--soft); }
 .docs-method { font: 9px/1.6 var(--mono); font-weight: 500; color: #b3c8fc; background: #b3c8fc13; border: 1px solid #b3c8fc30; border-radius: 4px; padding: 2px 6px; }
 .docs-method.is-post { color: var(--lime); background: #c7f36b0d; border-color: #c7f36b30; }

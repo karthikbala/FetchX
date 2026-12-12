@@ -29,6 +29,9 @@ const MCP_READ_URL = 'https://mcp.fetchx.ai/mcp/read';
 const OAUTH_AUTHORIZE = 'https://mcp.fetchx.ai/oauth/authorize';
 const OAUTH_TOKEN = 'https://mcp.fetchx.ai/oauth/token';
 const CLAUDE_ONLY = new Set(['.claude-plugin', '.mcp.json', 'agents']);
+// Cursor's listing: its manifest and an mcp.json that connects the full /mcp server. Claude reads neither, and
+// OpenAI's ZIP carries neither (its own mcp.json takes that path).
+const CURSOR_ONLY = new Set(['.cursor-plugin', 'mcp.json']);
 // Files of the OpenAI folder that the Claude plugin has no counterpart for.
 const OPENAI_ADDS = new Set(['plugin.json', 'mcp.json']);
 const OPENAI_OMIT = new Set([]);
@@ -78,6 +81,9 @@ export function check() {
   for (const [label, version] of [['Claude', claude.version], ['OpenAI', openai.version]]) {
     if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) fail(`${label} plugin version must be MAJOR.MINOR.PATCH`);
   }
+  // Cursor's listing ships the same skills, so it moves with Claude's version.
+  const cursor = json('.cursor-plugin/plugin.json');
+  if (cursor.version !== claude.version) fail(`Cursor plugin version ${cursor.version} differs from Claude's ${claude.version}; both ship these skills`);
   if (!/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(openai.name) || openai.name.length > 64) fail('plugin.json name is not a valid Agent Plugins name');
   if (!openai.description || openai.description.length > 4000) fail('plugin.json description is missing or over 4000 characters');
   if ((openai.keywords ?? []).length > 25) fail('plugin.json has more than 25 keywords');
@@ -161,7 +167,7 @@ export function check() {
     const text = readFileSync(join(ROOT, path), 'utf8');
     const banned = CLAUDE_BANNED.exec(text);
     if (banned) fail(`${CLAUDE_DIR}/${path} says "${banned[0]}", which Claude's directory scan refuses`);
-    if (/https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
+    if (!CURSOR_ONLY.has(path.split('/')[0]) && /https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
     for (const block of text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
       if (/\b(curl|wget)\b/.test(block[1]) && /\b(uv run|python3?|sh|bash)\b/.test(block[1])) fail(`${CLAUDE_DIR}/${path} has a code block that downloads and runs code`);
     }
@@ -185,7 +191,7 @@ export function check() {
 // The files OpenAI's ZIP holds: the Claude plugin's files but the Claude-only ones and OPENAI_OMIT, plus the
 // OpenAI folder's own.
 export function openaiFiles() {
-  const base = files().filter(path => !CLAUDE_ONLY.has(path.split('/')[0]) && !OPENAI_OMIT.has(path));
+  const base = files().filter(path => !CLAUDE_ONLY.has(path.split('/')[0]) && !CURSOR_ONLY.has(path.split('/')[0]) && !OPENAI_OMIT.has(path));
   return [...new Set([...base, ...files(OPENAI_ROOT)])].sort();
 }
 
