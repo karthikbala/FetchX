@@ -231,13 +231,24 @@ try {
   await expect(page.locator('[data-key-dialog]')).toBeVisible(); await page.locator('[data-close-key]').click();
   assert.deepEqual(keys[2].limits, { credits_per_day: null, credits_per_month: 2000, expires_at: null });
   await expect(page.locator('[data-key-list] .pp-key-row').filter({ hasText: 'Scheduler key' })).toContainText('2,000 credits a month');
+  // A link from a FetchX answer opens that key's limits, prefilled with the suggested limit; nothing changes until Save.
+  const puts = calls.filter(call => call.method === 'PUT').length;
+  await page.goto(base + `/app/keys?project=${projects[0].id}&key=${keys[1].id}&limit_day=1200#limits`);
+  await expect(page.locator('[data-limits-dialog]')).toBeVisible(); await expect(page.locator('[data-limits-key-name]')).toHaveText('Server key');
+  await expect(page.locator('[data-limit-day]')).toHaveValue('1200');
+  assert.equal(calls.filter(call => call.method === 'PUT').length, puts, 'the link alone saves nothing');
+  await page.locator('[data-key-limits] button[type="submit"]').click();
+  await expect(page.locator('[data-limits-dialog]')).toBeHidden(); await expect(serverKey).toContainText('1,200 credits a day');
+  assert.deepEqual(keys[1].limits, { credits_per_day: 1200, credits_per_month: null, expires_at: null });
+  await page.goto(base + '/app/keys?key=99999999-9999-4999-8999-999999999999&limit_day=50#limits');
+  await expect(page.locator('[data-toast]')).toContainText('That key is not in this project'); await expect(page.locator('[data-limits-dialog]')).toBeHidden();
   const hook = page.locator('[data-webhook-secret-value]');
   await expect(hook).toHaveText('Concealed');
   await page.locator('[data-webhook-secret-show]').click(); await expect(hook).toHaveText('whsec_SYNTHETIC_UI_FIXTURE_0');
   await page.locator('[data-webhook-secret-rotate]').click(); await page.locator('[data-confirm-action]').click();
   await expect(hook).toHaveText('whsec_SYNTHETIC_UI_FIXTURE_1');
   await audit('keys');
-  checks.push('Keys: three scopes, secret shown once and concealed on close; credit limits set on create and in the Limits dialog, a fractional limit refused; webhook secret shown and rotated after confirming');
+  checks.push('Keys: three scopes, secret shown once and concealed on close; credit limits set on create and in the Limits dialog, a fractional limit refused, a limits link opens the dialog prefilled; webhook secret shown and rotated after confirming');
 
   await page.setViewportSize({ width: 360, height: 800 });
   const signout = page.getByRole('button', { name: 'Sign out', exact: true });

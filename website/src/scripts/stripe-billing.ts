@@ -1,6 +1,6 @@
 // Hosted billing leaves payment details with Stripe. A saved operation key and
 // its plan ID allow recovery after a lost response or a return from Checkout.
-import { formatCredits, formatMoney, formatPrice, formatRate, isBillingCurrency, pageCosts, pagesFor, savingPercent, type BillingCurrency } from '../data/credit-packages';
+import { formatCredits, formatMoney, formatPrice, formatRate, isBillingCurrency, packFor, pageCosts, pagesFor, savingPercent, type BillingCurrency } from '../data/credit-packages';
 
 type Mode = 'test' | 'live';
 type PaymentMethod = 'upi' | 'card';
@@ -39,6 +39,8 @@ type Options = {
   refreshAccounting: (workspace: string) => Promise<unknown>;
   canInteract: () => boolean;
   preferredPlan: string | null;
+  // Credits a FetchX answer said a job needs (?need=): the smallest pack shown that covers them is the pick.
+  neededCredits: number | null;
 };
 const keyPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const validKey = (value: unknown): value is string => typeof value === 'string' && keyPattern.test(value);
@@ -165,6 +167,12 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     return '';
   }
   const shownPlans = (context: Context) => context.stripe.plans.filter(plan => plan.currency === context.currency);
+  // The pack to stand out: the one named in the link, else the smallest shown that covers the credits needed.
+  function preferredId(context: Context) {
+    if (options.preferredPlan) return options.preferredPlan;
+    const buyable = shownPlans(context).filter(plan => plan.can_purchase !== false);
+    return options.neededCredits && buyable.length ? packFor(buyable, options.neededCredits).pack.id : null;
+  }
   // Keeps the chosen currency while it is offered; otherwise the preferred one, then the local one.
   function chooseCurrency(context: Context, preferred?: BillingCurrency) {
     const offered = context.stripe.currencies;
@@ -187,7 +195,7 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
       const saved = switchable && pending?.planId === plan.id;
       button.textContent = saved ? 'Resume this checkout' : `Buy for ${formatPrice(plan.amount_minor, plan.currency)}`;
       // The next step stands out: the saved checkout, else the pack chosen on the pricing page.
-      const primary = switchable ? saved : plan.id === options.preferredPlan;
+      const primary = switchable ? saved : plan.id === preferredId(context);
       button.className = `pp-button ${primary ? 'pp-button-primary' : 'pp-button-secondary'}`;
     }
     status.textContent = busy || context.notice ||
@@ -247,12 +255,14 @@ export function mountStripeBilling(root: HTMLElement, options: Options) {
     modeHelp.textContent = stripe.mode === 'test'
       ? 'Sandbox payments use Stripe test payment details and leave the workspace balance unchanged.'
       : `Pick a pack and pay once ${currency === 'inr' ? 'with UPI' : 'by card'} in Stripe Checkout. Prices are in ${currency.toUpperCase()}, and credits are added as soon as the payment is confirmed. Until you pay, you can switch to another pack.`;
+    if (!options.preferredPlan && options.neededCredits) modeHelp.textContent += ` Your pick is the smallest pack that covers the ${formatCredits(options.neededCredits)} credits needed.`;
     const shown = shownPlans(context);
+    const pick = preferredId(context);
     plans.replaceChildren();
     const best = shown.reduce<Plan | null>((found, plan) => !found || plan.amount_minor / plan.credits < found.amount_minor / found.credits ? plan : found, null);
     planButtons = shown.map(plan => {
       const card = document.createElement('article'), head = document.createElement('div'), name = document.createElement('h3');
-      const preferred = plan.id === options.preferredPlan, isBest = shown.length > 1 && plan === best;
+      const preferred = plan.id === pick, isBest = shown.length > 1 && plan === best;
       card.className = 'pp-stripe-plan';
       if (preferred) card.classList.add('pp-stripe-plan-preferred');
       if (isBest) card.classList.add('pp-stripe-plan-best');
