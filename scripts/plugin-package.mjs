@@ -1,6 +1,7 @@
-// Checks the FetchX Studio plugin and builds the ZIP for OpenAI's plugin portal.
+// Checks the FetchX Studio plugins, builds the Cursor and Codex packages, and builds the ZIP for OpenAI's portal.
 //
-//   node scripts/plugin-package.mjs check            checks both manifests, the skills and the listing limits
+//   node scripts/plugin-package.mjs check            checks every client's files, the skills and the listing limits
+//   node scripts/plugin-package.mjs build            rewrites the Cursor and Codex packages from their sources
 //   node scripts/plugin-package.mjs openai <out.zip> also writes the ZIP for platform.openai.com/plugins
 //
 // plugins/fetchx-studio is the Claude plugin, and Claude's directory scans that whole folder, so it holds only
@@ -8,30 +9,29 @@
 // built from it plus plugins/fetchx-studio-openai: that folder holds OpenAI's Agent Plugins manifest
 // (plugin.json, mcp.json) and files that replace the Claude plugin's file at the same path. The ZIP leaves the
 // Claude-only files out, since OpenAI's portal wants skills only (agents become skills) and exactly one
-// server.
+// server. The Cursor and Codex packages (plugins/fetchx-studio-cursor, plugins/fetchx-studio-codex) are copies
+// built by `build` and checked in: see scripts/plugin-tree.mjs and scripts/plugin-clients.mjs.
 //
 // The Claude plugin (1.1.x) connects to /mcp/read, FetchX's four page-reading tools, like the Claude directory's
 // connector, and never downloads code by itself: the Studio kit is a one-time setup step the user starts, pinned
 // to a fixed commit of this repository and the file's SHA-256 (KIT_SETUP, in the README and the build-crawler
 // skill). A new kit means a new plugin version: commit the kit, then pin that commit and checksum here.
-import {readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {crc32, deflateRawSync} from 'node:zlib';
+import {build, clientProblems} from './plugin-clients.mjs';
+import {CLAUDE_DIR, MCP_READ_URL, MCP_URL, OPENAI_DIR, files as treeFiles, openaiFiles, openaiSource, pluginsDir} from './plugin-tree.mjs';
 
-const PLUGINS = fileURLToPath(new URL('../plugins/', import.meta.url));
-const CLAUDE_DIR = 'fetchx-studio';
-const OPENAI_DIR = 'fetchx-studio-openai';
+export {openaiFiles, openaiSource};
+
+const PLUGINS = pluginsDir() + sep;
 const ROOT = join(PLUGINS, CLAUDE_DIR);
 const OPENAI_ROOT = join(PLUGINS, OPENAI_DIR);
-const MCP_URL = 'https://mcp.fetchx.ai/mcp';
-const MCP_READ_URL = 'https://mcp.fetchx.ai/mcp/read';
 const OAUTH_AUTHORIZE = 'https://mcp.fetchx.ai/oauth/authorize';
 const OAUTH_TOKEN = 'https://mcp.fetchx.ai/oauth/token';
-const CLAUDE_ONLY = new Set(['.claude-plugin', '.mcp.json', 'agents']);
 // Files of the OpenAI folder that the Claude plugin has no counterpart for.
 const OPENAI_ADDS = new Set(['plugin.json', 'mcp.json']);
-const OPENAI_OMIT = new Set([]);
 const LIMITS = {displayName: 30, shortDescription: 30, longDescription: 4000, developerName: 80};
 const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServiceURL'];
 // Words Claude's directory scan reads as getting past a site's defences or selling that as a feature, and the
@@ -45,12 +45,7 @@ const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]
 
 const json = (path, root = ROOT) => JSON.parse(readFileSync(join(root, path), 'utf8'));
 
-function files(root = ROOT, dir = root) {
-  return readdirSync(dir).sort().flatMap(name => {
-    const path = join(dir, name);
-    return statSync(path).isDirectory() ? files(root, path) : [relative(root, path).split(sep).join('/')];
-  });
-}
+const files = (root = ROOT) => treeFiles(root);
 
 // The frontmatter's name and description, or null.
 export function frontmatter(text) {
@@ -179,19 +174,8 @@ export function check() {
     const meta = frontmatter(readFileSync(join(PLUGINS, openaiSource(path)), 'utf8'));
     if (meta?.name !== path.split('/')[1] || !meta?.description || meta.description.length > 1024) fail(`OpenAI ZIP: ${path} needs its name and a description`);
   }
+  problems.push(...clientProblems());
   return problems;
-}
-
-// The files OpenAI's ZIP holds: the Claude plugin's files but the Claude-only ones and OPENAI_OMIT, plus the
-// OpenAI folder's own.
-export function openaiFiles() {
-  const base = files().filter(path => !CLAUDE_ONLY.has(path.split('/')[0]) && !OPENAI_OMIT.has(path));
-  return [...new Set([...base, ...files(OPENAI_ROOT)])].sort();
-}
-
-// Where a file of OpenAI's ZIP comes from, relative to plugins/: the OpenAI folder's copy if there is one.
-export function openaiSource(name) {
-  return files(OPENAI_ROOT).includes(name) ? `${OPENAI_DIR}/${name}` : `${CLAUDE_DIR}/${name}`;
 }
 
 // A plain ZIP (deflate), with fixed timestamps so the same tree gives the same bytes.
@@ -224,6 +208,10 @@ export function zip(entries) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, out] = process.argv.slice(2);
+  if (command === 'build') {
+    const changes = build();
+    console.log(changes.length ? changes.join('\n') : 'Cursor and Codex packages: up to date');
+  }
   const problems = check();
   for (const problem of problems) console.error(`problem: ${problem}`);
   if (problems.length) process.exit(1);
@@ -232,10 +220,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const entries = openaiFiles().map(name => ({name, data: readFileSync(join(PLUGINS, openaiSource(name)))}));
     writeFileSync(out, zip(entries));
     console.log(`${out}: ${entries.length} files (${entries.map(entry => entry.name).join(', ')})`);
-  } else if (command === 'check') {
-    console.log('FetchX Studio plugin: ready');
+  } else if (command === 'check' || command === 'build') {
+    console.log('FetchX Studio plugins: ready');
   } else {
-    console.error('usage: node scripts/plugin-package.mjs check | openai <out.zip>');
+    console.error('usage: node scripts/plugin-package.mjs check | build | openai <out.zip>');
     process.exit(2);
   }
 }

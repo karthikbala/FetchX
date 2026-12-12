@@ -9,6 +9,7 @@ import Brand from '../components/Brand.astro';
 import Icon from '../components/Icon.astro';
 import MotionControl from '../components/MotionControl.astro';
 import { searchIndexing } from '../lib/site-launch';
+import { studioInstallLabel, studioInstallPath } from '../data/studio-install';
 
 interface Props {
   title?: string;
@@ -102,6 +103,7 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
             <a href="/developers" aria-current={active === 'developers' ? 'page' : undefined}>Developers</a>
             <a href="/pricing" aria-current={active === 'pricing' ? 'page' : undefined}>Pricing</a>
             <a href="/resources" aria-current={active === 'resources' ? 'page' : undefined}>Resources</a>
+            <a class="fx-nav-studio" href={studioInstallPath}>{studioInstallLabel}</a>
             <a class="fx-mobile-docs" href="/docs">API docs</a>
             <a class="fx-mobile-signin" href="/login">Sign in</a>
           </nav>
@@ -120,7 +122,7 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
           </div>
           <MotionControl/></div>
         <div class="fx-footer-column"><h2>Product</h2>{productLinks.map(([label, href]) => <a href={href}>{label}</a>)}<a href="/pricing">Pricing</a><a href="/app">Workspace</a></div>
-        <div class="fx-footer-column"><h2>Build</h2><a href="/docs">API documentation</a><a href="/developers">Developer overview</a><a href="/resources">Guides & resources</a><a href="/changelog">API changelog</a><a href="/status">Status</a><a href="/llms.txt">For AI readers</a></div>
+        <div class="fx-footer-column"><h2>Build</h2><a href="/docs">API documentation</a><a href={studioInstallPath}>{studioInstallLabel}</a><a href="/developers">Developer overview</a><a href="/resources">Guides & resources</a><a href="/changelog">API changelog</a><a href="/status">Status</a><a href="/llms.txt">For AI readers</a></div>
         <div class="fx-footer-column"><h2>Company</h2><a href="/about">About FetchX</a><a href="/contact">Contact us</a><a href="/privacy">Privacy</a><a href="/terms">Website terms</a><a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a></div>
       </div>
       <div class="fx-footer-bottom container"><span>© {new Date().getUTCFullYear()} FetchX</span><span class="mono">PUBLIC WEB. REAL POSSIBILITIES.<span class="tiny-dot"></span></span></div>

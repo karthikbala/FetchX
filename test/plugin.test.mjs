@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 import {inflateRawSync} from 'node:zlib';
 import {STUDIO_TOOLS} from '../src/mcp/studio.mjs';
 import {READ_TOOL_LIST, TOOL_LIST} from '../src/mcp/tools.mjs';
 import {CLAUDE_BANNED, check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
+import {build, buildPlan, clientProblems} from '../scripts/plugin-clients.mjs';
+import {REPO} from '../scripts/plugin-tree.mjs';
 import kitVersion from '../src/mcp/studio-kit/version.json' with {type: 'json'};
 
 const plugin = path => readFileSync(new URL(`../plugins/fetchx-studio/${path}`, import.meta.url), 'utf8');
 const openaiPlugin = path => readFileSync(new URL(`../plugins/fetchx-studio-openai/${path}`, import.meta.url), 'utf8');
+const repoJson = path => JSON.parse(readFileSync(new URL(`../${path}`, import.meta.url), 'utf8'));
 
 test('the FetchX Studio plugin passes its own checks for both directories', () => {
   assert.deepEqual(check(), []);
@@ -104,4 +109,64 @@ test('the OpenAI ZIP leaves out the Claude-only files and unpacks to the same by
     offset += 30 + nameLength + packed;
   }
   assert.equal(archive.readUInt32LE(archive.length - 22), 0x06054b50);
+});
+
+test('each client package names its own endpoint, and only Codex leaves the server to the user', () => {
+  const servers = path => Object.values(repoJson(path).mcpServers).map(server => server.url);
+  assert.deepEqual(servers('plugins/fetchx-studio/.mcp.json'), ['https://mcp.fetchx.ai/mcp/read']);
+  assert.deepEqual(servers('plugins/fetchx-studio-openai/mcp.json'), ['https://mcp.fetchx.ai/mcp']);
+  assert.deepEqual(servers('plugins/fetchx-studio-cursor/mcp.json'), ['https://mcp.fetchx.ai/mcp']);
+  assert.equal(repoJson('plugins/fetchx-studio-cursor/.cursor-plugin/plugin.json').mcpServers, './mcp.json');
+  // Codex: skills only, so `codex mcp add` is the one component that registers the server and a second
+  // install never adds a second connection.
+  const codex = repoJson('plugins/fetchx-studio-codex/.codex-plugin/plugin.json');
+  assert.equal(codex.skills, './skills/');
+  assert.ok(!('mcpServers' in codex) && !('apps' in codex));
+  assert.deepEqual(repoJson('.agents/plugins/marketplace.json').plugins.map(entry => entry.source), [{source: 'local', path: './plugins/fetchx-studio-codex'}]);
+  assert.equal(repoJson('.cursor-plugin/marketplace.json').plugins[0].source, './plugins/fetchx-studio-cursor');
+  assert.equal(repoJson('.claude-plugin/marketplace.json').plugins[0].source, './plugins/fetchx-studio');
+  // The Codex skills are written for /mcp: every tool they name is one /mcp serves.
+  const served = new Set([...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
+  const codexText = ['skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/fix-crawler/SKILL.md', 'skills/read-web-data/SKILL.md']
+    .map(path => readFileSync(new URL(`../plugins/fetchx-studio-codex/${path}`, import.meta.url), 'utf8')).join('\n');
+  for (const [, name] of codexText.matchAll(/`((?:studio|site|save|fetch|extract|coach)[a-z_]*)`/g)) {
+    if (/_(report|id)$/.test(name) || !name.includes('_') && name !== 'coach') continue;
+    assert.ok(served.has(name), `${name} is not a tool /mcp serves`);
+  }
+});
+
+test('the checked-in Codex and Cursor folders match a fresh build', () => {
+  assert.deepEqual(buildPlan().map(plan => `${plan.action} ${plan.path}`), []);
+});
+
+test('the client check catches stale copies, leaked manifests, extra servers and secrets', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fetchx-plugins-'));
+  try {
+    for (const path of ['plugins', '.claude-plugin', '.cursor-plugin', '.agents']) cpSync(join(REPO, path), join(dir, path), {recursive: true});
+    assert.deepEqual(clientProblems(dir), []);
+    const codex = join(dir, 'plugins/fetchx-studio-codex');
+    // A skill edited in its source but not rebuilt.
+    writeFileSync(join(dir, 'plugins/fetchx-studio-openai/skills/read-web-data/SKILL.md'), readFileSync(join(codex, 'skills/read-web-data/SKILL.md'), 'utf8') + '\nA new line.\n');
+    // Another client's files, and a server bundled into the skills-only package.
+    writeFileSync(join(codex, '.mcp.json'), '{"mcpServers":{}}');
+    writeFileSync(join(dir, 'plugins/fetchx-studio/mcp.json'), '{"mcpServers":{}}');
+    const manifest = JSON.parse(readFileSync(join(codex, '.codex-plugin/plugin.json'), 'utf8'));
+    writeFileSync(join(codex, '.codex-plugin/plugin.json'), JSON.stringify({...manifest, mcpServers: './.mcp.json'}));
+    writeFileSync(join(dir, 'plugins/fetchx-studio-cursor/mcp.json'), JSON.stringify({mcpServers: {fetchx: {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}}));
+    writeFileSync(join(codex, 'README.md'), readFileSync(join(codex, 'README.md'), 'utf8') + '\nFETCHX_TOKEN=fxk_live_example\n');
+    const problems = clientProblems(dir).join('\n');
+    for (const expected of [
+      /fetchx-studio-codex\/skills\/read-web-data\/SKILL\.md is missing or differs from its source/,
+      /fetchx-studio-codex\/\.mcp\.json is Claude's file/,
+      /fetchx-studio\/mcp\.json is a bundled server/,
+      /Codex plugin\.json must not declare mcpServers/,
+      /Cursor's mcp\.json must declare one http server at https:\/\/mcp\.fetchx\.ai\/mcp\b/,
+      /fetchx-studio-codex\/README\.md looks like it holds a key/,
+    ]) assert.match(problems, expected);
+    // A rebuild fixes the copies (and only the copies).
+    build(dir);
+    assert.doesNotMatch(clientProblems(dir).join('\n'), /differs from its source/);
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
 });

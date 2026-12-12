@@ -6,7 +6,9 @@ FetchX is a **hosted remote** MCP server. Do not clone this repository to run th
 - **Transport:** Streamable HTTP
 - **Auth:** OAuth 2.1 (preferred) or `Authorization: Bearer fxk_...` via `FETCHX_TOKEN`
 
-Docs: https://fetchx.ai/docs/mcp
+Setup guide for every client (Codex, Claude Code, Cursor, ChatGPT, Claude, Gemini CLI, Cline), written for agents: https://fetchx.ai/docs/mcp.md. This file adds Cline's settings.
+
+Before adding anything, list the client's MCP servers. Reuse a server that already points at `https://mcp.fetchx.ai/mcp`, under any name, keep unrelated settings, and ask the user before replacing a server named `fetchx` that points somewhere else.
 
 ## Free tools (no sign-in)
 
@@ -116,12 +118,17 @@ With a key:
 
 ## Verify
 
+None of these steps fetches a page or spends credits.
+
 1. Reload MCP servers if the client asks.
-2. Ask: "Call `studio_start` and tell me what it returns." Expect a successful free-tool result with no sign-in.
-3. Then ask: "How many FetchX credits do I have left?" Expect `account` after OAuth or with a valid Bearer key.
+2. List the server's tools. Expect 8: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many` and `account`.
+3. Optional: call `studio_start` and read the kit version it returns, with no sign-in. Don't download or run the kit.
+4. Optional, after the user signs in: ask "How many FetchX credits do I have left?". `account` is free.
+
+Report the connection and sign-in separately: the free tools work before sign-in.
 
 ## Notes for the installer
 
 - Do not attempt a local MCP server process from this repo for marketplace install.
 - Logo for marketplace listings: `assets/fetchx-logo-400.png` (400×400 PNG).
-- Full Studio plugin (skills + MCP) lives under `plugins/fetchx-studio/`.
+- Studio's skills ship as plugins, not through MCP: `plugins/fetchx-studio/` for Claude Code (skills, and the four page-reading tools at `https://mcp.fetchx.ai/mcp/read`), `plugins/fetchx-studio-codex/` for Codex (skills only; add the server with `codex mcp add`). `plugins/fetchx-studio-cursor/` is not verified in Cursor yet.
