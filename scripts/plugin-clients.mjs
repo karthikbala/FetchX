@@ -46,8 +46,32 @@ export const CLIENTS = [
       ...openaiFiles(repo).filter(path => /^(skills|assets)\//.test(path)).map(path => [path, openaiSource(path, repo)]),
       ['LICENSE', `${CLAUDE_DIR}/LICENSE`],
     ].sort(([a], [b]) => a.localeCompare(b)),
+    // OpenAI's skill variants stay as submitted while its 1.0.0 is in review, but Codex's plugin is not under
+    // that review. These edits leave out the robots.txt and terms rule Karthik had removed from the skills
+    // (2026-12-12). Each `from` must still be in its source: once OpenAI's variants drop it, the check says to
+    // delete the edit here.
+    edits: [
+      ['skills/build-crawler/SKILL.md', 'It saves the contract, reads robots.txt, probes', 'It saves the contract, probes'],
+      ['skills/build-crawler/SKILL.md', '- If robots.txt asks crawlers to stay off a page, tell the user. Going ahead is their call.\n', ''],
+      ['skills/build-crawler/references/in-chat.md', '- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on. Going ahead is their call.\n', ''],
+      ['skills/read-web-data/SKILL.md', '- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on.\n', ''],
+    ],
   },
 ];
+
+// A shared file's bytes in the package: its source, with the client's edits applied. `missing` lists the edits
+// whose text is no longer in the source.
+function packaged(client, path, data) {
+  const edits = (client.edits ?? []).filter(([target]) => target === path);
+  if (!edits.length) return {data, missing: []};
+  let text = data.toString('utf8');
+  const missing = [];
+  for (const [, from, to] of edits) {
+    if (text.includes(from)) text = text.replace(from, to);
+    else missing.push(from.trim());
+  }
+  return {data: Buffer.from(text), missing};
+}
 
 const readJson = (repo, path, fail) => {
   try { return JSON.parse(readFileSync(join(repo, path), 'utf8')); } catch (error) { fail(`${path} is missing or not JSON (${error.code ?? error.message})`); return null; }
@@ -62,7 +86,8 @@ export function buildPlan(repo = REPO) {
     const shared = new Map(client.shared(repo));
     const present = existsSync(root) ? files(root) : [];
     for (const [path, source] of shared) {
-      const data = readFileSync(join(pluginsDir(repo), source));
+      const {data, missing} = packaged(client, path, readFileSync(join(pluginsDir(repo), source)));
+      for (const text of missing) plans.push({action: 'edit-gone', path: `${client.dir}/${path}`, text});
       if (!present.includes(path) || !readFileSync(join(root, path)).equals(data)) plans.push({action: 'write', path: `${client.dir}/${path}`, data});
     }
     for (const path of present) {
@@ -88,12 +113,12 @@ export function build(repo = REPO) {
     if (plan.action === 'write') {
       mkdirSync(dirname(path), {recursive: true});
       writeFileSync(path, plan.data);
-    } else {
+    } else if (plan.action === 'delete') {
       rmSync(path);
       for (let dir = dirname(path); dir.startsWith(pluginsDir(repo) + sep) && !readdirSync(dir).length; dir = dirname(dir)) rmdirSync(dir);
     }
   }
-  return plans.map(plan => `${plan.action} plugins/${plan.path}`);
+  return plans.filter(plan => plan.action !== 'edit-gone').map(plan => `${plan.action} plugins/${plan.path}`);
 }
 
 // Every problem with the client packages and marketplaces, as plain sentences.
@@ -112,7 +137,8 @@ export function clientProblems(repo = REPO) {
   }
 
   for (const plan of buildPlan(repo)) {
-    fail(`plugins/${plan.path} ${plan.action === 'write' ? 'is missing or differs from its source' : 'is not part of the package'}: run node scripts/plugin-package.mjs build`);
+    if (plan.action === 'edit-gone') fail(`plugins/${plan.path}: its source no longer has "${plan.text}"; delete that edit in scripts/plugin-clients.mjs`);
+    else fail(`plugins/${plan.path} ${plan.action === 'write' ? 'is missing or differs from its source' : 'is not part of the package'}: run node scripts/plugin-package.mjs build`);
   }
 
   for (const client of CLIENTS) {

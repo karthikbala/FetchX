@@ -19,7 +19,7 @@ These Studio tools work without an account or API key:
 - `coach`
 - `save_recipe`
 
-FetchX page tools (`fetch_page`, `extract_data`, `fetch_many`, `account`) need OAuth or an API key and spend workspace credits. Failed fetches are not charged.
+FetchX page tools (`fetch_page`, `extract_data`, `fetch_many`, `account`, and `estimate`, which is free) need OAuth or an API key and spend workspace credits. Failed fetches are not charged. Every answer ends with `next_step`: when its `owner` is `agent`, the agent makes the call in `resume`; when it is `user`, the agent tells the user `tell_user`, asks `ask_user` with `url`, and waits for their answer.
 
 ## Preferred: OAuth 2.1
 
@@ -121,7 +121,7 @@ With a key:
 None of these steps fetches a page or spends credits.
 
 1. Reload MCP servers if the client asks.
-2. List the server's tools. Expect 8: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many` and `account`.
+2. List the server's tools. Expect 9: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`.
 3. Optional: call `studio_start` and read the kit version it returns, with no sign-in. Don't download or run the kit.
 4. Optional, after the user signs in: ask "How many FetchX credits do I have left?". `account` is free.
 
@@ -131,4 +131,4 @@ Report the connection and sign-in separately: the free tools work before sign-in
 
 - Do not attempt a local MCP server process from this repo for marketplace install.
 - Logo for marketplace listings: `assets/fetchx-logo-400.png` (400×400 PNG).
-- Studio's skills ship as plugins, not through MCP: `plugins/fetchx-studio/` for Claude Code (skills, and the four page-reading tools at `https://mcp.fetchx.ai/mcp/read`), `plugins/fetchx-studio-codex/` for Codex (skills only; add the server with `codex mcp add`). `plugins/fetchx-studio-cursor/` is not verified in Cursor yet.
+- Studio's skills ship as plugins, not through MCP: `plugins/fetchx-studio/` for Claude Code (skills, and FetchX's own tools at `https://mcp.fetchx.ai/mcp/read`), `plugins/fetchx-studio-codex/` for Codex (skills only; add the server with `codex mcp add`). `plugins/fetchx-studio-cursor/` is not verified in Cursor yet.

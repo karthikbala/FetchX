@@ -73,6 +73,7 @@ export function check() {
   for (const [label, version] of [['Claude', claude.version], ['OpenAI', openai.version]]) {
     if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) fail(`${label} plugin version must be MAJOR.MINOR.PATCH`);
   }
+  // Cursor's version follows Claude's: plugin-clients.mjs checks it with the rest of the Cursor package.
   if (!/^(?!.*(?:--|\.\.))[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(openai.name) || openai.name.length > 64) fail('plugin.json name is not a valid Agent Plugins name');
   if (!openai.description || openai.description.length > 4000) fail('plugin.json description is missing or over 4000 characters');
   if ((openai.keywords ?? []).length > 25) fail('plugin.json has more than 25 keywords');

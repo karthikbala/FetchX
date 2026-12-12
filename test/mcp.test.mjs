@@ -68,7 +68,7 @@ test('fields become an extract schema: one record, every record, required fields
 test('MCP: sign-in challenge, both eras, header checks and the four tools', {skip: !databaseUrl}, async t => {
   const store = await openStore();
   await setCredits(store, 100_000);
-  // Studio's tools off (config.mcp.studio.enabled false): only FetchX's four.
+  // Studio's tools off (config.mcp.studio.enabled false): only FetchX's five.
   const {app, engine} = await platformFor(store, {config: mcpConfig({studio: {enabled: false}}), script: request => {
     if (request.url.includes('blocked')) return {status: 'failed', error_code: 'blocked', page_status: 'challenge'};
     if (request.url.includes('slow')) return {hold: new Promise(() => {})};
@@ -84,7 +84,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(anonymous.body.result.serverInfo.title, 'FetchX Studio');
   const anonymousList = await mcp.legacy('tools/list', undefined, {token: null});
   assert.equal(anonymousList.status, 200);
-  assert.equal(anonymousList.body.result.tools.length, 4);
+  assert.equal(anonymousList.body.result.tools.length, 5);
   // A FetchX tool without a token: 401 with the protected-resource metadata, which starts OAuth.
   const needsSignIn = await mcp.legacy('tools/call', {name: 'fetch_page', arguments: {url: 'https://example.com/'}}, {token: null});
   assert.equal(needsSignIn.status, 401);
@@ -127,7 +127,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal((await mcp.legacy('initialize', {protocolVersion: '2024-01-01'})).body.result.protocolVersion, '2025-11-25');
   assert.equal((await mcp.post({jsonrpc: '2.0', method: 'notifications/initialized'})).status, 202);
   const legacyList = await mcp.legacy('tools/list', undefined, {headers: {'mcp-protocol-version': '2025-06-18'}});
-  assert.deepEqual(legacyList.body.result.tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account']);
+  assert.deepEqual(legacyList.body.result.tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account', 'estimate']);
   assert.equal(legacyList.body.result.resultType, undefined);
   assert.deepEqual((await mcp.legacy('ping')).body.result, {});
   assert.equal((await mcp.legacy('prompts/list')).body.error.code, -32601);
@@ -141,7 +141,7 @@ test('MCP: sign-in challenge, both eras, header checks and the four tools', {ski
   assert.equal(discover.body.result._meta['io.modelcontextprotocol/serverInfo'].name, 'fetchx-studio');
   assert.ok(discover.body.result.ttlMs > 0 && discover.body.result.cacheScope === 'public');
   const list = await mcp.modern('tools/list');
-  assert.equal(list.body.result.tools.length, 4);
+  assert.equal(list.body.result.tools.length, 5);
   assert.equal(list.body.result.cacheScope, 'public');
   const unsupported = await mcp.post({jsonrpc: '2.0', id: 9, method: 'tools/list', params: {_meta: {...meta, 'io.modelcontextprotocol/protocolVersion': '2027-01-01'}}},
     {headers: {'mcp-protocol-version': '2027-01-01', 'mcp-method': 'tools/list'}});
@@ -322,10 +322,10 @@ test('MCP: FetchX Studio\'s records card is served as an MCP App resource, with 
 // Words the /mcp/read listing (Claude's directory) must not use about how FetchX gets a page.
 const READ_BANNED = /captcha|residential|proxy|proxies|stealth|unblock|bypass|block|wall|bot.?check|anti.?bot|fingerprint|need(s)? FetchX|studio_start|site_blocked/i;
 
-test('MCP: /mcp/read lists only the four reading tools, in its own words, on the same sign-in', {skip: !databaseUrl}, async t => {
+test('MCP: /mcp/read lists only the five reading tools, in its own words, on the same sign-in', {skip: !databaseUrl}, async t => {
   const store = await openStore();
   await setCredits(store, 100_000);
-  // Studio's tools are on for /mcp; /mcp/read still lists only FetchX's four.
+  // Studio's tools are on for /mcp; /mcp/read still lists only FetchX's five.
   const {app, engine} = await platformFor(store, {config: mcpConfig(), script: request => {
     if (request.extract) return {extract: {title: 'Data'}, extract_tokens: 1200};
     return {body: html('page text')};
@@ -339,7 +339,7 @@ test('MCP: /mcp/read lists only the four reading tools, in its own words, on the
   for (const listed of [await read.legacy('tools/list', undefined, {token: null}), await read.modern('tools/list', {}, {token: null})]) {
     assert.equal(listed.status, 200);
     const tools = listed.body.result.tools;
-    assert.deepEqual(tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account']);
+    assert.deepEqual(tools.map(tool => tool.name), ['fetch_page', 'extract_data', 'fetch_many', 'account', 'estimate']);
     for (const tool of tools) {
       assert.equal(tool.annotations.title, tool.title, tool.name);
       assert.doesNotMatch(JSON.stringify({title: tool.title, description: tool.description, inputSchema: tool.inputSchema}), READ_BANNED, tool.name);

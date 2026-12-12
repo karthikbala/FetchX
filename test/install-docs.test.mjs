@@ -36,12 +36,14 @@ test('the Markdown an agent reads has every step, absolute links and no copy pro
   assert.ok(markdown.includes(`Tested with Codex CLI ${install.codexCliTested}`));
   // The free check: tool counts per endpoint and the three skills.
   const all = [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name);
-  assert.equal(all.length, 8);
+  const read = READ_TOOL_LIST.map(tool => tool.name);
   const verify = markdown.slice(markdown.indexOf('## Check that it works'));
-  for (const name of all) assert.ok(verify.includes('`' + name + '`'), name);
-  assert.match(verify, new RegExp('`' + mcpUrl.replaceAll('.', '\\.') + '` \\| 8: '));
-  assert.match(verify, new RegExp('`' + mcpReadUrl.replaceAll('.', '\\.') + '` \\| 4: '));
-  assert.deepEqual(READ_TOOL_LIST.map(tool => tool.name).sort(), ['account', 'extract_data', 'fetch_many', 'fetch_page']);
+  const row = url => verify.split('\n').find(line => line.startsWith('| Tools at `' + url + '` |')) ?? '';
+  // Each endpoint's row gives its count and names every tool the server code lists for it, and no other.
+  for (const [url, names] of [[mcpUrl, all], [mcpReadUrl, read]]) {
+    assert.ok(row(url).includes(`| ${names.length}: `), url);
+    assert.deepEqual([...row(url).matchAll(/`([a-z_]+)`/g)].map(match => match[1]).sort(), [...names].sort(), url);
+  }
   for (const skill of ['build-crawler', 'fix-crawler', 'read-web-data']) assert.ok(verify.includes('`' + skill + '`'), skill);
   assert.match(verify, /None of these checks fetches a page or spends credits/);
   // An agent already following the guide doesn't need the prompt that sent it here.

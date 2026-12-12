@@ -32,7 +32,7 @@ Write the answers as a contract JSON (format and example in [references/contract
 ## 2. Local path: the Studio kit
 
 1. Call `studio_start` and run its `install` command once per project. The command needs [uv](https://docs.astral.sh/uv/), checks the kit's SHA-256 and writes `.fetchx-studio/`. If `.fetchx-studio/kit` already exists, run `kit version` and reinstall only when it's older. In Codex, run kit commands with network access.
-2. Run `.fetchx-studio/kit start contract.json`. It saves the contract, reads robots.txt, probes the start page from the user's connection, and says where each ground-truth value sits: CSS selectors, JSON paths in a script blob, or nowhere.
+2. Run `.fetchx-studio/kit start contract.json`. It saves the contract, probes the start page from the user's connection, and says where each ground-truth value sits: CSS selectors, JSON paths in a script blob, or nowhere.
 3. Climb the ladder and stop at the first tier that returns the data. See [references/ladder.md](references/ladder.md). Every kit command prints JSON that ends with `next`, so follow it.
 4. Write the recipe ([references/recipes.md](references/recipes.md)) and run `.fetchx-studio/kit verify recipe.json`. A passing recipe is saved, and the standalone crawler is written to `crawlers/<contract>/crawl.py`. If verify fails, fix what its signals say and verify again.
 5. Run `.fetchx-studio/kit run <contract>`. Records go to `crawlers/<contract>/output/`. If the user named a file, add `--save <file>` (.csv, .json or .jsonl).
@@ -65,7 +65,6 @@ A crawler that reads pages through FetchX (a `crawl.py` on the FetchX SDK, code 
 - Never send the user's cookies or Authorization header (`--include-secrets`) without asking them first.
 - Never build a route on clearance cookies (cf_clearance, datadome, _abck, _px and the like) or on the user's personal login.
 - Never ask the user to paste a FetchX key into the chat.
-- If robots.txt asks crawlers to stay off a page, tell the user. Going ahead is their call.
 - Keep FetchX use within the contract's `budget.discovery_credits`.
 - Build kit recipes only on pages the site serves to the public. Data in the user's own account goes through a saved login the user creates in FetchX, and only when they ask for it ([references/lessons.md](references/lessons.md), section 6).
 

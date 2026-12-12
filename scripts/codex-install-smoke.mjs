@@ -4,7 +4,9 @@
 // and no credits are spent. Not part of `npm test`: it needs the codex CLI and the network.
 //
 //   node scripts/codex-install-smoke.mjs [--marketplace karthikbala/FetchX] [--ref <branch>]
-//        [--mcp-url https://mcp.fetchx.ai/mcp] [--tools 8] [--collision]
+//        [--mcp-url https://mcp.fetchx.ai/mcp] [--collision]
+//
+// The expected tools come from this checkout's server code: all of them at /mcp, FetchX's own at /mcp/read.
 //
 // --collision starts from a profile where a server named fetchx already points somewhere else: the check then
 // proves the guide leaves it alone and registers FetchX under another name. Every run also starts with an
@@ -15,16 +17,19 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {parseArgs} from 'node:util';
+import {STUDIO_TOOLS} from '../src/mcp/studio.mjs';
+import {READ_TOOL_LIST, TOOL_LIST} from '../src/mcp/tools.mjs';
 
 const {values: options} = parseArgs({options: {
   marketplace: {type: 'string', default: 'karthikbala/FetchX'},
   ref: {type: 'string'},
   'mcp-url': {type: 'string', default: 'https://mcp.fetchx.ai/mcp'},
-  tools: {type: 'string', default: '8'},
   collision: {type: 'boolean', default: false},
   codex: {type: 'string', default: process.env.CODEX_BIN || 'codex'},
   keep: {type: 'boolean', default: false},
 }});
+const EXPECTED_TOOLS = (options['mcp-url'].replace(/\/$/, '').endsWith('/mcp/read') ? READ_TOOL_LIST : [...STUDIO_TOOLS, ...TOOL_LIST])
+  .map(tool => tool.name).sort();
 const SKILLS = ['fetchx-studio:build-crawler', 'fetchx-studio:fix-crawler', 'fetchx-studio:read-web-data'];
 const home = mkdtempSync(join(tmpdir(), 'fetchx-codex-smoke-'));
 const env = {...process.env, CODEX_HOME: home};
@@ -96,7 +101,7 @@ try {
   const {mcp, skills} = await inventory();
   const server = mcp.find(item => item.name === name);
   const tools = Object.values(server?.tools ?? {}).map(tool => tool.name).sort();
-  check(`server ${name} lists ${options.tools} tools`, tools.length === Number(options.tools), tools.join(', ') || server?.toolsError);
+  check(`server ${name} lists the ${EXPECTED_TOOLS.length} tools this endpoint serves`, tools.join() === EXPECTED_TOOLS.join(), tools.join(', ') || server?.toolsError);
   check('the plugin bundles no server of its own', !mcp.some(item => item.pluginId === 'fetchx-studio@fetchx'));
   check('sign-in status is reported', Boolean(server?.authStatus), server?.authStatus);
   const studio = skills.filter(skill => skill.pluginId === 'fetchx-studio@fetchx' && skill.enabled).map(skill => skill.name).sort();

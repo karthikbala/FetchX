@@ -121,5 +121,4 @@ Give them the contract JSON to paste, so nothing has to be asked twice.
 
 - Don't send the user to pricing or checkout pages, and don't push them to buy credits. If credits run out, say so plainly and stop: nothing was charged for the page that hit the limit.
 - Pages behind the user's own login aren't for chat. A crawler for them reads the pages through FetchX with a saved login the user creates there ([lessons.md](lessons.md), section 6), never with a password or token typed into the chat.
-- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on. Going ahead is their call.
 - Keep each page under the user's credit limit, and stop at the record count they asked for.

@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.31.0",
+      "date": "2026-12-12",
+      "title": "MCP: every answer says what comes next and who does it, and a free estimate tool",
+      "changes": [
+        {
+          "type": "added",
+          "text": "Every answer of the MCP tools, refusals and failed pages included, ends with next_step: action (done, read_more, check_back, read_batch, go_ahead, check_result, retry_later, retry_with_changes, fix_arguments, check_url, report_failure, raise_key_limit, add_credits, fix_billing, approve_cost, save_login, update_login, reconnect, sign_in or allow_access) and owner (agent or user), with tell_user, ask_user, url, resume, retry_after_seconds and resets_at where they apply. resume is the call to make next: {tool, arguments}, or {tool, same_arguments: true, change}. owner agent means the agent makes that call by itself; owner user means it tells the user tell_user, asks ask_user with url, and waits for their answer. The server's instructions say the same. next is unchanged and stays last."
+        },
+        {
+          "type": "added",
+          "text": "estimate, a free MCP tool on /mcp and /mcp/read (sign-in needed, nothing fetched or charged): from a sample url (or up to 20 urls) and the number of pages a job reads, it gives the route FetchX would take, credits per page and for the job (typical, high, expected), seconds per page, whether the job fits the workspace balance and this connection's daily and monthly credit limits (fits, short_of, room), suggested_path (read_now, crawler_local or crawler_fetchx), a one-line summary and next_step. It uses POST /v1/estimate, the balance and the key's limits."
+        },
+        {
+          "type": "added",
+          "text": "When next_step asks the user to raise a connection's daily or monthly credit limit, url opens that key's limits in the console with a suggested limit filled in (/app/keys?project=...&key=...&limit_day=N#limits; nothing changes until the user saves). When it asks for more credits, url opens the credits page with the smallest pack that covers the shortfall picked (/app/billing?need=N#buy). In ChatGPT and Codex, url is the account page, https://fetchx.ai/app."
+        },
+        {
+          "type": "removed",
+          "text": "site_blocked no longer reports the site's robots.txt: its robots field and the sentence about it are gone."
+        }
+      ]
+    },
+    {
       "version": "1.30.0",
       "date": "2026-12-11",
       "title": "Main-content markdown and answers from the cache; requests that keep failing the same way are answered at once, unbilled",

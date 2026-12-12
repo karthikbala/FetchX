@@ -30,7 +30,7 @@ Tested with Codex CLI 0.177.3.
 
 4. Start a new Codex session so it loads both.
 
-Studio's own tools (`studio_start`, `site_blocked`, `coach`, `save_recipe`) work without an account. FetchX's tools (`fetch_page`, `extract_data`, `fetch_many`, `account`) read pages through FetchX and need you to sign in once:
+Studio's own tools (`studio_start`, `site_blocked`, `coach`, `save_recipe`) work without an account. FetchX's tools (`fetch_page`, `extract_data`, `fetch_many`, `account`, `estimate`) need you to sign in once; the first three read pages through FetchX:
 
 ```sh
 codex mcp login fetchx
@@ -42,7 +42,7 @@ It opens FetchX's Connect page in your browser, where you pick the workspace and
 
 Nothing here fetches a page or spends credits.
 
-- In a new session, the skills `fetchx-studio:build-crawler`, `fetchx-studio:fix-crawler` and `fetchx-studio:read-web-data` are listed, and the server `fetchx` lists 8 tools: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many` and `account`.
+- In a new session, the skills `fetchx-studio:build-crawler`, `fetchx-studio:fix-crawler` and `fetchx-studio:read-web-data` are listed, and the server `fetchx` lists 9 tools: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`.
 - Ask Codex to call `studio_start` and report the kit version it returns, without downloading or running the kit.
 - After signing in, ask how many FetchX credits are left: `account` is free.
 
@@ -74,4 +74,4 @@ To end the sign-in on FetchX's side as well, revoke the connection's key in the 
 - `fix-crawler`: finds what changed when a crawler breaks, and repairs the smallest thing.
 - `read-web-data`: one-off reads of pages as markdown, links, a screenshot or JSON records.
 
-These are the same skills as FetchX Studio's plugin for ChatGPT, built from [plugins/fetchx-studio-openai](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-openai) and [plugins/fetchx-studio](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio) by `node scripts/plugin-package.mjs build`. Don't edit the copies here.
+These are FetchX Studio's skills for ChatGPT, adapted for Codex and built from [plugins/fetchx-studio-openai](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-openai) and [plugins/fetchx-studio](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio) by `node scripts/plugin-package.mjs build`. Don't edit the copies here.

@@ -10,6 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {docPages} from '../website/src/data/api-docs.ts';
+import {NEXT_STEP_SCHEMA} from '../src/mcp/tools.mjs';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const contract = JSON.parse(read('docs/openapi.json'));
@@ -58,6 +59,10 @@ const isRequestField = name => Object.hasOwn(request.properties, name);
 const resultPath = path => at(result, path);
 const operation = (method, path) => contract.paths[path]?.[method.toLowerCase()];
 const isMcpTool = name => new RegExp(`name: *'${name}'`).test(mcpSources);
+// next_step, which ends every MCP answer, its fields (next_step.owner) and their values (agent, user).
+const isNextStep = token => token === 'next_step' || Object.hasOwn(NEXT_STEP_SCHEMA.properties, token.replace(/^next_step\./, ''))
+  && token.startsWith('next_step.');
+const nextStepValues = new Set(Object.values(NEXT_STEP_SCHEMA.properties).flatMap(schema => schema.enum ?? []));
 
 // Every enum value a request or its result can hold (succeeded, retry_later…).
 const enumValues = new Set();
@@ -119,6 +124,7 @@ test('every API name the coding agents guide uses still exists', () => {
       }
       if (!/^[a-z][a-z_]*(?:\.[a-z_]+)*$/.test(token)) continue; // commands, URLs, env names, code
       if (isRequestField(token) || resultPath(token) || isMcpTool(token) || enumValues.has(token)) continue;
+      if (isNextStep(token) || nextStepValues.has(token)) continue;
       unknown.push(token);
     }
   }

@@ -37,8 +37,18 @@ async function initConsole(root: HTMLElement) {
   const query = new URLSearchParams(window.location.search);
   const plan = query.get('plan');
   const preferredPack = findCreditPackage(plan), preferredPlan = preferredPack?.id ?? null;
-  const billingPath = '/app/billing' + (preferredPlan ? '?plan=' + preferredPlan : '');
-  const authDestination = preferredPlan || query.get('view') === 'billing' ? billingPath : '/app';
+  // Links from FetchX's answers to agents: ?need=N picks the smallest pack covering N credits;
+  // /app/keys?project=&key=&limit_day=|limit_month=#limits opens that key's limits, prefilled.
+  const wholeNumber = (value: string | null, max: number) => value !== null && /^[1-9][0-9]{0,8}$/.test(value) && Number(value) <= max ? Number(value) : null;
+  const neededCredits = preferredPlan ? null : wholeNumber(query.get('need'), 100_000_000);
+  const billingPath = '/app/billing' + (preferredPlan ? '?plan=' + preferredPlan : neededCredits ? '?need=' + neededCredits : '');
+  const keyLink = { project: query.get('project'), key: query.get('key'), day: wholeNumber(query.get('limit_day'), 100_000_000),
+    month: wholeNumber(query.get('limit_month'), 100_000_000) };
+  const keyId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  let limitsLink = (view === 'keys' || query.get('view') === 'keys') && keyId.test(keyLink.key ?? '') ? keyLink : null;
+  const keysPath = limitsLink ? '/app/keys?' + new URLSearchParams(Object.entries({ project: limitsLink.project ?? '', key: limitsLink.key ?? '',
+    limit_day: limitsLink.day ? String(limitsLink.day) : '', limit_month: limitsLink.month ? String(limitsLink.month) : '' }).filter(([, value]) => value)).toString() + '#limits' : null;
+  const authDestination = preferredPlan || neededCredits || query.get('view') === 'billing' ? billingPath : keysPath ?? '/app';
   const selectedStorage = 'fetchx-selected-project';
   const validProject = (id: unknown): id is string => typeof id === 'string' && /^cp_[a-f0-9-]{36}$/i.test(id);
 
@@ -58,22 +68,29 @@ async function initConsole(root: HTMLElement) {
 
   const billingPanel = q('[data-stripe-billing]');
   const stripeBilling = billingPanel ? mountStripeBilling(billingPanel, {
-    request: api, refreshAccounting: refreshStripe, preferredPlan,
+    request: api, refreshAccounting: refreshStripe, preferredPlan, neededCredits,
     canInteract: () => signedIn && ready && !signingOut && !leavingPage,
   }) : null;
   if (view === 'billing') {
     const link = q<HTMLAnchorElement>('[data-login-link]');
-    if (link) link.href = '/login?view=billing' + (preferredPlan ? '&plan=' + preferredPlan : '');
+    if (link) link.href = '/login?view=billing' + (preferredPlan ? '&plan=' + preferredPlan : neededCredits ? '&need=' + neededCredits : '');
+  }
+  if (view === 'keys' && keysPath) {
+    const link = q<HTMLAnchorElement>('[data-login-link]');
+    if (link) link.href = '/login?view=keys&' + keysPath.slice('/app/keys?'.length, -'#limits'.length);
   }
   if (authPage && authDestination === billingPath) {
     const switchLink = q<HTMLAnchorElement>('.pp-auth-switch');
-    if (switchLink) switchLink.search = 'view=billing' + (preferredPlan ? '&plan=' + preferredPlan : '');
+    if (switchLink) switchLink.search = 'view=billing' + (preferredPlan ? '&plan=' + preferredPlan : neededCredits ? '&need=' + neededCredits : '');
     qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"]').forEach(link => {
       link.href = billingPath;
       if (preferredPack) link.firstChild!.textContent = 'Continue to buy credits ';
     });
     const finish = q<HTMLAnchorElement>('[data-finish-signup]');
     if (finish) { finish.href = billingPath; finish.textContent = 'Buy credits'; }
+  }
+  if (authPage && keysPath && authDestination === keysPath) {
+    qa<HTMLAnchorElement>('[data-auth-existing] a[href="/app"]').forEach(link => { link.href = keysPath; });
   }
   // The pack chosen on the pricing page stays in view while signing in.
   const planBox = authPage && preferredPack ? q('[data-auth-plan]') : null;
@@ -414,6 +431,7 @@ async function initConsole(root: HTMLElement) {
     if (failed.length) setError('Some project data could not be loaded: ' + failed.map(item => item.reason?.message).join(' '));
     ready = true;
     renderBalance(); renderUsage(); renderProjectUsage(); renderKeys(); renderRequests(); renderChecklist(); renderCode();
+    openLinkedLimits();
     showStripe();
     q('[data-workspace-gate]')!.hidden = true; q('[data-workspace-content]')!.hidden = false; updateRunButton();
   }
@@ -517,14 +535,25 @@ async function initConsole(root: HTMLElement) {
       ...(limited ? { limits } : {}) } })).token);
     form.reset(); await refreshKeys();
   });
-  function openLimits(key: Json) {
+  function openLimits(key: Json, suggested: { day?: number | null; month?: number | null } = {}) {
     limitsKey = key; lastFocus = document.activeElement as HTMLElement;
     const limits = key.limits || {};
     textAll('[data-limits-key-name]', key.name || 'this key');
-    q<HTMLInputElement>('[data-limit-day]')!.value = limits.credits_per_day ? String(limits.credits_per_day) : '';
-    q<HTMLInputElement>('[data-limit-month]')!.value = limits.credits_per_month ? String(limits.credits_per_month) : '';
+    const day = suggested.day ?? limits.credits_per_day, month = suggested.month ?? limits.credits_per_month;
+    q<HTMLInputElement>('[data-limit-day]')!.value = day ? String(day) : '';
+    q<HTMLInputElement>('[data-limit-month]')!.value = month ? String(month) : '';
     q<HTMLInputElement>('[data-limit-expires]')!.value = limits.expires_at ? localInput(limits.expires_at) : '';
     clearError('[data-limits-error]'); q<HTMLDialogElement>('[data-limits-dialog]')?.showModal();
+  }
+  // A limits link from a FetchX answer opens that key's limits once, with the suggested
+  // limit filled in; nothing changes until the user saves.
+  function openLinkedLimits() {
+    if (!limitsLink || view !== 'keys') return;
+    const key = keys.find(item => item.id === limitsLink!.key?.toLowerCase() && !item.revoked_at);
+    const suggested = { day: limitsLink.day, month: limitsLink.month };
+    limitsLink = null;
+    if (key) openLimits(key, suggested);
+    else toast('That key is not in this project. Pick its project above, then choose Limits on the key.');
   }
   onForm('[data-key-limits]', async (_form, values) => {
     if (!limitsKey) return;
@@ -838,7 +867,9 @@ async function initConsole(root: HTMLElement) {
         if (authPage) showExistingAccount();
         else {
           setProjectOptions();
-          if (projects.length) await selectProject(projects.some(item => item.id === selectedId()) ? selectedId() : projects[0].id);
+          // A limits link names its project: open that one when it is the user's.
+          const linked = limitsLink && validProject(limitsLink.project) && projects.some(item => item.id === limitsLink!.project) ? limitsLink.project : null;
+          if (projects.length) await selectProject(linked ?? (projects.some(item => item.id === selectedId()) ? selectedId() : projects[0].id));
           else gate('Create a project.', 'Your workspace has no projects. Create one to make API keys and send requests.', 'project');
         }
       } else if (authPage) {

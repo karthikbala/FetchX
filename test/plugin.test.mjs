@@ -21,11 +21,18 @@ test('the FetchX Studio plugin passes its own checks for both directories', () =
 
 test('each plugin README lists exactly the tools its MCP endpoint serves', () => {
   const listed = readme => [...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match => match[1]);
-  // Claude's plugin connects to /mcp/read: FetchX's four page-reading tools.
+  // Claude's plugin connects to /mcp/read: FetchX's page-reading tools and estimate.
   assert.deepEqual(listed(plugin('README.md')), READ_TOOL_LIST.map(tool => tool.name));
-  assert.deepEqual(listed(openaiPlugin('README.md')), [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
+  // OpenAI's 1.0.0 is in review as submitted, so its README stays as it was; /mcp tools added since then are
+  // listed in its next version, and this list must be empty once that version is out.
+  const openaiVersion = JSON.parse(openaiPlugin('plugin.json')).version;
+  const sinceOpenaiSubmission = openaiVersion === '1.0.0' ? ['estimate'] : [];
+  assert.deepEqual(listed(openaiPlugin('README.md')),
+    [...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name).filter(name => !sinceOpenaiSubmission.includes(name)));
   for (const readme of [plugin('README.md'), openaiPlugin('README.md')]) {
-    for (const tool of TOOL_LIST) assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
+    for (const tool of TOOL_LIST.filter(tool => readme === plugin('README.md') || !sinceOpenaiSubmission.includes(tool.name))) {
+      assert.match(readme, new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| FetchX \\|`));
+    }
   }
   for (const tool of STUDIO_TOOLS) assert.match(openaiPlugin('README.md'), new RegExp(`\\| \`${tool.name}\` \\|[^\\n]*\\| None, free \\|`));
 });
@@ -135,6 +142,12 @@ test('each client package names its own endpoint, and only Codex leaves the serv
   }
 });
 
+test('the Codex skills carry no robots.txt or terms rule, while OpenAI\'s variants stay as submitted', () => {
+  for (const path of ['skills/read-web-data/SKILL.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/fix-crawler/SKILL.md']) {
+    assert.doesNotMatch(readFileSync(new URL(`../plugins/fetchx-studio-codex/${path}`, import.meta.url), 'utf8'), /robots|terms forbid|its terms/i, path);
+  }
+});
+
 test('the checked-in Codex and Cursor folders match a fresh build', () => {
   assert.deepEqual(buildPlan().map(plan => `${plan.action} ${plan.path}`), []);
 });
@@ -146,7 +159,8 @@ test('the client check catches stale copies, leaked manifests, extra servers and
     assert.deepEqual(clientProblems(dir), []);
     const codex = join(dir, 'plugins/fetchx-studio-codex');
     // A skill edited in its source but not rebuilt.
-    writeFileSync(join(dir, 'plugins/fetchx-studio-openai/skills/read-web-data/SKILL.md'), readFileSync(join(codex, 'skills/read-web-data/SKILL.md'), 'utf8') + '\nA new line.\n');
+    const fixSkill = join(dir, 'plugins/fetchx-studio-openai/skills/fix-crawler/SKILL.md');
+    writeFileSync(fixSkill, readFileSync(fixSkill, 'utf8') + '\nA new line.\n');
     // Another client's files, and a server bundled into the skills-only package.
     writeFileSync(join(codex, '.mcp.json'), '{"mcpServers":{}}');
     writeFileSync(join(dir, 'plugins/fetchx-studio/mcp.json'), '{"mcpServers":{}}');
@@ -154,19 +168,38 @@ test('the client check catches stale copies, leaked manifests, extra servers and
     writeFileSync(join(codex, '.codex-plugin/plugin.json'), JSON.stringify({...manifest, mcpServers: './.mcp.json'}));
     writeFileSync(join(dir, 'plugins/fetchx-studio-cursor/mcp.json'), JSON.stringify({mcpServers: {fetchx: {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}}));
     writeFileSync(join(codex, 'README.md'), readFileSync(join(codex, 'README.md'), 'utf8') + '\nFETCHX_TOKEN=fxk_live_example\n');
+    // OpenAI's variant drops a line a Codex edit removes: the check says to delete the edit.
+    const readSkill = join(dir, 'plugins/fetchx-studio-openai/skills/read-web-data/SKILL.md');
+    writeFileSync(readSkill, readFileSync(readSkill, 'utf8').replace(/^- If a site asks crawlers to stay away.*\n/m, ''));
     const problems = clientProblems(dir).join('\n');
     for (const expected of [
-      /fetchx-studio-codex\/skills\/read-web-data\/SKILL\.md is missing or differs from its source/,
+      /fetchx-studio-codex\/skills\/fix-crawler\/SKILL\.md is missing or differs from its source/,
       /fetchx-studio-codex\/\.mcp\.json is Claude's file/,
       /fetchx-studio\/mcp\.json is a bundled server/,
       /Codex plugin\.json must not declare mcpServers/,
       /Cursor's mcp\.json must declare one http server at https:\/\/mcp\.fetchx\.ai\/mcp\b/,
       /fetchx-studio-codex\/README\.md looks like it holds a key/,
+      /fetchx-studio-codex\/skills\/read-web-data\/SKILL\.md: its source no longer has "- If a site asks crawlers to stay away/,
     ]) assert.match(problems, expected);
     // A rebuild fixes the copies (and only the copies).
     build(dir);
     assert.doesNotMatch(clientProblems(dir).join('\n'), /differs from its source/);
   } finally {
     rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('the Claude skills follow next_step, call estimate before many pages and carry no robots.txt or terms rule', () => {
+  const chat = [plugin('skills/read-web-data/SKILL.md'), plugin('skills/build-crawler/references/in-chat.md')];
+  for (const text of chat) {
+    assert.match(text, /## FetchX's answers say what's next/);
+    for (const field of ['`next_step`', '`owner: "agent"`', '`owner: "user"`', '`resume`', '`tell_user`', '`ask_user`', '`estimate`']) assert.ok(text.includes(field), field);
+    // The link comes from FetchX's answer, so the skill names no FetchX page of its own.
+    assert.doesNotMatch(text, /fetchx\.ai\/(app|pricing)/);
+  }
+  assert.match(plugin('skills/build-crawler/SKILL.md'), /`next_step`/);
+  for (const path of ['skills/read-web-data/SKILL.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md',
+    'skills/fix-crawler/SKILL.md', 'agents/route-finder.md']) {
+    assert.doesNotMatch(plugin(path), /robots|terms forbid|its terms/i, path);
   }
 });

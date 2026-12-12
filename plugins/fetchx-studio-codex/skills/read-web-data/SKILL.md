@@ -40,4 +40,3 @@ The first FetchX call asks the user to sign in to FetchX, and their app shows a 
 
 - Don't send the user to pricing or checkout pages. If credits run out, say so plainly.
 - Pages behind the user's own login aren't something to read this way.
-- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on.

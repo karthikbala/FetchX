@@ -177,6 +177,19 @@ try {
   await expect(page.locator('[data-stripe-plan="credits-1000000"]')).toBeHidden();
   await expect(stripe('plans')).toContainText('Currently unavailable for this workspace.');
   assert.equal(checkoutPosts.length, 0, 'A plan hint must not start a checkout');
+  // A link from a FetchX answer with need=N: the smallest pack shown that covers N is the pick.
+  await go('/app/billing?need=12000#buy');
+  await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('50,000 credits');
+  await expect(page.locator('[data-stripe-plan="credits-50000"]')).toHaveClass(/pp-button-primary/);
+  await expect(page.locator('[data-stripe-plan="credits-10000"]')).toHaveClass(/pp-button-secondary/);
+  await expect(stripe('mode-help')).toContainText('Your pick is the smallest pack that covers the 12,000 credits needed.');
+  await go('/app/billing?need=900#buy');
+  await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('10,000 credits');
+  await go('/app/billing?need=-5');
+  await expect(page.locator('.pp-stripe-plan-preferred')).toHaveCount(0);
+  await go('/app/billing?plan=credits-50000');
+  await expect(page.locator('.pp-stripe-plan-preferred')).toContainText('50,000 credits');
+  assert.equal(checkoutPosts.length, 0, 'A need hint must not start a checkout');
   for (const width of [320, 1200]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

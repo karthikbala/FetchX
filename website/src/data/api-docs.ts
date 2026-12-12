@@ -263,7 +263,7 @@ export const docPages: DocPage[] = [
     description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
     // Read through for every minor API version: test/docs-coding-agents.test.mjs.
-    reviewed: { date: '2026-12-11', apiVersion: '1.30.0' },
+    reviewed: { date: '2026-12-12', apiVersion: '1.31.0' },
     sections: [
       {
         id: 'copy-prompt',
@@ -280,7 +280,7 @@ export const docPages: DocPage[] = [
         blocks: [
           { kind: 'text', text: 'Both ways spend the same workspace credits, and only a page FetchX gets is charged.' },
           { kind: 'table', headers: ['When', 'Use'], rows: [
-            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many` and `account`, plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
+            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (what a job would cost and whether it fits, free), plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Every answer ends with `next_step`: when `next_step.owner` is `agent`, make the call in `next_step.resume`; when it is `user`, tell the user `next_step.tell_user`, ask `next_step.ask_user` with its `next_step.url`, and wait for their answer. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
             ['The agent writes code that calls FetchX (a script, a crawler, an app)', 'The API with a key from Connect: steps 1 to 3 below. In Python, the SDK (`pip install fetchx-sdk`) waits, resends safely and caps spending for you.'],
           ] },
           { kind: 'link', label: 'Install FetchX Studio (MCP)', href: '/docs/mcp#connect' },
@@ -356,14 +356,14 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
           { kind: 'text', text: 'FetchX Studio has two parts. The MCP server connects your assistant to FetchX’s tools. The Studio skills teach it how to build, repair and use crawlers. The connection works without the skills, so check each one on its own.' },
           { kind: 'table', headers: ['', 'Details'], rows: [
             ['MCP server', '`' + mcpUrl + '`, Streamable HTTP. A hosted server: nothing to clone, build or run on your computer.'],
-            ['Tools', '8 at `' + mcpUrl + '`: Studio’s `studio_start`, `site_blocked`, `coach` and `save_recipe`, free with no sign-in, and FetchX’s `fetch_page`, `extract_data`, `fetch_many` and `account`. `' + mcpReadUrl + '` serves only FetchX’s four: Claude’s plugin and directory listing use it.'],
+            ['Tools', '9 at `' + mcpUrl + '`: Studio’s `studio_start`, `site_blocked`, `coach` and `save_recipe`, free with no sign-in, and FetchX’s `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`. `' + mcpReadUrl + '` serves only FetchX’s five: Claude’s plugin and directory listing use it.'],
             ['Sign-in', 'OAuth through FetchX’s Connect page, the first time a FetchX tool needs it: you pick the workspace and any credit limit, and approve. A client without OAuth can send an API key instead.'],
-            ['Cost', 'Connecting, listing tools, Studio’s tools and `account` are free. FetchX’s other tools spend workspace credits, only for pages FetchX gets.'],
+            ['Cost', 'Connecting, listing tools, Studio’s tools, `account` and `estimate` are free. `fetch_page`, `extract_data` and `fetch_many` spend workspace credits, only for pages FetchX gets.'],
             ['Skills', '`build-crawler`, `fix-crawler` and `read-web-data`, in the FetchX Studio plugin for Codex and Claude Code.'],
           ] },
           { kind: 'table', headers: ['Client', 'Connection', 'Studio skills', 'Steps'], rows: [
             ['Codex', '`codex mcp add`', 'Plugin, from FetchX’s GitHub marketplace', '[Codex](#codex)'],
-            ['Claude Code', 'Plugin (four tools) or `claude mcp add` (eight)', 'Plugin', '[Claude Code](#claude-code)'],
+            ['Claude Code', 'Plugin (five tools) or `claude mcp add` (nine)', 'Plugin', '[Claude Code](#claude-code)'],
             ['Cursor', 'MCP settings (not verified yet)', 'Plugin in the repository, not verified yet', '[Cursor](#cursor)'],
             ['ChatGPT, Claude (web, desktop)', 'Custom connector', 'Not available', '[ChatGPT and Claude](#chat-apps)'],
             ['Gemini CLI', 'Extension', 'A short guide in the extension', '[Gemini CLI](#gemini-cli)'],
@@ -396,10 +396,10 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         title: 'Claude Code',
         blocks: [
           { kind: 'code', title: 'FetchX Studio plugin', snippets: [{ label: 'In Claude Code', language: 'text', code: claudePluginCommand }, { label: 'Shell', language: 'bash', code: 'claude plugin install fetchx-studio --marketplace karthikbala/FetchX' }] },
-          { kind: 'text', text: 'The plugin adds Studio’s skills (building a crawler, fixing one that broke, reading pages once) and connects to `' + mcpReadUrl + '`: FetchX’s four page-reading tools, so `/mcp` shows four tools, not eight. The Studio kit it builds crawlers with is a one-time setup step in its README, pinned to a version and checksum.' },
+          { kind: 'text', text: 'The plugin adds Studio’s skills (building a crawler, fixing one that broke, reading pages once) and connects to `' + mcpReadUrl + '`: FetchX’s own five tools (`fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`), so `/mcp` shows five tools, not nine. The Studio kit it builds crawlers with is a one-time setup step in its README, pinned to a version and checksum.' },
           { kind: 'link', label: 'The plugin’s source on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
           { kind: 'code', title: 'Full MCP server', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
-          { kind: 'text', text: 'Add the full server for Studio’s own tools as well: on its own, or beside the plugin (then FetchX’s four tools appear twice). Check first with `claude mcp list` and `claude plugin list`. Claude Code asks you to sign in the first time a FetchX tool needs it: run `/mcp` and choose the server. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
+          { kind: 'text', text: 'Add the full server for Studio’s own tools as well: on its own, or beside the plugin (then FetchX’s five tools appear twice). Check first with `claude mcp list` and `claude plugin list`. Claude Code asks you to sign in the first time a FetchX tool needs it: run `/mcp` and choose the server. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
         ],
       },
       {
@@ -443,8 +443,8 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         blocks: [
           { kind: 'text', text: 'None of these checks fetches a page or spends credits. Start a new session first (or reload the client’s MCP servers), and report the connection, the skills and sign-in separately: tools can work while the skills are missing.' },
           { kind: 'table', headers: ['Check', 'Expected'], rows: [
-            ['Tools at `' + mcpUrl + '`', '8: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many` and `account`.'],
-            ['Tools at `' + mcpReadUrl + '`', '4: `fetch_page`, `extract_data`, `fetch_many` and `account` (Claude’s plugin and directory listing).'],
+            ['Tools at `' + mcpUrl + '`', '9: `studio_start`, `site_blocked`, `coach`, `save_recipe`, `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`.'],
+            ['Tools at `' + mcpReadUrl + '`', '5: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (Claude’s plugin and directory listing).'],
             ['Skills (Codex and Claude Code plugins)', '`build-crawler`, `fix-crawler` and `read-web-data` are enabled; in Codex they show as `fetchx-studio:build-crawler` and so on. Listing tools can’t show skills.'],
             ['Studio, optional', 'Call `studio_start` and read the kit version and checksum it returns. Stop there: don’t download or run the kit.'],
             ['Sign-in, optional', 'After the user approves sign-in, `account` shows the balance and this connection’s limits, free. Don’t print balances or tokens in logs.'],
@@ -476,8 +476,10 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
             ['`extract_data`', 'A page read into JSON: field names, `{name: description}`, or a JSON schema; `many` reads every record on a list page. Values the page does not show are null, never guessed.', 'The step plus extraction (10 credits per started 25,000 tokens)'],
             ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
             ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
+            ['`estimate`', 'Before a job of many pages: what it would cost per page and in all (from what pages on the same site took recently), whether it fits the balance and the app’s daily and monthly limits, and the suggested way to collect it (read now, or a crawler). Nothing is fetched.', 'Free'],
           ] },
           { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
+          { kind: 'text', text: 'Every answer of FetchX’s tools ends with `next_step`: the `action` that comes next and its `owner`. When the owner is `agent`, the agent makes the call in `resume` (a tool and its arguments, or the same call with a `change`) by itself. When it is `user`, the agent tells you `tell_user`, asks you `ask_user` and waits: `url` is the FetchX page to do it on, such as the app’s key with a new daily limit filled in for you to save, or the credits page with the smallest pack that covers the job picked. In ChatGPT and Codex, `url` opens your FetchX account page instead.' },
           { kind: 'text', text: 'In Claude and ChatGPT, `extract_data` shows its records as a card in the chat (an MCP App): the records as a table with their cost and the fields the page did not show, links that open in your browser, Copy as CSV, and a button that asks the assistant to build a crawler for the page. The card loads nothing from the network.' },
         ],
       },
