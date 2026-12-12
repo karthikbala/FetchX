@@ -642,7 +642,7 @@ export const TOOL_LIST = Object.freeze([
   },
 ]);
 
-// The same four tools as /mcp/read lists them (src/mcp/server.mjs): fetch_page
+// The same tools as /mcp/read lists them (src/mcp/server.mjs): fetch_page
 // says what it does for the user and leaves the ways FetchX gets a page, and
 // their prices, to account.
 const READ_DESCRIPTIONS = Object.freeze({
