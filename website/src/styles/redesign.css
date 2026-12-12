@@ -25,7 +25,7 @@ body { font-size: 16px; }
 .fx-header { position: relative; z-index: 30; border-bottom: 1px solid var(--line); background: var(--bg); }
 .fx-nav-shell { width: min(1320px, calc(100% - 96px)); min-height: 85px; margin: auto; display: flex; align-items: center; gap: 38px; }
 .fx-nav { margin-inline: auto; display: flex; align-items: center; gap: 27px; font-size: 12px; }
-.fx-nav a, .fx-nav summary { color: #abb9c5; transition: color .15s; }
+.fx-nav a, .fx-nav summary { color: #abb9c5; transition: color .15s; white-space: nowrap; }
 .fx-nav a:hover, .fx-nav summary:hover, .fx-nav a[aria-current] { color: var(--ink); }
 .fx-nav-group { position: relative; }
 .fx-nav-group summary { display: flex; gap: 7px; align-items: center; cursor: pointer; list-style: none; padding-block: 20px; }
@@ -63,6 +63,10 @@ body { font-size: 16px; }
   .fx-nav { gap: 19px; }
   .fx-nav-actions { gap: 16px; }
   .fx-footer-grid { gap: 30px; }
+}
+@media (min-width: 961px) and (max-width: 1060px) {
+  .fx-nav-shell { gap: 16px; }
+  .fx-nav { gap: 14px; }
 }
 @media (max-width: 960px) {
   .fx-nav-shell { width: calc(100% - 48px); min-height: 76px; gap: 18px; }

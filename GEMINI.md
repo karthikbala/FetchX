@@ -24,4 +24,4 @@ FetchX (https://fetchx.ai) is a web scraping API and web unblocker. This extensi
   A server named `fetchx` in `settings.json` replaces the one from this extension. Never ask the user to paste an API key into the chat.
 - Only fetch pages the user asked for or that their task needs.
 
-Docs: https://fetchx.ai/docs/mcp. Help: hello@fetchx.ai
+Setup and a free check for every client: https://fetchx.ai/docs/mcp.md. Help: hello@fetchx.ai

@@ -3,6 +3,7 @@ import Layout from '../layouts/Layout.astro';
 import Icon from '../components/Icon.astro';
 import ApiDemo from '../components/marketing/ApiDemo.astro';
 import Closing from '../components/Closing.astro';
+import StudioInstall from '../components/marketing/StudioInstall.astro';
 import { codingAgentGuidePath } from '../data/coding-agent';
 import '../styles/marketing.css';
 const features=[
@@ -20,6 +21,7 @@ const features=[
  <section class="mkt-developer-example"><div class="mkt-section-heading"><div><span class="mkt-eyebrow">01 / MAKE THE CONNECTION</span><h2>One request.<br/><span class="mkt-muted">Start here.</span></h2></div><p>Create an API key in the console, set FETCHX_URL and FETCHX_TOKEN, and make the call. In Python, pip install fetchx-sdk first. <a class="mkt-text-link" href="/docs/sdks">SDKs and clients <Icon name="arrow" size={14}/></a></p></div><ApiDemo id="developer-example"/></section>
  <section class="mkt-section"><div class="mkt-developer-features">{features.map(feature=><article><div class="mkt-problem-top"><Icon name={feature.icon} size={24}/><span>{feature.number}</span></div><h3>{feature.title}</h3><p>{feature.text}</p><a class="mkt-text-link" href={feature.href}>{feature.link}<Icon name="arrow" size={15}/></a></article>)}</div></section>
  <section class="mkt-developer-paths"><div><span class="mkt-eyebrow">02 / ONE ENDPOINT</span><h2>HTTP when it works.<br/><span class="mkt-muted">A browser when it must.</span></h2><p>The same call covers plain pages, JavaScript apps and pages behind challenges.</p></div><div class="mkt-path-cards"><a href="/docs/fetch"><span class="mkt-tag">AUTO MODE</span><code>/v1/fetch</code><h3>The cheapest route that works.</h3><p>HTTP first, then residential IPs and a browser, with what worked remembered per site.</p><span class="mkt-text-link">Fetch API reference <Icon name="arrow" size={15}/></span></a><a href="/docs/coding-agents"><span class="mkt-tag">AGENTS</span><code>Connect</code><h3>Give an agent a key safely.</h3><p>The user approves in the browser; the agent gets FETCHX_URL and FETCHX_TOKEN.</p><span class="mkt-text-link">Coding agent guide <Icon name="arrow" size={15}/></span></a></div></section>
+ </div><StudioInstall/><div class="mkt-container">
  <section class="mkt-open-source"><div class="mkt-open-source-icon"><Icon name="code" size={38}/></div><div><span class="mkt-eyebrow">INTEGRATION GUIDES</span><h2>Plan your integration.</h2><p>Explore guides on rendering, proxy routing and reliable web requests.</p></div><a class="mkt-button mkt-button-secondary" href="/resources">Explore the guides <Icon name="arrow" size={17}/></a></section>
  </div><Closing/></div><script>import '../scripts/marketing.ts';</script>
 </Layout>

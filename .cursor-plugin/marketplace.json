@@ -10,7 +10,7 @@
   "plugins": [
     {
       "name": "fetchx-studio",
-      "source": "./plugins/fetchx-studio",
+      "source": "./plugins/fetchx-studio-cursor",
       "description": "Build web crawlers the easy way, and connect to FetchX's hosted MCP server at https://mcp.fetchx.ai/mcp."
     }
   ]
