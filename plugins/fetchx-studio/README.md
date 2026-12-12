@@ -31,8 +31,11 @@ Then ask, for example: "Build a crawler that collects every product name, price 
 | `extract_data` | Reads a page into JSON with the fields you name | FetchX |
 | `fetch_many` | Fetches up to 100 pages as one batch | FetchX |
 | `account` | Your FetchX balance, this connection's limits and the prices | FetchX |
+| `estimate` | What a job of many pages would cost, whether it fits, and the cheapest way to run it, without fetching | FetchX |
 
 The first call to a FetchX tool asks you to sign in to FetchX (your app shows the sign-in). New accounts get free trial credits. FetchX charges only for pages it gets: failed pages are free.
+
+Every FetchX answer ends with `next_step`: what happens next, and whether Claude does it or asks you first. When something is yours to decide, such as raising this connection's daily limit, Claude tells you why and gives you the FetchX page to do it on, then waits for your answer.
 
 In Claude, `extract_data` shows its records as a card in the chat: a table with the cost and the fields the page did not show, Copy as CSV, and a button that asks to build a crawler for the page. The card is served by the MCP server itself and loads nothing from the network.
 

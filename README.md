@@ -21,7 +21,7 @@ Hosted endpoint (Streamable HTTP): **`https://mcp.fetchx.ai/mcp`**
 | **Codex** | `codex mcp add fetchx --url https://mcp.fetchx.ai/mcp`, then `codex mcp login fetchx` to sign in. |
 | **Claude** | Claude Code: `/plugin install fetchx-studio --marketplace karthikbala/FetchX`. Claude.ai / desktop: add a connector with `https://mcp.fetchx.ai/mcp` (or `/mcp/read` for page-reading tools only). |
 
-Auth: OAuth 2.1 via FetchX Connect (preferred), or an API key from the [console](https://fetchx.ai) / Connect as `Authorization: Bearer fxk_...`. Free without sign-in: `studio_start`, `site_blocked`, `coach`, `save_recipe`. Docs: [fetchx.ai/docs/mcp](https://fetchx.ai/docs/mcp).
+Auth: OAuth 2.1 via FetchX Connect (preferred), or an API key from the [console](https://fetchx.ai) / Connect as `Authorization: Bearer fxk_...`. Free without sign-in: `studio_start`, `site_blocked`, `coach`, `save_recipe`. With sign-in: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (free). Every answer ends with `next_step`, which says what comes next and whether the agent does it or asks the user. Docs: [fetchx.ai/docs/mcp](https://fetchx.ai/docs/mcp).
 
 ## FetchX Studio for Claude, ChatGPT and Codex
 
@@ -31,7 +31,7 @@ Auth: OAuth 2.1 via FetchX Connect (preferred), or an API key from the [console]
 /plugin install fetchx-studio --marketplace karthikbala/FetchX
 ```
 
-The Claude plugin reads pages through `https://mcp.fetchx.ai/mcp/read` (FetchX's four page-reading tools), and its README has the Studio kit's one-time setup. ChatGPT's plugin (`plugins/fetchx-studio-openai/`) and any other MCP client use `https://mcp.fetchx.ai/mcp`, which adds Studio's own tools.
+The Claude plugin reads pages through `https://mcp.fetchx.ai/mcp/read` (FetchX's page-reading tools and `estimate`), and its README has the Studio kit's one-time setup. ChatGPT's plugin (`plugins/fetchx-studio-openai/`) and any other MCP client use `https://mcp.fetchx.ai/mcp`, which adds Studio's own tools.
 
 ## Two repositories
 

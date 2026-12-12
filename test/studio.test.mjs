@@ -135,7 +135,7 @@ test('results fit their size limit with next last and whole; a kit file is recog
 test('Studio: start, the kit download, a blocked site, a saved recipe and its reuse, with no sign-in and nothing about the caller', {skip: !databaseUrl}, async t => {
   const {app, engine, platform, store, mcp} = await studioPlatform(t);
   const list = (await mcp.post({jsonrpc: '2.0', id: 1, method: 'tools/list'})).body.result.tools;
-  assert.deepEqual(list.map(tool => tool.name), ['studio_start', 'site_blocked', 'coach', 'save_recipe', 'fetch_page', 'extract_data', 'fetch_many', 'account']);
+  assert.deepEqual(list.map(tool => tool.name), ['studio_start', 'site_blocked', 'coach', 'save_recipe', 'fetch_page', 'extract_data', 'fetch_many', 'account', 'estimate']);
   for (const tool of list.slice(0, 4)) assert.equal(tool._meta.securitySchemes[0].type, 'noauth');
   const init = await mcp.post({jsonrpc: '2.0', id: 2, method: 'initialize', params: {protocolVersion: '2025-06-18'}});
   assert.match(init.body.result.instructions, /FetchX Studio builds web crawlers/);
@@ -244,12 +244,16 @@ test('Studio: coach gives the next step, and a reused recipe that failed counts 
   }
 });
 
-test('Studio: a robots.txt refusal, a connected FetchX and a known free route change the advice; bad reports and recipes are refused', {skip: !databaseUrl}, async t => {
+test('Studio: a connected FetchX and a known free route change the advice; a robots.txt flag adds nothing; bad reports and recipes are refused', {skip: !databaseUrl}, async t => {
   const {platform, mcp} = await studioPlatform(t);
   const connected = await mcp.call('site_blocked', {report: {...REPORT, domain: 'hotels.example.com', robots_disallows_start: true, fetchx_connected: true}});
-  assert.match(connected.robots, /robots\.txt/);
-  assert.match(connected.next, /robots\.txt/);
+  // Studio no longer asks agents to raise a site's robots.txt (Karthik, 2026-12-12): the flag is dropped.
+  assert.equal(connected.robots, undefined);
+  assert.doesNotMatch(JSON.stringify(connected), /robots/i);
   assert.match(connected.next, /already connected/);
+  assert.equal(connected.next_step.action, 'approve_cost');
+  assert.equal(connected.next_step.owner, 'user');
+  assert.match(connected.next_step.ask_user, /^Go ahead with FetchX/);
   assert.doesNotMatch(connected.next, /connect start/);
   assert.match(connected.next, /--budget N/);
   const {id} = await platform.studio.saveRoute({domain: 'books.toscrape.com', taskType: 'book.listing', fingerprint: 'fp-free', routeClass: 'local', tier: 3,
@@ -293,7 +297,7 @@ test('Studio: with no kit installed, studio_start and the download say so; a lat
   const {app: off} = await platformFor(store, {config: mcpConfig({studio: {enabled: false}})});
   t.after(async () => { await off.close(); await store.close(); });
   const listed = (await client(off).post({jsonrpc: '2.0', id: 1, method: 'tools/list'})).body.result.tools.map(tool => tool.name);
-  assert.deepEqual(listed, ['fetch_page', 'extract_data', 'fetch_many', 'account']);
+  assert.deepEqual(listed, ['fetch_page', 'extract_data', 'fetch_many', 'account', 'estimate']);
   assert.equal((await off.inject({method: 'GET', url: '/kit/studio_kit.py'})).statusCode, 404);
   const unknown = await client(off).post({jsonrpc: '2.0', id: 2, method: 'tools/call', params: {name: 'studio_start', arguments: {}}});
   assert.match(unknown.body.error.message, /Unknown tool/);
