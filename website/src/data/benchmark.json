@@ -1,3 +1,133 @@
 {
-  "published": false
+  "published": true,
+  "run": {
+    "started_at": "2026-12-12T07:01:28.498Z",
+    "finished_at": "2026-12-12T07:30:24.137Z",
+    "api": "https://app.fetchx.ai",
+    "release": "release-20261211-5bc6af3",
+    "rounds": 3,
+    "requests": 75,
+    "unresolved": 0,
+    "usd_per_credit": 0.00013333333333333334,
+    "pack": {
+      "credits": 150000,
+      "usd": 20
+    }
+  },
+  "overall": {
+    "requests": 75,
+    "read": 69,
+    "read_pct": 92,
+    "read_pct_range": [
+      83.6,
+      96.3
+    ],
+    "p50_s": 2.4,
+    "p90_s": 39.7,
+    "credits_p50": 5,
+    "credits_per_read": 15.1,
+    "usd_per_1000_reads": 2.02
+  },
+  "categories": [
+    {
+      "id": "open",
+      "name": "Open pages",
+      "description": "Reference, documentation, news and public-sector pages with no bot protection.",
+      "requests": 30,
+      "read": 27,
+      "read_pct": 90,
+      "read_pct_range": [
+        74.4,
+        96.5
+      ],
+      "p50_s": 0.3,
+      "p90_s": 2.3,
+      "credits_p50": 1,
+      "credits_per_read": 1.4,
+      "usd_per_1000_reads": 0.19,
+      "sites": [
+        "en.wikipedia.org",
+        "docs.python.org",
+        "developer.mozilla.org",
+        "gov.uk",
+        "news.ycombinator.com",
+        "rfc-editor.org",
+        "github.com",
+        "bbc.com",
+        "arxiv.org",
+        "canlii.org"
+      ]
+    },
+    {
+      "id": "protected",
+      "name": "Bot-protected sites",
+      "description": "Retail, travel, jobs, property and review search pages behind Akamai, PerimeterX (HUMAN), DataDome, Cloudflare or AWS WAF.",
+      "requests": 33,
+      "read": 30,
+      "read_pct": 90.9,
+      "read_pct_range": [
+        76.4,
+        96.9
+      ],
+      "p50_s": 30.5,
+      "p90_s": 48.5,
+      "credits_p50": 25,
+      "credits_per_read": 28.6,
+      "usd_per_1000_reads": 3.81,
+      "sites": [
+        "amazon.com",
+        "walmart.com",
+        "bestbuy.com",
+        "homedepot.com",
+        "zillow.com",
+        "realtor.com",
+        "idealista.com",
+        "booking.com",
+        "indeed.com",
+        "g2.com",
+        "leboncoin.fr"
+      ]
+    },
+    {
+      "id": "portals",
+      "name": "Logistics and public-record portals",
+      "description": "Public pages of port terminal and county record sites, where FetchX’s customers do most of their work.",
+      "requests": 12,
+      "read": 12,
+      "read_pct": 100,
+      "read_pct_range": [
+        75.7,
+        100
+      ],
+      "p50_s": 8.9,
+      "p90_s": 16.5,
+      "credits_p50": 7.5,
+      "credits_per_read": 12.3,
+      "usd_per_1000_reads": 1.64,
+      "sites": [
+        "myplace.cuyahogacounty.gov",
+        "losangeles.trapac.com",
+        "apmterminals.com",
+        "psahalifax.com"
+      ]
+    }
+  ],
+  "steps": [
+    {
+      "step": "http",
+      "read": 30
+    },
+    {
+      "step": "browser_residential",
+      "read": 28
+    },
+    {
+      "step": "http_residential",
+      "read": 8
+    },
+    {
+      "step": "browser",
+      "read": 3
+    }
+  ]
 }
