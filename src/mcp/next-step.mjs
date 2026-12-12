@@ -91,6 +91,17 @@ export function nextSteps(ctx) {
   const prices = ctx.prices ?? {};
   const what = tool === 'fetch_many' ? 'this batch' : tool === 'estimate' ? 'this job' : 'this page';
 
+  // A new request for the page. A call that read a stored result by fetch_id
+  // (polling a pending page) sends the page's url instead, with the options it
+  // carried; extract_data can't be sent again without its fields.
+  function again(change, url) {
+    if (!tool) return undefined;
+    if (args.fetch_id === undefined) return same(tool, change);
+    const target = args.url ?? url;
+    if (!target || (tool === 'extract_data' && args.fields === undefined && args.schema === undefined)) return undefined;
+    return same(tool, {...change, fetch_id: null, ...(tool === 'fetch_page' ? {offset: null} : {}), url: target});
+  }
+
   const about = (needed, high) => `about ${thousands(needed ?? 0)}${high && high > (needed ?? 0) ? ` (up to ${thousands(high)})` : ''}`;
 
   // The connection's day or month limit is too low: the user raises it, or waits.
@@ -160,32 +171,32 @@ export function nextSteps(ctx) {
     if (code === 'login_failed' && engine.action === 'update_login') {
       return step('update_login', 'user', {tell_user: `${host} did not accept the saved login. Nothing was charged.`,
         ask_user: `Check the saved login for ${host} in FetchX (sign in on the site yourself first), then tell me to try again?`, url: links.logins(),
-        resume: tool ? same(tool, {fresh: true}) : undefined});
+        resume: again({fresh: true}, view.url)});
     }
     if (code === 'login_required' || (view.page_status === 'login_required' && code !== 'login_failed')) {
       return step('save_login', 'user', {tell_user: `This page on ${host} asks for a sign-in. Nothing was charged.`,
         ask_user: `Save a login for ${host} in FetchX (never in this chat), so FetchX signs in by itself? Then I'll try again.`,
-        url: links.logins(), resume: tool ? same(tool, {fresh: true}) : undefined});
+        url: links.logins(), resume: again({fresh: true}, view.url)});
     }
     const fixed = ['unreachable', 'url_not_allowed', 'too_large', 'login_failed', 'uncertain'].includes(code);
     if (args.render === 'never' && !fixed) {
       const more = prices.browser && prices.http ? ` A page read in a browser costs from ${prices.browser} credits instead of ${prices.http}.` : '';
       return step('retry_with_changes', 'agent', {tell_user: `This page needs a browser to show its content.${more}`,
-        resume: tool ? same(tool, {render: null, fresh: true}) : undefined});
+        resume: again({render: null, fresh: true}, view.url)});
     }
     if (Number.isSafeInteger(args.max_credits) && ['blocked', 'content_missing', 'timeout', 'route_unavailable'].includes(code)) {
       return step('approve_cost', 'user', {tell_user: `FetchX could not get this page for at most ${args.max_credits} credits: the ways that fit the cap did not get it. Nothing was charged.`,
         ask_user: 'Let FetchX spend more on this page? The estimate tool shows what pages on this site usually cost.',
-        resume: tool ? same(tool, {max_credits: null, fresh: true}) : undefined});
+        resume: again({max_credits: null, fresh: true}, view.url)});
     }
-    if (engine.action === 'render_never') return step('retry_with_changes', 'agent', {resume: tool ? same(tool, {render: 'never', fresh: true}) : undefined});
+    if (engine.action === 'render_never') return step('retry_with_changes', 'agent', {resume: again({render: 'never', fresh: true}, view.url)});
     if (engine.action === 'check_url') return step('check_url', 'agent', {tell_user: `${host} could not be reached. Check the address.`, retry_after_seconds: wait});
     if (engine.action === 'check_expect') {
       return step('check_result', 'agent', {tell_user: 'The page loaded without what this call asked it to show, so it was not charged. It may have nothing for this input.'});
     }
     if (engine.retry_with_new_key === true) {
       return step('retry_later', 'agent', {tell_user: `FetchX could not get this page from ${host} just now. Nothing was charged.`,
-        retry_after_seconds: wait ?? 300, resume: tool ? same(tool, {fresh: true}) : undefined});
+        retry_after_seconds: wait ?? 300, resume: again({fresh: true}, view.url)});
     }
     return step('report_failure', 'agent', {tell_user: `FetchX could not get this page from ${host} (${code}). Nothing was charged.`});
   }
@@ -199,11 +210,12 @@ export function nextSteps(ctx) {
     checkResult: tell => step('check_result', 'agent', {tell_user: tell}),
     readMore: (fetchId, offset, format) => step('read_more', 'agent', {resume: {tool: 'fetch_page', arguments: compact({fetch_id: fetchId, offset,
       format: format && format !== 'markdown' ? format : undefined})}}),
-    pending: fetchId => step('check_back', 'agent', {retry_after_seconds: 20, resume: {tool, arguments: {fetch_id: fetchId}}}),
+    // Read the page again by fetch_id, with the call's own options (format, fields), so the answer is the one asked for.
+    pending: fetchId => step('check_back', 'agent', {retry_after_seconds: 20, resume: {tool, arguments: {...compact({...args, fresh: undefined}), fetch_id: fetchId}}}),
     readBatch: (batchId, cursor, wait = 15) => step('read_batch', 'agent', {retry_after_seconds: wait,
       resume: {tool: 'fetch_many', arguments: compact({batch_id: batchId, cursor})}}),
-    expired: () => step('retry_with_changes', 'agent', {tell_user: 'FetchX keeps a page 7 days; fetching it again costs credits.',
-      resume: args.url ? {tool, arguments: {url: args.url}} : undefined}),
+    expired: url => step('retry_with_changes', 'agent', {tell_user: 'FetchX keeps a page 7 days; fetching it again costs credits.',
+      resume: again({fresh: true}, url)}),
     goAhead: tell => step('go_ahead', 'agent', {tell_user: tell}),
     fixArguments: () => step('fix_arguments', 'agent'),
   };

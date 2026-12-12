@@ -18,7 +18,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {GatewayError} from '../policy.mjs';
 import {apiError, API_SCOPES} from '../api/v1.mjs';
 import {RECORDS_URI} from './app.mjs';
-import {DEFAULT_ORIGIN, NEXT_ACTIONS, nextSteps, step} from './next-step.mjs';
+import {DEFAULT_ORIGIN, NEXT_ACTIONS, nextSteps, same, step} from './next-step.mjs';
 
 const FORMATS = Object.freeze({markdown: 'markdown', text: 'text', html: 'body', links: 'links', screenshot: 'screenshot'});
 const RENDER = Object.freeze(['auto', 'always', 'never']);
@@ -181,7 +181,7 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
     if (reused) Object.assign(out, {credits: 0, reused: true});
     if (view.status === 'failed') return {result: {...out, next_step: steps.failedPage(view), next: failureNext(view)}};
     if (view.data?.content_expired) {
-      return {result: {...out, next_step: steps.expired(),
+      return {result: {...out, next_step: steps.expired(view.url),
         next: 'FetchX no longer keeps this page (it keeps pages 7 days). Fetch the url again; that costs credits.'}};
     }
     if (format === 'screenshot') {
@@ -286,6 +286,10 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
     if (id) {
       need(caller, API_SCOPES.read);
       const view = await front.get(caller.project, id, {includeBody: false});
+      // A poll that carries the call's fields checks the records against them too.
+      if (schema === null && args.fields !== undefined && view.status !== 'pending') {
+        schema = schemaFromFields(args.fields, {many: optional(args, 'many', bool) === true, required: args.required ?? undefined});
+      }
       return view.status === 'pending' ? {result: pending(view, 'extract_data', steps)} : extracted(view, schema, {steps});
     }
     if (args.url === undefined) refuse('pass url (the page to read), or fetch_id to read an earlier result');
@@ -337,8 +341,9 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
     const needed = perPage !== null ? Math.ceil(perPage * left) : null;
     if (batch.paused_reason === 'key_limit_reached') {
       const limits = await front.keyLimits(caller.keyId);
-      const [name, hit] = ['credits_per_day', 'credits_per_month'].map(key => [key, limits[key]]).find(([, value]) => value && value.remaining <= 0)
-        ?? ['credits_per_day', limits.credits_per_day ?? {}];
+      // The binding limit is the one with the least left: a batch pauses once the next page no longer fits, before it reaches 0.
+      const [name, hit] = ['credits_per_day', 'credits_per_month'].map(key => [key, limits[key]]).filter(([, value]) => value)
+        .sort((a, b) => a[1].remaining - b[1].remaining)[0] ?? ['credits_per_day', {}];
       return steps.raiseLimit({limit: name, credits: hit.limit, used: hit.used, needed: needed ?? hit.limit ?? 0, high: needed, resets_at: hit.resets_at});
     }
     if (batch.paused_reason === 'insufficient_credits') {
@@ -419,14 +424,38 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
       return {result: {pages, refused, next_step: refused.some(item => item.code === 'url_not_allowed') ? steps.refusal({code: 'url_not_allowed'}) : steps.fixArguments(),
         next: 'FetchX would refuse these pages: refused says why. Fix the URLs or arguments and call estimate again.'}};
     }
-    const per = key => report.credits[key] / priced.length;
+    // No step is open to the pages: the balance or max_credits rules out even the cheapest one, or every route to
+    // the site is resting. Their figures are all 0, so say what stands in the way instead of a cost.
+    const unrouted = priced.filter(item => !item.step);
+    if (unrouted.length === priced.length) {
+      const codes = new Set(unrouted.flatMap(item => item.notes.map(note => note.code)));
+      const table = ledger.publicPrices();
+      const planned = [...new Set(unrouted.flatMap(item => item.planned ?? []))].filter(name => table.steps[name]);
+      const cheapest = planned.length ? Math.min(...planned.map(name => table.steps[name].credits)) + (extract ? table.extract?.credits ?? 0 : 0) : null;
+      const messages = [...new Set(unrouted.flatMap(item => item.notes.map(note => note.message)))].slice(0, 5);
+      let blocked;
+      if (codes.has('max_credits_too_low') && cheapest !== null) blocked = steps.refusal({code: 'max_credits_too_low', details: {min_credits: cheapest}});
+      else if (codes.has('insufficient_credits') && cheapest !== null) {
+        blocked = steps.addCredits({available: report.balance.credits ?? 0, needed: cheapest * pages});
+      } else {
+        const cooling = unrouted.flatMap(item => item.notes).find(note => note.code === 'cooling_down');
+        const wait = Number(/Retry after (\d+) s/.exec(cooling?.message ?? '')?.[1]) || 60;
+        blocked = step('retry_later', 'agent', {retry_after_seconds: wait, resume: same('estimate')});
+      }
+      return {result: compact({pages, sampled: priced.length, fits: false, credits: null, notes: messages.length ? messages : null,
+        refused: refused.length ? refused : null, summary: blocked.tell_user ?? 'FetchX has no way open to these pages right now.', next_step: blocked,
+        next: 'No way to read these pages is open at these settings: follow next_step before fetching.'})};
+    }
+    // Samples with no open step add 0 to the totals: the job is priced from the others.
+    const routed = priced.filter(item => item.step);
+    const per = key => report.credits[key] / routed.length;
     const perPage = {typical: Math.round(per('typical') * 10) / 10, high: Math.round(per('high') * 10) / 10};
     const job = {typical: Math.ceil(per('typical') * pages), high: Math.ceil(per('high') * pages), expected: Math.ceil(per('expected') * pages)};
     const counts = new Map();
-    for (const item of priced) if (item.step) counts.set(item.step, (counts.get(item.step) ?? 0) + 1);
+    for (const item of routed) counts.set(item.step, (counts.get(item.step) ?? 0) + 1);
     const route = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
-    const secondsPerPage = {typical: Math.round(priced.reduce((sum, item) => sum + item.seconds.typical, 0) / priced.length * 10) / 10,
-      high: Math.max(...priced.map(item => item.seconds.high))};
+    const secondsPerPage = {typical: Math.round(routed.reduce((sum, item) => sum + item.seconds.typical, 0) / routed.length * 10) / 10,
+      high: Math.max(...routed.map(item => item.seconds.high))};
 
     // What the job is measured against: the workspace's balance, and this connection's day and month limits.
     const limits = await front.keyLimits(caller.keyId);
@@ -466,6 +495,9 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
         notes.push(note.message);
       }
     }
+    if (routed.length < priced.length) {
+      notes.unshift(`${priced.length - routed.length} of the ${priced.length} sample pages have no way open at these settings, so the cost comes from the others.`);
+    }
 
     let nextStep;
     let summary;
@@ -481,7 +513,7 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
       summary = `${cost}; it fits${tight.length ? `, though the high estimate is above what ${tight.includes('balance') ? 'the balance' : 'this connection\'s limit'} has left` : ''}.`;
       nextStep = steps.goAhead(summary);
     }
-    const out = compact({pages, sampled: priced.length, route: route ? {step: route, words} : null, credits_per_page: perPage, credits: job,
+    const out = compact({pages, sampled: routed.length, route: route ? {step: route, words} : null, credits_per_page: perPage, credits: job,
       seconds_per_page: secondsPerPage, fits: !shortOf.length, short_of: shortOf.length ? shortOf : null, room,
       suggested_path: path, why, notes: notes.length ? notes : null, refused: refused.length ? refused : null, summary, next_step: nextStep,
       next: shortOf.length ? 'The job does not fit: follow next_step before fetching.'

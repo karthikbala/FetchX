@@ -132,6 +132,38 @@ test('a failed page says what the agent changes, or what to ask the user', () =>
   assert.deepEqual(low.resume.change, {max_credits: 10});
 });
 
+test('a page read by fetch_id is polled with the call\'s options, and a retry sends its url again', () => {
+  // Pending: the poll carries the call's own options, so a screenshot comes back as one.
+  const shot = nextSteps({profile: 'direct', tool: 'fetch_page', caller, args: {url: 'https://shop.example.com/a', format: 'screenshot', fresh: true}}).pending('f1');
+  assert.deepEqual([shot.action, shot.resume], ['check_back', {tool: 'fetch_page', arguments: {url: 'https://shop.example.com/a', format: 'screenshot', fetch_id: 'f1'}}]);
+  const fields = {name: 'the product name'};
+  const records = nextSteps({profile: 'direct', tool: 'extract_data', caller, args: {url: 'https://shop.example.com/a', fields}}).pending('f2');
+  assert.deepEqual(records.resume.arguments, {url: 'https://shop.example.com/a', fields, fetch_id: 'f2'});
+  // A poll that failed: the retry drops fetch_id and sends the url, or it would only read the same failure again.
+  const polled = nextSteps({profile: 'direct', tool: 'fetch_page', caller, args: {fetch_id: 'f1', format: 'links', offset: 0}}).failedPage(FAILURES[2]);
+  assert.deepEqual(polled.resume, {tool: 'fetch_page', same_arguments: true, change: {fresh: true, fetch_id: null, offset: null, url: 'https://shop.example.com/a'}});
+  const carried = nextSteps({profile: 'direct', tool: 'extract_data', caller, args: {fetch_id: 'f2', url: 'https://shop.example.com/a', fields}}).failedPage(FAILURES[2]);
+  assert.deepEqual(carried.resume.change, {fresh: true, fetch_id: null, url: 'https://shop.example.com/a'});
+  // extract_data polled without its fields can't be sent again from here: no resume rather than a call without them.
+  assert.equal(nextSteps({profile: 'direct', tool: 'extract_data', caller, args: {fetch_id: 'f2'}}).failedPage(FAILURES[2]).resume, undefined);
+  assert.deepEqual(nextSteps({profile: 'direct', tool: 'fetch_page', caller, args: {fetch_id: 'f1'}}).expired('https://shop.example.com/a').resume.change,
+    {fresh: true, fetch_id: null, offset: null, url: 'https://shop.example.com/a'});
+});
+
+test('a batch paused by a key limit names the limit that binds, even with credits left on it', async () => {
+  const ledger = {publicPrices: () => ({unit: 'credit', steps: Object.fromEntries(Object.entries(PRICES).map(([step, credits]) => [step, {credits}]))})};
+  const batch = {id: 'b1', status: 'paused', paused_reason: 'key_limit_reached', items: {total: 20, succeeded: 10, failed: 0, canceled: 0, refused: 0},
+    credits: {charged: 100}};
+  const batches = {get: async () => batch, items: async () => ({items: [], next_cursor: null})};
+  const front = {keyLimits: async () => ({credits_per_day: {limit: 1000, used: 100, remaining: 900, resets_at: '2026-12-13T00:00:00.000Z'},
+    credits_per_month: {limit: 105, used: 100, remaining: 5, resets_at: '2027-01-01T00:00:00.000Z'}})};
+  const tools = createTools({front, batches, ledger, estimator: {}});
+  const read = (await tools.fetch_many({batch_id: '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'}, {...caller, profile: 'direct'})).result;
+  assert.equal(read.next_step.action, 'raise_key_limit');
+  assert.match(read.next_step.url, /limit_month=200#limits$/);
+  assert.match(read.next_step.tell_user, /105 credits a month/);
+});
+
 test('toolError adds next_step to a refusal when it has the call\'s steps', () => {
   const steps = stepsOf('direct');
   const refused = toolError(Object.assign(new GatewayError('key_limit_reached', 402), {details: REFUSALS[0].details}), steps);
@@ -195,6 +227,27 @@ test('estimate: cost per page and for the job, fit against the balance and the k
   const many = (await plain.estimate({url: 'https://a.example.com/1', pages: 5000}, {...caller, profile: 'claude'})).result;
   assert.equal(many.suggested_path, 'crawler_local');
   assert.doesNotMatch(JSON.stringify({why: many.why, summary: many.summary, next_step: many.next_step}), READ_BANNED);
+
+  // No step open at these settings: the estimator's figures are 0, so the answer says what stands in the way, never that it fits.
+  const none = (code, message, planned = ['http', 'browser']) => estimateTools({report: () => reportOf([{...item('https://shop.example.com/p/1', null, 0, 0),
+    planned, notes: [{code, message}]}], 3)});
+  const broke = (await none('insufficient_credits', 'The balance (3 credits) is below the cheapest step.').estimate({url: 'https://shop.example.com/p/1', pages: 50},
+    {...caller, profile: 'claude'})).result;
+  assert.equal(broke.fits, false);
+  assert.equal(broke.credits, undefined);
+  assert.deepEqual([broke.next_step.action, broke.next_step.owner, broke.next_step.url], ['add_credits', 'user', 'https://fetchx.ai/app/billing?need=47#buy']);
+  assert.doesNotMatch(broke.summary, /fits/);
+  const tight = (await none('max_credits_too_low', 'max_credits 1 is below the cheapest step.', ['browser']).estimate(
+    {url: 'https://shop.example.com/p/1', pages: 50, max_credits: 1}, {...caller, profile: 'direct'})).result;
+  assert.deepEqual([tight.next_step.action, tight.next_step.resume], ['approve_cost', {tool: 'estimate', same_arguments: true, change: {max_credits: 10}}]);
+  const resting = (await none('cooling_down', 'Every route is resting. Retry after 240 s.').estimate({url: 'https://shop.example.com/p/1'}, {...caller, profile: 'direct'})).result;
+  assert.deepEqual([resting.next_step.action, resting.next_step.retry_after_seconds], ['retry_later', 240]);
+  // Some samples open, some not: the cost comes from the open ones.
+  const mixed = estimateTools({report: () => reportOf([item('https://shop.example.com/p/1', 'browser', 10, 13),
+    {...item('https://shop.example.com/p/2', null, 0, 0), index: 1, planned: ['browser'], notes: [{code: 'no_route', message: 'No route.'}]}], 5000)});
+  const half = (await mixed.estimate({urls: ['https://shop.example.com/p/1', 'https://shop.example.com/p/2'], pages: 100}, {...caller, profile: 'direct'})).result;
+  assert.deepEqual([half.credits_per_page, half.sampled], [{typical: 10, high: 13}, 1]);
+  assert.match(half.notes[0], /^1 of the 2 sample pages have no way open/);
 
   // Bad arguments are refused before anything is asked.
   for (const args of [{}, {url: 'ftp://x'}, {url: 'https://a.example.com/', urls: ['https://a.example.com/']}, {urls: []}, {url: 'https://a.example.com/', pages: 0}]) {
