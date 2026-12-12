@@ -17,7 +17,7 @@ These Studio tools work without an account or API key:
 - `coach`
 - `save_recipe`
 
-FetchX page tools (`fetch_page`, `extract_data`, `fetch_many`, `account`) need OAuth or an API key and spend workspace credits. Failed fetches are not charged.
+FetchX page tools (`fetch_page`, `extract_data`, `fetch_many`, `account`, and `estimate`, which is free) need OAuth or an API key and spend workspace credits. Failed fetches are not charged. Every answer ends with `next_step`: when its `owner` is `agent`, the agent makes the call in `resume`; when it is `user`, the agent tells the user `tell_user`, asks `ask_user` with `url`, and waits for their answer.
 
 ## Preferred: OAuth 2.1
 

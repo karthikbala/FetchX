@@ -259,7 +259,7 @@ export const docPages: DocPage[] = [
     description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
     // Read through for every minor API version: test/docs-coding-agents.test.mjs.
-    reviewed: { date: '2026-12-11', apiVersion: '1.30.0' },
+    reviewed: { date: '2026-12-12', apiVersion: '1.31.0' },
     sections: [
       {
         id: 'copy-prompt',
@@ -275,7 +275,7 @@ export const docPages: DocPage[] = [
         blocks: [
           { kind: 'text', text: 'Both ways spend the same workspace credits, and only a page FetchX gets is charged.' },
           { kind: 'table', headers: ['When', 'Use'], rows: [
-            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many` and `account`, plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
+            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (what a job would cost and whether it fits, free), plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Every answer ends with `next_step`: when `next_step.owner` is `agent`, make the call in `next_step.resume`; when it is `user`, tell the user `next_step.tell_user`, ask `next_step.ask_user` with its `next_step.url`, and wait for their answer. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
             ['The agent writes code that calls FetchX (a script, a crawler, an app)', 'The API with a key from Connect: steps 1 to 3 below. In Python, the SDK (`pip install fetchx-sdk`) waits, resends safely and caps spending for you.'],
           ] },
           { kind: 'link', label: 'Connect an MCP client', href: '/docs/mcp' },
@@ -369,7 +369,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
           ] },
           { kind: 'text', text: 'Codex signs in with `codex mcp login fetchx` (add `--no-browser` on a machine without one). The Gemini CLI extension adds the server and a short guide to FetchX’s tools. In Cursor, install the FetchX Studio plugin from the marketplace, or add an MCP server with the URL. In Cline, add a remote `streamableHttp` server with the URL; Cline then asks you to sign in.' },
           { kind: 'link', label: 'Install notes for Cline and other agents', href: 'https://github.com/karthikbala/FetchX/blob/main/llms-install.md' },
-          { kind: 'text', text: 'FetchX Studio’s listing in Claude’s connector directory connects to `' + mcpReadUrl + '`: the same server and sign-in with only FetchX’s four page-reading tools (`fetch_page`, `extract_data`, `fetch_many` and `account`). Add `' + mcpUrl + '` instead for Studio’s crawler-building tools as well.' },
+          { kind: 'text', text: 'FetchX Studio’s listing in Claude’s connector directory connects to `' + mcpReadUrl + '`: the same server and sign-in with only FetchX’s page-reading tools (`fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`). Add `' + mcpUrl + '` instead for Studio’s crawler-building tools as well.' },
           { kind: 'text', text: 'A client without OAuth can send an API key instead: `Authorization: Bearer fxk_...`. Give it a key with a daily credit limit, so an agent can’t spend more than you planned.' },
           { kind: 'code', title: 'With an API key', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
         ],
@@ -387,8 +387,10 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
             ['`extract_data`', 'A page read into JSON: field names, `{name: description}`, or a JSON schema; `many` reads every record on a list page. Values the page does not show are null, never guessed.', 'The step plus extraction (10 credits per started 25,000 tokens)'],
             ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
             ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
+            ['`estimate`', 'Before a job of many pages: what it would cost per page and in all (from what pages on the same site took recently), whether it fits the balance and the app’s daily and monthly limits, and the suggested way to collect it (read now, or a crawler). Nothing is fetched.', 'Free'],
           ] },
           { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
+          { kind: 'text', text: 'Every answer of FetchX’s tools ends with `next_step`: the `action` that comes next and its `owner`. When the owner is `agent`, the agent makes the call in `resume` (a tool and its arguments, or the same call with a `change`) by itself. When it is `user`, the agent tells you `tell_user`, asks you `ask_user` and waits: `url` is the FetchX page to do it on, such as the app’s key with a new daily limit filled in for you to save, or the credits page with the smallest pack that covers the job picked. In ChatGPT and Codex, `url` opens your FetchX account page instead.' },
           { kind: 'text', text: 'In Claude and ChatGPT, `extract_data` shows its records as a card in the chat (an MCP App): the records as a table with their cost and the fields the page did not show, links that open in your browser, Copy as CSV, and a button that asks the assistant to build a crawler for the page. The card loads nothing from the network.' },
         ],
       },
