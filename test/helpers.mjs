@@ -58,10 +58,10 @@ export const setCredits = (store, credits, project = PROJECT) => store.pool.quer
 // The platform with a fake engine. `script` decides each job's outcome (see
 // fake-engine.mjs); `webhooks` records customer webhook posts; `wrapEngineFetch`
 // can watch the client's calls to the engine.
-export async function platformFor(store, {config = testConfig(), script, estimates, pace, sessionScript, webhookAnswer = () => 200,
+export async function platformFor(store, {config = testConfig(), script, estimates, pace, sessionScript, captchaScript, webhookAnswer = () => 200,
   wrapEngineFetch = fetch => fetch, deps = {}} = {}) {
   const engine = fakeEngine({script, estimates, token: config.engine?.serviceToken, eventKey: config.engine?.eventKey, ...(pace ? {pace} : {}),
-    ...(sessionScript ? {sessionScript} : {})});
+    ...(sessionScript ? {sessionScript} : {}), ...(captchaScript ? {captchaScript} : {})});
   const webhooks = [];
   const platform = createPlatform({store, config, deps: {engineFetch: wrapEngineFetch(engine.fetchImpl), webhookIntervalMs: 60_000,
     webhookResolve: async () => PUBLIC_ADDRESS,

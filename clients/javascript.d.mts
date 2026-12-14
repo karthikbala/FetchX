@@ -33,6 +33,8 @@ export type TokenLoginInput = Schemas['TokenLoginInput'];
 export type LoginUpdate = Schemas['LoginUpdate'];
 export type BrowserSessionRequest = Schemas['BrowserSessionRequest'];
 export type BrowserSession = Schemas['BrowserSession'];
+export type CaptchaRequest = Schemas['CaptchaRequest'];
+export type Captcha = Schemas['Captcha'];
 export type BrowserSessionList = Schemas['BrowserSessionList'];
 export type BrowserSessionFill = Schemas['BrowserSessionFill'];
 export type BrowserSessionFillResult = Schemas['BrowserSessionFillResult'];
@@ -189,5 +191,9 @@ export class FetchXClient {
   closeBrowserSession(id: string): Promise<BrowserSession>;
   /** Type a session secret or the saved login's username or password into a field. The value never reaches you. */
   fillBrowserSession(id: string, input: BrowserSessionFill): Promise<BrowserSessionFillResult>;
+  /** Solve a captcha your own crawler met (POST /v1/captchas, then GET until it has finished). Charged only when ready. */
+  solveCaptcha(input: CaptchaRequest, options?: {intervalMs?: number; timeoutMs?: number}): Promise<Captcha>;
+  /** The captcha as it stands: pending, ready (solution) or failed (error). */
+  getCaptcha(id: string): Promise<Captcha>;
   usage(query?: UsageQuery): Promise<Usage>;
 }

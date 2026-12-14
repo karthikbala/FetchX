@@ -214,7 +214,7 @@ export class FetchFront {
     let allowed = null;
     const reserved = await this.store.tx(async client => {
       await this.ledger.lock(client, project);
-      const running = (await client.query(`SELECT count(*)::int AS n FROM fetch_settlements WHERE project = $1 AND status = 'pending'`,
+      const running = (await client.query(`SELECT count(*)::int AS n FROM fetch_settlements WHERE project = $1 AND status = 'pending' AND kind <> 'captcha'`,
         [project])).rows[0].n;
       await client.query(`INSERT INTO fetch_settlements (request, project, key_id, deadline, extract, request_id)
         VALUES ($1, $2, $3, clock_timestamp() + make_interval(secs => $4), $5, $6)`,
@@ -459,9 +459,9 @@ export class FetchFront {
 
   // The project's concurrency limit and what runs now, for GET /v1/me. Running
   // requests are those admission counts: every request still unsettled,
-  // batch items included.
+  // batch items and browser sessions included, captchas (fetch/captchas.mjs) not.
   async concurrency(project) {
-    const running = (await this.store.pool.query(`SELECT count(*)::int AS n FROM fetch_settlements WHERE project = $1 AND status = 'pending'`,
+    const running = (await this.store.pool.query(`SELECT count(*)::int AS n FROM fetch_settlements WHERE project = $1 AND status = 'pending' AND kind <> 'captcha'`,
       [project])).rows[0].n;
     return {requests: {limit: this.concurrencyLimit(project), running}};
   }

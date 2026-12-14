@@ -73,7 +73,7 @@ test('the client covers every endpoint against the real app', {skip}, async t =>
   assert.match(meRequestId, /^req_[0-9a-f]{24}$/);
   assert.deepEqual(me, {workspace_id: WORKSPACE, project_id: PROJECT, key_id: null, key_name: null, key_prefix: null,
     scopes: ['fetch:write', 'fetch:read', 'usage:read'], limits: {credits_per_day: null, credits_per_month: null, expires_at: null},
-    concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}}, features: [...FEATURES]});
+    concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}, captchas: {limit: 20, running: 0}}, features: [...FEATURES]});
   const report = await client.sendFeedback({fetch_id: captured.id, kind: 'wrong_content', message: 'Prices missing.', evidence: {status_code: 200}});
   assert.deepEqual([report.status, report.fetch_id, report.evidence], ['received', captured.id, {status_code: 200}]);
   assert.equal((await client.getFeedback(report.id)).id, report.id);
@@ -105,6 +105,11 @@ test('the client covers every endpoint against the real app', {skip}, async t =>
   assert.deepEqual([receipt.status, receipt.secrets_used, receipt.credits.charged], ['closed', ['pin'], 10]);
   assert.deepEqual((await client.listBrowserSessions({status: 'open'})).items, []);
   await assert.rejects(client.createBrowserSession({}), {code: 'allow_hosts_required'});
+  // A captcha the caller's own crawler met: solved, read back, charged once.
+  const captcha = await client.solveCaptcha({type: 'image', image: 'aW1hZ2UtYnl0ZXM=', numeric: 'digits'});
+  assert.deepEqual([captcha.status, captcha.solution, captcha.credits.charged], ['ready', {text: 'FAKE1'}, 10]);
+  assert.deepEqual((await client.getCaptcha(captcha.id)).solution, {text: 'FAKE1'});
+  await assert.rejects(client.solveCaptcha({}), {code: 'type_required'});
   await assert.rejects(client.fetch({url: 'https://shop.example.com/', max_attempts: 9}),
     error => error instanceof FetchXError && error.code === 'invalid_request' && error.status === 400 && error.details.field === 'max_attempts'
       && /^req_[0-9a-f]{24}$/.test(error.requestId));

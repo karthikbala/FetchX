@@ -144,8 +144,10 @@ export class BrowserSessionFront {
           JOIN fetch_settlements s ON s.request = r.id WHERE r.project = $1 AND r.idempotency_key = $2`, [project, input.key])).rows[0];
         if (row) return row;
       }
-      const counts = (await client.query(`SELECT count(*)::int AS running, count(*) FILTER (WHERE kind = 'browser_session')::int AS sessions
-        FROM fetch_settlements WHERE project = $1 AND status = 'pending'`, [project])).rows[0];
+      // Captchas have a limit of their own (captchas.mjs) and take no request slot.
+      const counts = (await client.query(`SELECT count(*) FILTER (WHERE kind <> 'captcha')::int AS running,
+        count(*) FILTER (WHERE kind = 'browser_session')::int AS sessions FROM fetch_settlements WHERE project = $1 AND status = 'pending'`,
+      [project])).rows[0];
       const cap = this.front.concurrencyLimit(project);
       if (counts.running >= cap) throw tooMany({limit: 'requests', max: cap, running: counts.running, retry_after_seconds: 5});
       const sessionCap = this.#limitFor(project);

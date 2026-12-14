@@ -186,7 +186,7 @@ test('self-service: identity, isolation, keys, idempotency and success-only cred
       assert.equal(me.status, 200, JSON.stringify(me.body));
       assert.deepEqual(me.body, {workspace_id: (await console_('GET', '/session', undefined, a)).body.workspace.id, project_id: projectA.id, key_id: readOnly.key.id, key_name: 'usage only', key_prefix: readOnly.key.prefix,
         scopes: ['usage:read'], limits: {credits_per_day: null, credits_per_month: null, expires_at: null},
-        concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}}, features: [...FEATURES], request_id: me.headers['x-request-id']});
+        concurrency: {requests: {limit: 10, running: 0}, browser_sessions: {limit: 2, running: 0}, captchas: {limit: 20, running: 0}}, features: [...FEATURES], request_id: me.headers['x-request-id']});
       assert.equal(readOnly.token.slice(0, 12), me.body.key_prefix);
       // ...and any valid key may revoke itself: its next call is 401, and the console shows it revoked.
       const revoked = await api('DELETE', '/v1/me', undefined, readOnly.token);
