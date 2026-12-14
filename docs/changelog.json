@@ -7,6 +7,21 @@
   },
   "releases": [
     {
+      "version": "1.32.0",
+      "date": "2026-12-14",
+      "title": "Sessions: keep a chain of requests on one IP",
+      "changes": [
+        {
+          "type": "added",
+          "text": "session (optional, 1 to 64 characters from A-Z a-z 0-9 _ . : -) on POST /v1/fetch keeps your project's requests with the same name on one exit IP, for a chain that shares cookies, such as a page and then a POST to its API with the page's cookies and token. The first request runs as any request does and the IP its answer came from becomes the session's; later requests go out from that IP first, a POST included. When that IP meets a bot wall or cannot reach the site, the session moves to the IP of the next answer. A session ends 10 minutes after its last request and at most 110 minutes after it started. FetchX keeps no cookies for a session: send them as for any request. Sessions are free."
+        },
+        {
+          "type": "added",
+          "text": "data.session on successful results of a request sent with session: id, and exit (kept when the answer came from the session's IP, new when it came from another one, which is the session's from now on)."
+        }
+      ]
+    },
+    {
       "version": "1.31.0",
       "date": "2026-12-12",
       "title": "MCP: every answer says what comes next and who does it, and a free estimate tool",
