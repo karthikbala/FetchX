@@ -396,6 +396,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         blocks: [
           { kind: 'text', text: 'If your workspace allows custom MCP servers, open Plugins → + → Add custom MCP server in ChatGPT on the web. Name it FetchX Studio, enter `' + mcpUrl + '` under Connection, and choose OAuth.' },
           { kind: 'text', text: 'Review the requested access and the discovered tools. Look for `studio_start` and confirm the full URL under Connection. Use Connect to sign in when prompted.' },
+          { kind: 'link', label: 'Scrape a product table to CSV with ChatGPT', href: '/guides/chatgpt-web-scraping-csv' },
           { kind: 'link', label: 'ChatGPT availability and setup options', href: 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt' },
         ],
       },
