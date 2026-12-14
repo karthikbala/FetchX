@@ -60,6 +60,8 @@ const createLogin = contractOperation('createLogin');
 const loginOperations = contractOperations.filter(operation => operation.path.startsWith('/v1/logins'));
 const createBrowserSession = contractOperation('createBrowserSession');
 const sessionOperations = contractOperations.filter(operation => operation.path.startsWith('/v1/browser-sessions'));
+const createCaptcha = contractOperation('createCaptcha');
+const captchaOperations = contractOperations.filter(operation => operation.path.startsWith('/v1/captchas'));
 // Operations whose JSON body is documented field by field in their own section.
 const bodyTables = new Set(['createLogin', 'updateLogin', 'createBrowserSession', 'fillBrowserSession', 'sendFeedback']);
 const pypi = 'https://pypi.org/project/fetchx-sdk/';
@@ -266,7 +268,7 @@ export const docPages: DocPage[] = [
     description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
     // Read through for every minor API version: test/docs-coding-agents.test.mjs.
-    reviewed: { date: '2026-12-14', apiVersion: '1.32.0' },
+    reviewed: { date: '2026-12-14', apiVersion: '1.33.0' },
     sections: [
       {
         id: 'copy-prompt',
@@ -339,7 +341,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         title: '3. Check the result and report',
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
-          { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. `session` keeps a chain of requests that shares cookies, such as a page and then its API, on one IP. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
+          { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. `session` keeps a chain of requests that shares cookies, such as a page and then its API, on one IP. A crawler that runs its own HTTP client and meets a reCAPTCHA, Turnstile or text captcha can have FetchX solve just that with `POST /v1/captchas`, charged only when solved. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
           { kind: 'link', label: 'Every request option', href: '/docs/fetch' },
         ],
@@ -982,13 +984,73 @@ with sync_playwright() as p:
     ],
   },
   {
+    slug: 'captchas',
+    title: 'Captchas',
+    description: 'Solve a captcha your own crawler met: send what the page shows, get back the token or text to send the site.',
+    group: 'API reference',
+    method: createCaptcha.method,
+    endpoint: createCaptcha.path,
+    sections: [
+      {
+        id: 'overview',
+        title: 'Solve a captcha your crawler met',
+        blocks: [
+          { kind: 'text', text: 'For a crawler you run yourself, with its own HTTP client or browser. Send what the page shows and FetchX answers with what to send the site: a token for reCAPTCHA v2 or v3 and Cloudflare Turnstile, or the text of a picture. FetchX opens no page and sends nothing to the site. If FetchX fetches the page for you (`POST /v1/fetch`), you don’t need this: it solves the captchas it meets itself.' },
+          { kind: 'table', headers: ['type', 'Send', 'You get'], rows: [
+            ['`recaptcha_v2`', '`website_url` and `site_key` (the widget’s `data-sitekey`); `invisible: true` for a widget with no checkbox; `enterprise: true` when the page loads `recaptcha/enterprise.js`', '`solution.token`: put it in the form’s `g-recaptcha-response` field'],
+            ['`recaptcha_v3`', '`website_url`, `site_key` and the `action` the page passes to `grecaptcha.execute`; `min_score` 0.3, 0.7 (default) or 0.9', '`solution.token`, sent where the page sends its own'],
+            ['`turnstile`', '`website_url` and `site_key`; on a Cloudflare challenge page also `action`, `data` (cData) and `page_data` (chlPageData) from `turnstile.render()`', '`solution.token` for `cf-turnstile-response`, and `solution.user_agent` when the token holds only with that User-Agent'],
+            ['`image`', '`image`: the picture as base64 (JPEG, PNG or GIF, up to 100 kB), with hints such as `numeric`, `case_sensitive`, `min_length` and `max_length`', '`solution.text`'],
+          ] },
+        ],
+      },
+      {
+        id: 'solve',
+        title: 'Send it and wait for the answer',
+        blocks: [
+          { kind: 'text', text: 'The call waits up to 60 seconds. Most captchas are ready in 10 to 40 seconds and answer 200 with `status: ready`; one that takes longer answers 202 with `status: pending`, so read `GET /v1/captchas/{id}` every few seconds until it is `ready` or `failed`. Send the token soon: tokens expire within about two minutes. Send an `idempotency_key` you keep, so a lost reply can be sent again without paying twice.' },
+          { kind: 'code', title: 'POST /v1/captchas', snippets: [
+            { label: 'Python', language: 'python', code: `import os, time, uuid, requests
+
+api, auth = os.environ["FETCHX_URL"], {"Authorization": "Bearer " + os.environ["FETCHX_TOKEN"]}
+body = {"type": "recaptcha_v2", "website_url": "https://track.example.com/search",
+        "site_key": "6LdKlZEpAAAAAAOQjzC2v_d36tWxCl6dWsozdSy9", "idempotency_key": str(uuid.uuid4())}
+captcha = requests.post(api + "/v1/captchas", json=body, headers=auth, timeout=90).json()
+while captcha["status"] == "pending":
+    time.sleep(5)
+    captcha = requests.get(api + "/v1/captchas/" + captcha["id"], headers=auth, timeout=30).json()
+if captcha["status"] == "ready":
+    token = captcha["solution"]["token"]  # send it as g-recaptcha-response
+else:
+    print(captcha["error"]["code"], captcha["error"]["message"])` },
+            { label: 'Node.js', language: 'javascript', code: `import {readFile} from 'node:fs/promises';
+import {FetchXClient} from './clients/javascript.mjs';
+
+const fetchx = new FetchXClient({url: process.env.FETCHX_URL, token: process.env.FETCHX_TOKEN});
+const picture = (await readFile('captcha.png')).toString('base64');
+const captcha = await fetchx.solveCaptcha({type: 'image', image: picture, numeric: 'digits_and_letters'});
+console.log(captcha.status, captcha.solution?.text ?? captcha.error?.message);` },
+          ] },
+        ],
+      },
+      {
+        id: 'cost',
+        title: 'What it costs',
+        blocks: [
+          { kind: 'text', text: 'A captcha costs ' + 'its price in `captcha_tasks` of `GET /v1/prices` (10 credits), held when it is sent and charged once it is ready. One that fails (`status: failed`, with `error.code` and what to do next in `error.message`) costs nothing. A project may have 20 captchas being solved at once (`concurrency.captchas` in `GET /v1/me`); they do not count as running requests.' },
+        ],
+      },
+      ...captchaOperations.map(operationSection),
+    ],
+  },
+  {
     slug: 'results',
     title: 'Results, files and history',
     description: 'Read a result, download its body or screenshot, list requests and delete stored content.',
     group: 'API reference',
     sections: [
       ...contractOperations.filter(operation => ![createFetch, createNextPage, getUsage, getBalance, createEstimate, getStatus, getPrices, getMe, sendFeedback,
-        getFeedback, ...batchOperations, ...loginOperations, ...sessionOperations].includes(operation)).map(operationSection),
+        getFeedback, ...batchOperations, ...loginOperations, ...sessionOperations, ...captchaOperations].includes(operation)).map(operationSection),
       {
         id: 'retention',
         title: 'Retention',

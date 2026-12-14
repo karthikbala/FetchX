@@ -6,7 +6,7 @@
 // started.
 import {GatewayError} from '../policy.mjs';
 
-export const ENGINE_CONTRACT = '1.25';
+export const ENGINE_CONTRACT = '1.26';
 const NOT_SENT = new Set(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ENETUNREACH']);
 // 503 answers that are refusals: nothing was started, and the caller is told why.
 const REFUSED_503 = new Set(['extract_unavailable']);
@@ -174,6 +174,18 @@ export class EngineClient {
   async fillBrowserSession(tenant, id, body) {
     return (await this.#call('POST', `/internal/v1/browser-sessions/${encodeURIComponent(id)}/fill`, {query: {tenant}, body, refused503: true,
       timeoutMs: 40_000})).body.fill;
+  }
+
+  // Captcha tasks (contract 1.26). The engine waits up to wait_ms and answers
+  // the task as it stands (pending, ready or failed); a 503 from it started
+  // nothing (captcha_unavailable, captcha_capacity).
+  async createCaptchaTask(tenant, body) {
+    return (await this.#call('POST', '/internal/v1/captchas', {query: {tenant}, body, refused503: true,
+      timeoutMs: Math.max(this.timeoutMs, (body.wait_ms ?? 60_000) + 30_000)})).body.captcha;
+  }
+
+  async getCaptchaTask(tenant, id) {
+    return (await this.#call('GET', `/internal/v1/captchas/${encodeURIComponent(id)}`, {query: {tenant}, timeoutMs: 15_000})).body.captcha;
   }
 
   // Where a session's caller WebSocket goes: the engine's address and the

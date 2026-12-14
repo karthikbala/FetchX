@@ -32,6 +32,9 @@ export const DEFAULT_PRICES = Object.freeze({
   browser_session: 10,
   browser_session_residential: 25,
   captcha: 10,
+  // A captcha task (POST /v1/captchas, fetch/captchas.mjs): a captcha the
+  // caller met in its own crawler, solved; charged only once it is ready.
+  captcha_task: 10,
   // Karthik chose 1 credit per cached page (2026-12-11), like Firecrawl's maxAge hit.
   cache: 1,
   // Residential bandwidth is paid per GB, so large pages pay for it.
@@ -49,7 +52,7 @@ export function prices(config) {
   const custom = config?.pricing ?? {};
   const merged = {...DEFAULT_PRICES, ...custom,
     residential_included_mb: {...DEFAULT_PRICES.residential_included_mb, ...custom.residential_included_mb}};
-  for (const key of [...BILLED_STEPS, ...SESSION_STEPS, 'captcha', 'residential_overage_per_mb', 'extract']) {
+  for (const key of [...BILLED_STEPS, ...SESSION_STEPS, 'captcha', 'captcha_task', 'residential_overage_per_mb', 'extract']) {
     if (!Number.isSafeInteger(merged[key]) || merged[key] < 0 || merged[key] > 100_000) fail('pricing_configuration_invalid', 500);
   }
   for (const key of ['extract_unit_tokens', 'extract_max_tokens']) {
@@ -121,6 +124,7 @@ export function pricesView(table, trial) {
       residential: step('browser_session_residential', true, true, ['residential']),
     },
     captcha: {credits: table.captcha},
+    captcha_tasks: {credits: table.captcha_task},
     // A page answered from the cache (max_age_seconds), whatever step first got it.
     cache: {credits: table.cache},
     traffic: {credits_per_mb: table.residential_overage_per_mb},

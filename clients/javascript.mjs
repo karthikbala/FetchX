@@ -255,6 +255,26 @@ export class FetchXClient {
   // `selector` matches, in the frame at frame_url. The value never reaches you.
   fillBrowserSession(id, input) { return this.#send('POST', `/v1/browser-sessions/${encodeURIComponent(id)}/fill`, {body: input}); }
 
+  // POST /v1/captchas, then GET until it has finished: a captcha your own crawler met
+  // ({type: 'recaptcha_v2' | 'recaptcha_v3' | 'turnstile', website_url, site_key, ...} or
+  // {type: 'image', image: base64}). Resolves with the captcha: status ready with
+  // solution.token (or solution.text), or failed with error (free). Send a token soon:
+  // they expire within about two minutes. Sent with an idempotency_key, so a retry is charged once.
+  async solveCaptcha(input, {intervalMs = 3000, timeoutMs = 180_000} = {}) {
+    if (!isObject(input) || typeof input.type !== 'string') throw new FetchXError('type_required');
+    const deadline = Date.now() + timeoutMs;
+    let captcha = await this.#start('/v1/captchas', input);
+    while (captcha.status === 'pending') {
+      if (Date.now() + intervalMs > deadline) throw new FetchXError('wait_timeout', {response: captcha});
+      await sleep(intervalMs);
+      captcha = await this.getCaptcha(captcha.id);
+    }
+    return captcha;
+  }
+
+  // GET /v1/captchas/{id}: the captcha as it stands (pending, ready or failed).
+  getCaptcha(id) { return this.#send('GET', `/v1/captchas/${encodeURIComponent(id)}`); }
+
   // GET /v1/usage: {period: 'day' | 'month'} or {since, until}, and key_id for one API key
   usage(query = {}) {
     const params = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== undefined && value !== null));

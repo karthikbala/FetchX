@@ -545,7 +545,7 @@ export class BatchService {
   async projectRoom(projects) {
     if (!projects.length) return new Map();
     const running = new Map((await this.store.pool.query(`SELECT project, count(*)::int AS n FROM fetch_settlements
-      WHERE status = 'pending' AND project = ANY($1::text[]) GROUP BY project`, [projects])).rows.map(row => [row.project, row.n]));
+      WHERE status = 'pending' AND kind <> 'captcha' AND project = ANY($1::text[]) GROUP BY project`, [projects])).rows.map(row => [row.project, row.n]));
     return new Map(projects.map(project => {
       const cap = this.front.concurrencyLimit(project);
       return [project, Math.max(0, (cap > 1 ? cap - 1 : cap) - (running.get(project) ?? 0))];

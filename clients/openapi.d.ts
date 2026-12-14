@@ -563,6 +563,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/captchas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Solve a captcha your crawler met
+         * @description For a crawler you run yourself: send what the page shows (for reCAPTCHA v2 or v3 and Turnstile, the page's URL and the widget's site key; for a text captcha, its picture) and get back the token or the text to send the site. FetchX opens no page and sends nothing to the site. Waits up to 60 seconds and answers 200 once the captcha is solved (status ready) or could not be (failed, with error), else 202 (pending, with a Location header): read it with GET /v1/captchas/{id}. Send a token soon: they expire within about two minutes. If FetchX fetches the page for you (POST /v1/fetch), you don't need this: it solves the captchas it meets itself. Billing: the price (GET /v1/prices captcha_tasks) is held when the captcha is sent and charged once it is ready; a captcha that fails costs nothing. Feature id captchas.
+         */
+        post: operations["createCaptcha"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/captchas/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a captcha
+         * @description The captcha as it stands: 202 while it is being solved, 200 once it is ready or failed. Poll every few seconds. The solution is kept for an hour after it is ready (solution_expired after that); the captcha itself for 90 days. Reading a captcha that has finished settles its credits.
+         */
+        get: operations["getCaptcha"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export interface webhooks {
     fetchFinished: {
@@ -1304,7 +1344,7 @@ export interface components {
             };
             by_step: {
                 /** @enum {string} */
-                step: "http" | "http_residential" | "browser" | "browser_residential" | "browser_session" | "browser_session_residential" | "cache";
+                step: "http" | "http_residential" | "browser" | "browser_residential" | "browser_session" | "browser_session_residential" | "cache" | "captcha_task";
                 requests: number;
                 credits: number;
             }[];
@@ -1884,6 +1924,11 @@ export interface components {
                     limit: number;
                     running: number;
                 };
+                /** @description Captchas (POST /v1/captchas) the project may have being solved at once, and how many are. Past it, POST /v1/captchas answers 429 too_many_requests with error.details.limit "captchas". They do not count as running requests. */
+                captchas: {
+                    limit: number;
+                    running: number;
+                };
             };
             /** @description What this FetchX supports, by feature id, so a client can check before relying on a newer feature: actions (browser actions on POST /v1/fetch), allow_hosts (the host allowlist on POST /v1/fetch), batches, browser_sessions (POST /v1/browser-sessions), capture (network capture), capture_actions (wait_for_response, and action_index and complete on captured calls), estimate, extract, feedback, fixtures (FetchX's public test site, https://fixtures.fetchx.ai, may be fetched), key_limits (credit limits and expiry on keys), key_revoke (DELETE /v1/me: a key revokes itself), limits (concurrency in GET /v1/me), logins (saved site logins: /v1/logins, and login on POST /v1/fetch), next_page, redirect_manual (redirect: manual and all_headers on POST /v1/fetch), request_ids (request_id in every JSON answer from /v1 and the X-Request-Id header), solve_captcha (the solve_captcha action, and captchas solved after actions and inside frames), usage_by_key (key_id on GET /v1/usage), usd (USD prices in GET /v1/balance and GET /v1/prices), workspaces (credits belong to the workspace, shared by its projects: workspace_id in GET /v1/me, GET /v1/balance and GET /v1/usage). Ids are added as features ship, and are listed in the changelog; one is removed only after a deprecation. */
             features: string[];
@@ -2048,6 +2093,10 @@ export interface components {
             };
             captcha: {
                 /** @description Added for each captcha solved on a browser step that succeeded. */
+                credits: number;
+            };
+            captcha_tasks: {
+                /** @description The price of a captcha solved with POST /v1/captchas. A captcha that could not be solved costs nothing. */
                 credits: number;
             };
             cache: {
@@ -2596,6 +2645,114 @@ export interface components {
             secret: string;
             /** @description The frame it was typed in, without query or fragment. */
             frame_url: string | null;
+            /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
+            request_id?: string;
+        };
+        /** @description What your page shows. Which fields a captcha takes depends on its type; a field of another type is refused (invalid_request, error.details.field names it). FetchX opens no page and sends nothing to the site: it only solves. */
+        CaptchaRequest: {
+            /**
+             * @description recaptcha_v2: Google's checkbox or invisible reCAPTCHA (also Enterprise). recaptcha_v3: reCAPTCHA v3, scored, no checkbox. turnstile: Cloudflare Turnstile, as a widget on a page or on Cloudflare's challenge page. image: a picture of letters or digits to type in.
+             * @enum {string}
+             */
+            type: "image" | "recaptcha_v2" | "recaptcha_v3" | "turnstile";
+            /** @description recaptcha_v2, recaptcha_v3, turnstile (required): the http or https URL of the page the captcha is on. */
+            website_url?: string;
+            /** @description recaptcha_v2, recaptcha_v3, turnstile (required): the widget's site key, the data-sitekey attribute (or the sitekey the page's script passes to render). */
+            site_key?: string;
+            /** @description recaptcha_v2, recaptcha_v3, turnstile: the User-Agent your crawler sends. Left out: a current desktop Chrome. */
+            user_agent?: string;
+            /** @description recaptcha_v2: the widget is invisible (data-size="invisible", no checkbox). */
+            invisible?: boolean;
+            /** @description recaptcha_v2, recaptcha_v3: reCAPTCHA Enterprise (the page loads recaptcha/enterprise.js). */
+            enterprise?: boolean;
+            /** @description recaptcha_v2 with enterprise: the widget's data-s value, when it has one. */
+            enterprise_payload?: string;
+            /** @description recaptcha_v3, and recaptcha_v2 with enterprise: the action the page passes to grecaptcha.execute (letters, digits, _ and /). turnstile: the action passed to turnstile.render(). */
+            action?: string;
+            /**
+             * @description recaptcha_v2, recaptcha_v3: where the page loads reCAPTCHA from.
+             * @enum {string}
+             */
+            api_domain?: "google.com" | "recaptcha.net";
+            /**
+             * @description recaptcha_v3: the score the token should carry.
+             * @default 0.7
+             * @enum {number}
+             */
+            min_score?: 0.3 | 0.7 | 0.9;
+            /** @description turnstile on a Cloudflare challenge page: the cData passed to turnstile.render(). */
+            data?: string;
+            /** @description turnstile on a Cloudflare challenge page: the chlPageData passed to turnstile.render(). */
+            page_data?: string;
+            /** @description image (required): the picture, base64 or a data: URL, JPEG, PNG or GIF, at most 100,000 bytes. */
+            image?: string;
+            /** @description image: the answer's upper and lower case matter. */
+            case_sensitive?: boolean;
+            /**
+             * @description image: what the answer is made of.
+             * @enum {string}
+             */
+            numeric?: "any" | "digits" | "letters" | "digits_or_letters" | "digits_and_letters";
+            /** @description image: the picture is a sum to work out; the answer is the result. */
+            math?: boolean;
+            /** @description image: the answer is two or more words. */
+            phrase?: boolean;
+            /** @description image: the answer's least length. */
+            min_length?: number;
+            /** @description image: the answer's most length. */
+            max_length?: number;
+            /** @description image: a hint for the person reading the picture, such as "type the red letters". */
+            comment?: string;
+            /**
+             * @description true answers 202 at once; false waits up to 60 seconds for the solution, then answers 202.
+             * @default false
+             */
+            async?: boolean;
+            /** @description The same key with the same body returns the same captcha and is charged once. */
+            idempotency_key?: string;
+            /** @description The most this captcha may cost; below its price it is refused (402 max_credits_too_low). */
+            max_credits?: number;
+        };
+        Captcha: {
+            /**
+             * Format: uuid
+             * @description The captcha's id: GET /v1/captchas/{id} reads it.
+             */
+            id: string;
+            idempotency_key: string | null;
+            /** @enum {string} */
+            type: "image" | "recaptcha_v2" | "recaptcha_v3" | "turnstile";
+            /**
+             * @description pending: being solved (most take 10 to 60 seconds). ready: solution holds the answer. failed: error says why; nothing was charged.
+             * @enum {string}
+             */
+            status: "pending" | "ready" | "failed";
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            /** @description Once ready, for an hour. token (recaptcha_v2, recaptcha_v3, turnstile): put it where the page puts it, the g-recaptcha-response field for reCAPTCHA or cf-turnstile-response for Turnstile (or pass it to the widget's callback), and send the form soon: tokens expire within about two minutes. user_agent (turnstile, sometimes): the token holds only with this User-Agent; send it. text (image): what the picture says. */
+            solution: null | {
+                token: string;
+                user_agent?: string;
+            } | {
+                text: string;
+            };
+            /** @description Ready, but read more than an hour after it was solved, so its solution is no longer kept. */
+            solution_expired: boolean;
+            credits: {
+                /** @description What was held for it (its price); null for an unmetered project. */
+                max: number | null;
+                /** @description What it cost: its price once ready, 0 while pending and when it failed. */
+                charged: number;
+            };
+            /** @description Why a failed captcha failed. A failed captcha is free. */
+            error: null | {
+                /** @description captcha_unsolvable (the solver's workers could not read it), captcha_timeout, captcha_task_rejected (check type, site_key and website_url), captcha_budget_exhausted or captcha_account_held (solving is paused on FetchX's side; retry later), captcha_interrupted, captcha_lost, or another captcha_* code. */
+                code: string;
+                /** @description What went wrong and what to do next. */
+                message: string;
+            };
             /** @description This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`). */
             request_id?: string;
         };
@@ -5017,6 +5174,170 @@ export interface operations {
                 };
             };
             /** @description The session's browser did not answer (command_timeout, or browser_worker_unavailable when the machine running it cannot be reached): the field may or may not have been typed, so check the page before retrying. unavailable or maintenance: FetchX cannot take work right now; retry after retry_after_seconds. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    createCaptcha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptchaRequest"];
+            };
+        };
+        responses: {
+            /** @description The captcha has finished: ready, with its solution, or failed, with error (and nothing charged). Also a create with an idempotency_key this project used before, with the same body: that captcha as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Captcha"];
+                };
+            };
+            /** @description Still being solved (status pending), after the wait or at once with async true. Read it with GET /v1/captchas/{id} (the Location header). */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Captcha"];
+                };
+            };
+            /** @description A field is missing or wrong; error.details.field names it. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not enough credits for the captcha's price, max_credits below it, or spending paused by a payment issue. Nothing was sent. key_limit_reached: the API key's own credit limit per day or month has less left than the price. */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key does not have the scope this endpoint needs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The idempotency_key was used before with another body. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The project has as many captchas being solved as it may (error.details.limit captchas; max and running). See GET /v1/me concurrency. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing was sent or charged: error.code unavailable, with error.details.reason (capacity: FetchX is solving as many captchas as it may; not_configured or type_not_offered: captcha solving is off), and retry_after_seconds. Or maintenance pauses the API. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getCaptcha: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The captcha's id. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ready or failed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Captcha"];
+                };
+            };
+            /** @description Still being solved. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Captcha"];
+                };
+            };
+            /** @description The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The API key does not have the scope this endpoint needs. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No captcha with that id in this project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description FetchX cannot read the captcha right now (unavailable), or maintenance pauses the API. Retry after retry_after_seconds. */
             503: {
                 headers: {
                     [name: string]: unknown;

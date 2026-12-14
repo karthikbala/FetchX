@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "FetchX API",
-  "version": "1.32.1",
+  "version": "1.33.1",
   "description": "FetchX gets any public URL and returns its data. POST /v1/fetch does the work, and POST /v1/fetch/{id}/next gets the page after one. POST /v1/batches takes up to 1000 URLs in one job and runs them at the pace each site can take, with results sent to a webhook or read page by page. POST /v1/estimate says what a request or a batch would cost and take before you send it; the other endpoints read results, download files, list, delete and report credits. A browser request with capture records the page's own network calls, read with GET /v1/fetch/{id}/network or as a HAR file. POST /v1/logins saves a site’s username and password (encrypted, never returned): when a page asks for a sign-in on that site, FetchX signs in by itself and keeps the session for later requests. POST /v1/browser-sessions starts a browser you drive yourself with Playwright, held to the hosts you allow: FetchX sees every request its pages and frames make first and refuses what is off the list. GET /v1/me says which project and key are calling, and the key's own credit limits per day and month and expiry, set in the console. POST /v1/feedback tells FetchX how it handled a page, for example blocked through FetchX but fine from your own connection, so routes can be tuned with real cases. GET /v1/status and GET /v1/prices need no key: the service's state, and what each step costs with the trial credits a new account gets.\n\nTwo status layers: the HTTP code says whether FetchX accepted the call; the `status` field says what happened to the fetch. A fetch that ran and failed is HTTP 200 with `status: failed`. A pending fetch is HTTP 202. A 4xx means the request itself was wrong, nothing was sent to the site and nothing was charged.\n\nBilling: a request is charged only when it succeeds, at the price of the step that got the data (plus the page text read, when it asks for `extract`). Failed, uncertain and refused requests cost nothing, and so does a page that loads without what `expect` asked for or without a required `extract` field. Every result says what it cost in `credits`, with a breakdown.\n\nChanges are listed at https://fetchx.ai/changelog (info.version is the latest release). A deprecated route carries Deprecation, Sunset and Link headers until its sunset date; a retired route answers 410 with error.code route_retired and error.details.replacement; an unknown route answers 404 with error.code route_not_found and links to the docs, the changelog and the status page. While maintenance pauses the API, every route except GET /v1/status answers 503 with error.code maintenance, a Retry-After header and error.details.status_url (https://fetchx.ai/status).\n\nEvery answer carries an X-Request-Id header, and every JSON answer from /v1, success or error, carries the same id as `request_id`. Log it with the fetch's own `id`, and quote it when you ask about a call."
  },
  "servers": [
@@ -33,6 +33,10 @@
   {
    "name": "Browser sessions",
    "description": "A browser you drive yourself with Playwright, held to the hosts you allow, billed once per session."
+  },
+  {
+   "name": "Captchas",
+   "description": "A captcha your own crawler meets, solved: send what the page shows, get back the token or text to send the site. Charged only when solved."
   },
   {
    "name": "Batches",
@@ -3340,6 +3344,9 @@
            "captcha": {
             "credits": 10
            },
+           "captcha_tasks": {
+            "credits": 10
+           },
            "cache": {
             "credits": 1
            },
@@ -5171,6 +5178,10 @@
             },
             "browser_sessions": {
              "limit": 2,
+             "running": 0
+            },
+            "captchas": {
+             "limit": 20,
              "running": 0
             }
            },
@@ -7923,6 +7934,578 @@
      }
     }
    }
+  },
+  "/v1/captchas": {
+   "post": {
+    "operationId": "createCaptcha",
+    "tags": [
+     "Captchas"
+    ],
+    "summary": "Solve a captcha your crawler met",
+    "description": "For a crawler you run yourself: send what the page shows (for reCAPTCHA v2 or v3 and Turnstile, the page's URL and the widget's site key; for a text captcha, its picture) and get back the token or the text to send the site. FetchX opens no page and sends nothing to the site. Waits up to 60 seconds and answers 200 once the captcha is solved (status ready) or could not be (failed, with error), else 202 (pending, with a Location header): read it with GET /v1/captchas/{id}. Send a token soon: they expire within about two minutes. If FetchX fetches the page for you (POST /v1/fetch), you don't need this: it solves the captchas it meets itself. Billing: the price (GET /v1/prices captcha_tasks) is held when the captcha is sent and charged once it is ready; a captcha that fails costs nothing. Feature id captchas.",
+    "x-scope": "fetch:write",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CaptchaRequest"
+       },
+       "examples": {
+        "recaptcha_v2": {
+         "value": {
+          "type": "recaptcha_v2",
+          "website_url": "https://fixtures.fetchx.ai/forms/recaptcha",
+          "site_key": "6LdKlZEpAAAAAAOQjzC2v_d36tWxCl6dWsozdSy9"
+         }
+        },
+        "image": {
+         "value": {
+          "type": "image",
+          "image": "iVBORw0KGgoAAAANSUhEUgAAAJYAAAAyCAYAAAC+jCIaAAAA",
+          "numeric": "digits_and_letters",
+          "case_sensitive": true
+         }
+        },
+        "turnstile": {
+         "value": {
+          "type": "turnstile",
+          "website_url": "https://fixtures.fetchx.ai/forms/turnstile",
+          "site_key": "0x4AAAAAAABkMYinukE8nzY",
+          "async": true
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "The captcha has finished: ready, with its solution, or failed, with error (and nothing charged). Also a create with an idempotency_key this project used before, with the same body: that captcha as it is now.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Captcha"
+        },
+        "examples": {
+         "token": {
+          "value": {
+           "id": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+           "idempotency_key": null,
+           "type": "recaptcha_v2",
+           "status": "ready",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": "2026-12-14T19:00:21.400Z",
+           "solution": {
+            "token": "03AFcWeA6xk2...rM"
+           },
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 10
+           },
+           "error": null,
+           "request_id": "req_4c1d2e3f4a5b6c7d8e9f0a1b"
+          }
+         },
+         "text": {
+          "value": {
+           "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+           "idempotency_key": null,
+           "type": "image",
+           "status": "ready",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": "2026-12-14T19:00:06.900Z",
+           "solution": {
+            "text": "W68HP"
+           },
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 10
+           },
+           "error": null,
+           "request_id": "req_5d2e3f4a5b6c7d8e9f0a1b2c"
+          }
+         },
+         "failed": {
+          "value": {
+           "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+           "idempotency_key": null,
+           "type": "image",
+           "status": "failed",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": "2026-12-14T19:00:06.900Z",
+           "solution": null,
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 0
+           },
+           "error": {
+            "code": "captcha_unsolvable",
+            "message": "2Captcha's workers could not solve it. Send it again; for an image, send a new picture."
+           },
+           "request_id": "req_7f4a5b6c7d8e9f0a1b2c3d4e"
+          }
+         }
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Still being solved (status pending), after the wait or at once with async true. Read it with GET /v1/captchas/{id} (the Location header).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Captcha"
+        },
+        "examples": {
+         "pending": {
+          "value": {
+           "id": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+           "idempotency_key": null,
+           "type": "recaptcha_v2",
+           "status": "pending",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": null,
+           "solution": null,
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 0
+           },
+           "error": null,
+           "request_id": "req_6e3f4a5b6c7d8e9f0a1b2c3d"
+          }
+         }
+        }
+       }
+      }
+     },
+     "400": {
+      "description": "A field is missing or wrong; error.details.field names it.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "invalid_request": {
+          "value": {
+           "error": {
+            "code": "invalid_request",
+            "message": "A field is missing or wrong; error.details.field names it.",
+            "details": {
+             "field": "allow_hosts",
+             "reason": "1 to 32 hostnames or *.suffix entries"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "unauthorized": {
+          "value": {
+           "error": {
+            "code": "unauthorized",
+            "message": "A valid API key is required: Authorization: Bearer fxk_..."
+           }
+          }
+         },
+         "api_key_expired": {
+          "value": {
+           "error": {
+            "code": "api_key_expired",
+            "message": "This API key has expired (error.details.expired_at). Change its expiry or make a new key in the console.",
+            "details": {
+             "expired_at": "2026-11-30T00:00:00Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "402": {
+      "description": "Not enough credits for the captcha's price, max_credits below it, or spending paused by a payment issue. Nothing was sent. key_limit_reached: the API key's own credit limit per day or month has less left than the price.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "insufficient_credits": {
+          "value": {
+           "error": {
+            "code": "insufficient_credits",
+            "message": "The balance is below the cheapest step this request could take.",
+            "details": {
+             "available": 0,
+             "needed": 1
+            }
+           }
+          }
+         },
+         "max_credits_too_low": {
+          "value": {
+           "error": {
+            "code": "max_credits_too_low",
+            "message": "max_credits is below the cheapest step; see error.details.min_credits.",
+            "details": {
+             "min_credits": 10
+            }
+           }
+          }
+         },
+         "payment_hold": {
+          "value": {
+           "error": {
+            "code": "payment_hold",
+            "message": "Spending is paused while a payment issue is resolved."
+           }
+          }
+         },
+         "key_limit_reached": {
+          "value": {
+           "error": {
+            "code": "key_limit_reached",
+            "message": "This API key has used its credit limit (error.details.limit: credits_per_day or credits_per_month) until error.details.resets_at. Nothing was sent or charged.",
+            "details": {
+             "limit": "credits_per_month",
+             "credits": 2000,
+             "used": 1996,
+             "remaining": 4,
+             "needed": 5,
+             "resets_at": "2026-12-01T00:00:00Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The API key does not have the scope this endpoint needs.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "api_key_scope_forbidden": {
+          "value": {
+           "error": {
+            "code": "api_key_scope_forbidden",
+            "message": "This API key is not allowed to call this endpoint."
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "409": {
+      "description": "The idempotency_key was used before with another body.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "idempotency_conflict": {
+          "value": {
+           "error": {
+            "code": "idempotency_conflict",
+            "message": "This idempotency_key was used before with a different request."
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "The project has as many captchas being solved as it may (error.details.limit captchas; max and running). See GET /v1/me concurrency.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "too_many_requests": {
+          "value": {
+           "error": {
+            "code": "too_many_requests",
+            "message": "The project has too many requests running or queued; wait and retry.",
+            "details": {
+             "limit": "captchas",
+             "max": 20,
+             "running": 20,
+             "retry_after_seconds": 10
+            },
+            "retry_after_seconds": 10
+           },
+           "request_id": "req_8a5b6c7d8e9f0a1b2c3d4e5f"
+          }
+         }
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "Nothing was sent or charged: error.code unavailable, with error.details.reason (capacity: FetchX is solving as many captchas as it may; not_configured or type_not_offered: captcha solving is off), and retry_after_seconds. Or maintenance pauses the API.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "unavailable": {
+          "value": {
+           "error": {
+            "code": "unavailable",
+            "message": "FetchX cannot take work right now; wait and retry.",
+            "details": {
+             "status_url": "https://fetchx.ai/status",
+             "retry_after_seconds": 30
+            },
+            "retry_after_seconds": 30
+           }
+          }
+         },
+         "maintenance": {
+          "value": {
+           "error": {
+            "code": "maintenance",
+            "message": "FetchX is paused for maintenance; nothing was sent or charged. Retry after Retry-After seconds; error.details.status_url says more.",
+            "details": {
+             "title": "Database upgrade",
+             "ends_at": "2026-11-22T03:30:00.000Z",
+             "status_url": "https://fetchx.ai/status",
+             "retry_after_seconds": 600
+            },
+            "retry_after_seconds": 600
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/captchas/{id}": {
+   "get": {
+    "operationId": "getCaptcha",
+    "tags": [
+     "Captchas"
+    ],
+    "summary": "Read a captcha",
+    "description": "The captcha as it stands: 202 while it is being solved, 200 once it is ready or failed. Poll every few seconds. The solution is kept for an hour after it is ready (solution_expired after that); the captcha itself for 90 days. Reading a captcha that has finished settles its credits.",
+    "x-scope": "fetch:read",
+    "parameters": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "description": "The captcha's id.",
+      "schema": {
+       "type": "string",
+       "format": "uuid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Ready or failed.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Captcha"
+        },
+        "examples": {
+         "text": {
+          "value": {
+           "id": "7a8b9c0d-1e2f-4a3b-8c4d-5e6f7a8b9c0d",
+           "idempotency_key": null,
+           "type": "image",
+           "status": "ready",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": "2026-12-14T19:00:06.900Z",
+           "solution": {
+            "text": "W68HP"
+           },
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 10
+           },
+           "error": null,
+           "request_id": "req_5d2e3f4a5b6c7d8e9f0a1b2c"
+          }
+         }
+        }
+       }
+      }
+     },
+     "202": {
+      "description": "Still being solved.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Captcha"
+        },
+        "examples": {
+         "pending": {
+          "value": {
+           "id": "3f2b1c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+           "idempotency_key": null,
+           "type": "recaptcha_v2",
+           "status": "pending",
+           "created_at": "2026-12-14T19:00:00.000Z",
+           "finished_at": null,
+           "solution": null,
+           "solution_expired": false,
+           "credits": {
+            "max": 10,
+            "charged": 0
+           },
+           "error": null,
+           "request_id": "req_6e3f4a5b6c7d8e9f0a1b2c3d"
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "description": "The API key is missing, wrong, revoked or expired (api_key_expired, with error.details.expired_at).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "unauthorized": {
+          "value": {
+           "error": {
+            "code": "unauthorized",
+            "message": "A valid API key is required: Authorization: Bearer fxk_..."
+           }
+          }
+         },
+         "api_key_expired": {
+          "value": {
+           "error": {
+            "code": "api_key_expired",
+            "message": "This API key has expired (error.details.expired_at). Change its expiry or make a new key in the console.",
+            "details": {
+             "expired_at": "2026-11-30T00:00:00Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "403": {
+      "description": "The API key does not have the scope this endpoint needs.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "api_key_scope_forbidden": {
+          "value": {
+           "error": {
+            "code": "api_key_scope_forbidden",
+            "message": "This API key is not allowed to call this endpoint."
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "404": {
+      "description": "No captcha with that id in this project.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "captcha_not_found": {
+          "value": {
+           "error": {
+            "code": "captcha_not_found",
+            "message": "No captcha task with that id in this project."
+           },
+           "request_id": "req_9b6c7d8e9f0a1b2c3d4e5f6a"
+          }
+         }
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "FetchX cannot read the captcha right now (unavailable), or maintenance pauses the API. Retry after retry_after_seconds.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Error"
+        },
+        "examples": {
+         "unavailable": {
+          "value": {
+           "error": {
+            "code": "unavailable",
+            "message": "FetchX cannot take work right now; wait and retry.",
+            "details": {
+             "status_url": "https://fetchx.ai/status",
+             "retry_after_seconds": 30
+            },
+            "retry_after_seconds": 30
+           }
+          }
+         },
+         "maintenance": {
+          "value": {
+           "error": {
+            "code": "maintenance",
+            "message": "FetchX is paused for maintenance; nothing was sent or charged. Retry after Retry-After seconds; error.details.status_url says more.",
+            "details": {
+             "title": "Database upgrade",
+             "ends_at": "2026-11-22T03:30:00.000Z",
+             "status_url": "https://fetchx.ai/status",
+             "retry_after_seconds": 600
+            },
+            "retry_after_seconds": 600
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "webhooks": {
@@ -9971,7 +10554,8 @@
           "browser_residential",
           "browser_session",
           "browser_session_residential",
-          "cache"
+          "cache",
+          "captcha_task"
          ]
         },
         "requests": {
@@ -11884,7 +12468,8 @@
       "additionalProperties": false,
       "required": [
        "requests",
-       "browser_sessions"
+       "browser_sessions",
+       "captchas"
       ],
       "description": "The project's concurrency limit. requests: how many of the project's requests may run at once, of any kind (HTTP or browser, next pages and batch items included), and how many are running now. Past it, POST /v1/fetch and POST /v1/fetch/{id}/next answer 429 too_many_requests with error.details.limit \"requests\". There is no separate limit for browser requests. A running batch leaves one of them free for single requests. Ask FetchX support to raise it. browser_sessions: how many browser sessions (POST /v1/browser-sessions) may be open at once, and how many are; an open session also counts as a running request.",
       "properties": {
@@ -11916,6 +12501,25 @@
          "running"
         ],
         "description": "Browser sessions the project may have open at once, and how many are open now. Past it, POST /v1/browser-sessions answers 429 too_many_requests with error.details.limit \"browser_sessions\". An open session also counts as a running request.",
+        "properties": {
+         "limit": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "running": {
+          "type": "integer",
+          "minimum": 0
+         }
+        }
+       },
+       "captchas": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "limit",
+         "running"
+        ],
+        "description": "Captchas (POST /v1/captchas) the project may have being solved at once, and how many are. Past it, POST /v1/captchas answers 429 too_many_requests with error.details.limit \"captchas\". They do not count as running requests.",
         "properties": {
          "limit": {
           "type": "integer",
@@ -12328,6 +12932,7 @@
      "steps",
      "browser_sessions",
      "captcha",
+     "captcha_tasks",
      "cache",
      "traffic",
      "extract",
@@ -12377,6 +12982,20 @@
         "type": "integer",
         "minimum": 0,
         "description": "Added for each captcha solved on a browser step that succeeded."
+       }
+      }
+     },
+     "captcha_tasks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "credits"
+      ],
+      "properties": {
+       "credits": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "The price of a captcha solved with POST /v1/captchas. A captcha that could not be solved costs nothing."
        }
       }
      },
@@ -14174,6 +14793,296 @@
        "null"
       ],
       "description": "The frame it was typed in, without query or fragment."
+     },
+     "request_id": {
+      "type": "string",
+      "pattern": "^req_[0-9a-f]{24}$",
+      "description": "This call's id, also in the X-Request-Id header. Every JSON answer from /v1 carries it, success or error; log it and quote it to support. It names the HTTP call, not a fetch (a fetch's own id is `id`)."
+     }
+    }
+   },
+   "CaptchaRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "type"
+    ],
+    "description": "What your page shows. Which fields a captcha takes depends on its type; a field of another type is refused (invalid_request, error.details.field names it). FetchX opens no page and sends nothing to the site: it only solves.",
+    "properties": {
+     "type": {
+      "type": "string",
+      "enum": [
+       "image",
+       "recaptcha_v2",
+       "recaptcha_v3",
+       "turnstile"
+      ],
+      "description": "recaptcha_v2: Google's checkbox or invisible reCAPTCHA (also Enterprise). recaptcha_v3: reCAPTCHA v3, scored, no checkbox. turnstile: Cloudflare Turnstile, as a widget on a page or on Cloudflare's challenge page. image: a picture of letters or digits to type in."
+     },
+     "website_url": {
+      "type": "string",
+      "maxLength": 2048,
+      "description": "recaptcha_v2, recaptcha_v3, turnstile (required): the http or https URL of the page the captcha is on."
+     },
+     "site_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{10,200}$",
+      "description": "recaptcha_v2, recaptcha_v3, turnstile (required): the widget's site key, the data-sitekey attribute (or the sitekey the page's script passes to render)."
+     },
+     "user_agent": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "recaptcha_v2, recaptcha_v3, turnstile: the User-Agent your crawler sends. Left out: a current desktop Chrome."
+     },
+     "invisible": {
+      "type": "boolean",
+      "description": "recaptcha_v2: the widget is invisible (data-size=\"invisible\", no checkbox)."
+     },
+     "enterprise": {
+      "type": "boolean",
+      "description": "recaptcha_v2, recaptcha_v3: reCAPTCHA Enterprise (the page loads recaptcha/enterprise.js)."
+     },
+     "enterprise_payload": {
+      "type": "string",
+      "maxLength": 8192,
+      "description": "recaptcha_v2 with enterprise: the widget's data-s value, when it has one."
+     },
+     "action": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "recaptcha_v3, and recaptcha_v2 with enterprise: the action the page passes to grecaptcha.execute (letters, digits, _ and /). turnstile: the action passed to turnstile.render()."
+     },
+     "api_domain": {
+      "type": "string",
+      "enum": [
+       "google.com",
+       "recaptcha.net"
+      ],
+      "description": "recaptcha_v2, recaptcha_v3: where the page loads reCAPTCHA from."
+     },
+     "min_score": {
+      "type": "number",
+      "enum": [
+       0.3,
+       0.7,
+       0.9
+      ],
+      "default": 0.7,
+      "description": "recaptcha_v3: the score the token should carry."
+     },
+     "data": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "turnstile on a Cloudflare challenge page: the cData passed to turnstile.render()."
+     },
+     "page_data": {
+      "type": "string",
+      "maxLength": 4096,
+      "description": "turnstile on a Cloudflare challenge page: the chlPageData passed to turnstile.render()."
+     },
+     "image": {
+      "type": "string",
+      "description": "image (required): the picture, base64 or a data: URL, JPEG, PNG or GIF, at most 100,000 bytes."
+     },
+     "case_sensitive": {
+      "type": "boolean",
+      "description": "image: the answer's upper and lower case matter."
+     },
+     "numeric": {
+      "type": "string",
+      "enum": [
+       "any",
+       "digits",
+       "letters",
+       "digits_or_letters",
+       "digits_and_letters"
+      ],
+      "description": "image: what the answer is made of."
+     },
+     "math": {
+      "type": "boolean",
+      "description": "image: the picture is a sum to work out; the answer is the result."
+     },
+     "phrase": {
+      "type": "boolean",
+      "description": "image: the answer is two or more words."
+     },
+     "min_length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "image: the answer's least length."
+     },
+     "max_length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100,
+      "description": "image: the answer's most length."
+     },
+     "comment": {
+      "type": "string",
+      "maxLength": 300,
+      "description": "image: a hint for the person reading the picture, such as \"type the red letters\"."
+     },
+     "async": {
+      "type": "boolean",
+      "default": false,
+      "description": "true answers 202 at once; false waits up to 60 seconds for the solution, then answers 202."
+     },
+     "idempotency_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.:-]{1,160}$",
+      "description": "The same key with the same body returns the same captcha and is charged once."
+     },
+     "max_credits": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100000,
+      "description": "The most this captcha may cost; below its price it is refused (402 max_credits_too_low)."
+     }
+    }
+   },
+   "Captcha": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+     "id",
+     "idempotency_key",
+     "type",
+     "status",
+     "created_at",
+     "finished_at",
+     "solution",
+     "solution_expired",
+     "credits",
+     "error"
+    ],
+    "properties": {
+     "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "The captcha's id: GET /v1/captchas/{id} reads it."
+     },
+     "idempotency_key": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": {
+      "type": "string",
+      "enum": [
+       "image",
+       "recaptcha_v2",
+       "recaptcha_v3",
+       "turnstile"
+      ]
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pending",
+       "ready",
+       "failed"
+      ],
+      "description": "pending: being solved (most take 10 to 60 seconds). ready: solution holds the answer. failed: error says why; nothing was charged."
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time"
+     },
+     "finished_at": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "date-time"
+     },
+     "solution": {
+      "description": "Once ready, for an hour. token (recaptcha_v2, recaptcha_v3, turnstile): put it where the page puts it, the g-recaptcha-response field for reCAPTCHA or cf-turnstile-response for Turnstile (or pass it to the widget's callback), and send the form soon: tokens expire within about two minutes. user_agent (turnstile, sometimes): the token holds only with this User-Agent; send it. text (image): what the picture says.",
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "token"
+        ],
+        "properties": {
+         "token": {
+          "type": "string"
+         },
+         "user_agent": {
+          "type": "string"
+         }
+        }
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "text"
+        ],
+        "properties": {
+         "text": {
+          "type": "string"
+         }
+        }
+       }
+      ]
+     },
+     "solution_expired": {
+      "type": "boolean",
+      "description": "Ready, but read more than an hour after it was solved, so its solution is no longer kept."
+     },
+     "credits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+       "max",
+       "charged"
+      ],
+      "properties": {
+       "max": {
+        "type": [
+         "integer",
+         "null"
+        ],
+        "description": "What was held for it (its price); null for an unmetered project."
+       },
+       "charged": {
+        "type": "integer",
+        "description": "What it cost: its price once ready, 0 while pending and when it failed."
+       }
+      }
+     },
+     "error": {
+      "oneOf": [
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+         "code",
+         "message"
+        ],
+        "properties": {
+         "code": {
+          "type": "string",
+          "description": "captcha_unsolvable (the solver's workers could not read it), captcha_timeout, captcha_task_rejected (check type, site_key and website_url), captcha_budget_exhausted or captcha_account_held (solving is paused on FetchX's side; retry later), captcha_interrupted, captcha_lost, or another captcha_* code."
+         },
+         "message": {
+          "type": "string",
+          "description": "What went wrong and what to do next."
+         }
+        }
+       }
+      ],
+      "description": "Why a failed captcha failed. A failed captcha is free."
      },
      "request_id": {
       "type": "string",

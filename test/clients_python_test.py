@@ -19,6 +19,24 @@ def client_for(handler, **options):
 
 
 class ClientTests(unittest.TestCase):
+    def test_solve_captcha_posts_once_then_reads_until_it_has_finished(self):
+        calls = []
+        answers = [{'id': RESULT['id'], 'status': 'pending'}, {'id': RESULT['id'], 'status': 'pending'},
+                   {'id': RESULT['id'], 'status': 'ready', 'solution': {'token': 'synthetic-token'}}]
+
+        def handler(request):
+            calls.append((request.method, request.url.path, json.loads(request.content) if request.content else None))
+            return httpx.Response(202 if answers[0]['status'] == 'pending' else 200, json=answers.pop(0))
+
+        captcha = client_for(handler).solve_captcha(type='recaptcha_v2', website_url='https://shop.example.com/',
+                                                    site_key='6LdKlZEpAAAAAAOQjzC2v_d36tWxCl6dWsozdSy9', interval=0)
+        self.assertEqual(captcha['solution'], {'token': 'synthetic-token'})
+        self.assertEqual([(m, p) for m, p, _ in calls], [('POST', '/v1/captchas'), ('GET', '/v1/captchas/' + RESULT['id']),
+                                                          ('GET', '/v1/captchas/' + RESULT['id'])])
+        self.assertTrue(calls[0][2]['idempotency_key'])
+        with self.assertRaises(FetchXError):
+            client_for(handler).solve_captcha(website_url='https://shop.example.com/')
+
     def test_endpoints_use_the_documented_methods_and_paths(self):
         calls = []
 

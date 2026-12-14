@@ -262,5 +262,26 @@ class FetchXClient:
         The value never reaches you."""
         return self._send('POST', '/v1/browser-sessions/' + quote(id, safe='') + '/fill', body=body)
 
+    def solve_captcha(self, *, interval=3.0, timeout=180.0, **body):
+        """POST /v1/captchas, then GET until it has finished: a captcha your own crawler met
+        (type='recaptcha_v2' | 'recaptcha_v3' | 'turnstile' with website_url= and site_key=, or
+        type='image' with image=base64). Returns the captcha: status 'ready' with solution['token']
+        (or solution['text']), or 'failed' with error (free). Send a token soon: they expire within
+        about two minutes. Sent with an idempotency_key, so a retry is charged once."""
+        if not isinstance(body.get('type'), str):
+            raise FetchXError('type_required')
+        deadline = time.monotonic() + timeout
+        captcha = self._start('/v1/captchas', body)
+        while captcha.get('status') == 'pending':
+            if time.monotonic() + interval > deadline:
+                raise FetchXError('wait_timeout', response=captcha)
+            time.sleep(interval)
+            captcha = self.get_captcha(captcha['id'])
+        return captcha
+
+    def get_captcha(self, id):
+        """The captcha as it stands: pending, ready (solution) or failed (error)."""
+        return self._send('GET', '/v1/captchas/' + quote(id, safe=''))
+
     def usage(self, *, period=None, since=None, until=None, key_id=None):
         return self._send('GET', '/v1/usage' + _query({'period': period, 'since': since, 'until': until, 'key_id': key_id}))
