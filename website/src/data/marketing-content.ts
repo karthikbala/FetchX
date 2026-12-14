@@ -1,5 +1,4 @@
 import { sampleSets } from './samples';
-import { studioInstallLabel, studioInstallPath } from './studio-install';
 
 export interface ContentLink { label: string; href: string }
 export interface ContentFeature { title: string; text: string }
@@ -305,7 +304,12 @@ export const useCasePages: UseCasePage[] = [
       code: fetchCurl({ url: 'https://store.example/products/tote', formats: ['markdown', 'metadata'], idempotency_key: 'agent-product-001' }),
       note: 'Reserved example domain. Retrieval, embeddings and model calls run in your application.',
     },
-    docs: [{ label: studioInstallLabel, href: studioInstallPath }, { label: 'Fetch a URL', href: '/docs/fetch' }, { label: 'FetchX for coding agents', href: '/docs/coding-agents' }, { label: 'Errors and next steps', href: '/docs/errors' }],
+    docs: [
+      { label: 'Fetch a URL', href: '/docs/fetch' },
+      { label: 'FetchX for coding agents', href: '/docs/coding-agents' },
+      { label: 'Use FetchX Studio with your AI agent', href: '/docs/mcp' },
+      { label: 'Errors and next steps', href: '/docs/errors' },
+    ],
     relatedGuide: 'web-data-for-ai',
   },
   {
@@ -621,7 +625,12 @@ export const guides: GuidePage[] = [
         ],
       },
     ],
-    related: [{ label: 'Explore AI agent workflows', href: '/use-cases/ai-agents' }, { label: 'POST /v1/fetch', href: '/docs/fetch' }, { label: 'FetchX for coding agents', href: '/docs/coding-agents' }],
+    related: [
+      { label: 'Explore AI agent workflows', href: '/use-cases/ai-agents' },
+      { label: 'POST /v1/fetch', href: '/docs/fetch' },
+      { label: 'FetchX for coding agents', href: '/docs/coding-agents' },
+      { label: 'Connect an MCP client to FetchX Studio', href: '/docs/mcp' },
+    ],
   },
 ];
 

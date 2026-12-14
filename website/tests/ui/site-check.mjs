@@ -76,6 +76,9 @@ const focus=await page.locator('.skip-link').evaluate(el=>getComputedStyle(el).o
 await page.getByRole('button',{name:'Open navigation',exact:true}).click();assert.equal(await page.locator('#navigation').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#navigation').isVisible(),false);
 await page.getByRole('button',{name:'Pause animation',exact:true}).first().click();assert.ok(await page.locator('html').evaluate(e=>e.classList.contains('motion-paused')));
 await page.getByRole('button',{name:'Play animation',exact:true}).first().click();assert.ok(await page.locator('html').evaluate(e=>!e.classList.contains('motion-paused')));
+await page.setViewportSize({width:390,height:844});
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Homepage must fit a 390 × 844 viewport');
+checks.push('Homepage fits a 390 × 844 viewport');
 await page.setViewportSize({width:1440,height:1000});
 await context.grantPermissions(['clipboard-read','clipboard-write']);
 const example=page.locator('[data-mkt-tabs]').first();
@@ -90,7 +93,17 @@ assert.equal(await example.locator('[data-mkt-tab]').nth(1).getAttribute('aria-s
 checks.push('Homepage cURL, Python and JavaScript tabs, keyboard selection and code copy');
 await page.emulateMedia({reducedMotion:'reduce'});await page.reload();assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').length),0);
 checks.push('Mobile navigation, skip link, visible focus, pause controls and reduced motion');
-await page.goto(base+'/');
+const [pricingResponse] = await Promise.all([
+ page.waitForResponse(base+'/api/pricing'),
+ page.goto(base+'/'),
+]);
+assert.ok(pricingResponse.ok(), 'Homepage pricing must load successfully');
+const { currency } = await pricingResponse.json();
+assert.ok(currency === 'usd' || currency === 'inr', 'Homepage pricing must return a supported currency');
+const pricing = page.locator('[data-local-pricing][aria-busy="false"]');
+await pricing.waitFor();
+assert.equal(await pricing.getAttribute('data-pricing-currency'), currency, 'Homepage must show the selected currency');
+assert.equal(await pricing.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent(), currency === 'inr' ? '₹175' : '$2');
 const homeSchemas = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(text => JSON.parse(text));
 const homeGraph = homeSchemas.flatMap(data => data['@graph'] || []);
 const faqPage = homeGraph.find(node => node['@type'] === 'FAQPage');
@@ -106,7 +119,6 @@ assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.legalN
 assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.email === 'hello@fetchx.ai' && Array.isArray(node.sameAs) && node.sameAs.includes('https://www.linkedin.com/company/fetchxai') && node.sameAs.includes('https://x.com/fetchxai') && node.sameAs.includes('https://github.com/karthikbala/FetchX') && node.sameAs.includes('https://pypi.org/project/fetchx-sdk/')));
 assert.equal(await page.getByRole('link', { name: 'FetchX on LinkedIn' }).getAttribute('href'), 'https://www.linkedin.com/company/fetchxai');
 assert.equal(await page.getByRole('link', { name: 'FetchX on X' }).getAttribute('href'), 'https://x.com/fetchxai');
-assert.ok((await page.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent()).includes('$'));
 assert.equal(await page.locator('#guides a[href^="/guides/"]').count(), 4);
 const robots = await (await page.request.get(base+'/robots.txt')).text();
 assert.match(robots, /Disallow: \/$/m, 'Preview robots must disallow crawling');
@@ -121,15 +133,21 @@ assert.match(sitemap, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 await page.goto(base+'/status');
 assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'FetchX API Status');
 assert.ok((await page.locator('.st-static-lead').textContent()).includes('web scraping API'));
+const llmsFull = await (await page.request.get(base+'/llms-full.txt')).text();
 for(const doc of docPages){
  const response = await page.request.get(base+'/docs/'+(doc.slug || 'quickstart')+'.md');
  assert.equal(response.status(),200);
  const markdown = await response.text();
  assert.ok(markdown.startsWith('# '+doc.title));
  for(const section of doc.sections) assert.ok(markdown.includes('## '+section.title));
+ assert.ok(llmsFull.includes('# '+doc.title+'\n'), 'llms-full.txt must include '+doc.title);
+ if(doc.slug === 'mcp'){
+  assert.match(response.headers()['x-robots-tag'] || '', /\bnoindex\b/);
+  assert.ok(markdown.includes(`\n\n${doc.description}\n\n`), 'Studio Markdown must include the shared opening');
+  assert.ok(llms.includes(`- [${doc.title}](https://fetchx.ai/docs/mcp.md): ${doc.description}`), 'llms.txt must link to the Studio instructions');
+  assert.ok(llmsFull.includes(markdown.trimEnd()), 'llms-full.txt must include the full Studio Markdown');
+ }
 }
-const llmsFull = await (await page.request.get(base+'/llms-full.txt')).text();
-for(const doc of docPages) assert.ok(llmsFull.includes('# '+doc.title+'\n'), 'llms-full.txt must include '+doc.title);
 assert.match(llms, /llms-full\.txt/);
 const negotiated = await page.request.get(base+'/docs/fetch',{headers:{Accept:'text/markdown'}});
 assert.equal(negotiated.status(),200);

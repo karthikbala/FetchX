@@ -17,15 +17,19 @@ const markdown = docMarkdown(mcpPage);
 
 test('the MCP guide puts choosing a client and checking it before the protocol details', () => {
   const ids = mcpPage.sections.map(section => section.id);
-  const order = ['connect', 'codex', 'claude-code', 'cursor', 'chat-apps', 'gemini-cli', 'other-clients', 'verify'];
+  // A one-line overview, then the client choice, one section per client, and the free check.
+  const order = ['overview', 'connect', 'codex', 'claude-code', 'chatgpt', 'cursor', 'gemini-cli', 'other-clients', 'verify'];
   assert.deepEqual(ids.slice(0, order.length), order);
-  for (const later of ['tools', 'protocol']) assert.ok(ids.indexOf(later) > ids.indexOf('verify'), later);
+  assert.equal(mcpPage.sections[0].blocks.length, 1, 'the overview stays one line');
+  for (const later of ['credentials', 'tools', 'protocol']) assert.ok(ids.indexOf(later) > ids.indexOf('verify'), later);
+  // The client choice links every client section.
+  const choice = mcpPage.sections[1].blocks.filter(block => block.kind === 'link').map(block => block.href);
+  assert.deepEqual(choice, order.slice(2, -1).map(id => '/docs/mcp#' + id));
   assert.equal(new Set(ids).size, ids.length, 'section ids are unique');
   // Links inside the page point at its own sections.
   const text = JSON.stringify(mcpPage.sections);
   for (const [, anchor] of text.matchAll(/\]\(#([a-z-]+)\)/g)) assert.ok(ids.includes(anchor), `#${anchor}`);
-  assert.equal(install.studioInstallPath, '/docs/mcp#connect');
-  assert.ok(ids.includes(install.studioInstallPath.split('#')[1]));
+  assert.equal(install.studioInstallPath, '/docs/mcp');
 });
 
 test('the Markdown an agent reads has every step, absolute links and no copy prompt', () => {
@@ -51,8 +55,7 @@ test('the Markdown an agent reads has every step, absolute links and no copy pro
   assert.doesNotMatch(markdown, /\]\(\/(?!\/)/, 'site links are absolute');
   // Unverified paths say so; nothing claims a marketplace listing.
   for (const id of ['cursor', 'other-clients']) {
-    const section = mcpPage.sections.find(item => item.id === id);
-    assert.match(JSON.stringify(section) + JSON.stringify(mcpPage.sections[0]), /not verified/i, id);
+    assert.match(JSON.stringify(mcpPage.sections.find(item => item.id === id)), /not verified/i, id);
   }
   assert.doesNotMatch(markdown, /\b(listed|available) (in|on) (the )?(Cursor|Codex|Cline) (marketplace|directory)/i);
 });

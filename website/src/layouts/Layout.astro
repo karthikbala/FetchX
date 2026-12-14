@@ -36,6 +36,8 @@ const {
   description = descriptions[path] || descriptions['/'],
   active = '', appMode = false, noindex = false, breadcrumbs = [], article, faq = [],
 } = Astro.props;
+// Connect's approval page uses a first-party-only content security policy.
+const enableAnalytics = import.meta.env.PUBLIC_SITE_ENV === 'production' && path !== '/connect';
 const privatePage = appMode || path === '/signup' || path === '/login' || path === '/app' || path.startsWith('/app/');
 const indexable = searchIndexing && !privatePage && !noindex && path !== '/404';
 const canonical = new URL(path, 'https://fetchx.ai').href;
@@ -68,9 +70,11 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
 <html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
-    <!-- Google Tag Manager -->
-    <script is:inline>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-PWXFXDNX');</script>
-    <!-- End Google Tag Manager -->
+    {enableAnalytics && <>
+      <!-- Google Tag Manager -->
+      <script is:inline>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','GTM-PWXFXDNX');</script>
+      <!-- End Google Tag Manager -->
+    </>}
     <meta name="robots" content={indexable ? 'index,follow' : 'noindex,nofollow'}/>
     <meta name="description" content={description}/><meta name="theme-color" content="#080D12"/>
     <link rel="canonical" href={canonical}/>
@@ -88,9 +92,11 @@ const useCaseLinks = [['AI agents & RAG', '/use-cases/ai-agents'], ['Price monit
     <slot name="head"/>
   </head>
   <body class:list={{ 'app-mode': appMode }}>
-    <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PWXFXDNX" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
+    {enableAnalytics && <>
+      <!-- Google Tag Manager (noscript) -->
+      <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-PWXFXDNX" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+      <!-- End Google Tag Manager (noscript) -->
+    </>}
     <a href="#main" class="skip-link">Skip to content</a>
     {!appMode && <>
       {!searchIndexing && <div class="review-banner"><span class="review-dot"></span> Non-production build <span class="review-divider">/</span><span>Sample activity</span><a href="/app">Explore the workspace <span aria-hidden="true">↗</span></a></div>}

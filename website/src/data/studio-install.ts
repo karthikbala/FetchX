@@ -1,7 +1,7 @@
 // Installing FetchX Studio (FetchX's MCP server and Studio's skills) in an AI assistant or coding agent.
 // One source for the website, the docs and the README: test/install-docs.test.mjs checks the README repeats
 // the same prompt and links.
-export const studioInstallPath = '/docs/mcp#connect';
+export const studioInstallPath = '/docs/mcp';
 export const studioInstallUrl = `https://fetchx.ai${studioInstallPath}`;
 export const studioGuideMarkdownPath = '/docs/mcp.md';
 export const studioGuideMarkdownUrl = `https://fetchx.ai${studioGuideMarkdownPath}`;

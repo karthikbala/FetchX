@@ -32,11 +32,12 @@ try {
     assert.ok(await page.evaluate(() => document.querySelector('.fx-nav-shell').scrollWidth <= document.querySelector('.fx-nav-shell').clientWidth), `nav overflows at ${width}px`);
   }
 
-  // Mobile menu: the link is there and lands on the guide's first section.
+  // Mobile menu: the link is there and lands on the guide, with the client choice on the first screen.
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(base + '/');
   await page.getByRole('button', { name: 'Open navigation', exact: true }).click();
   await Promise.all([page.waitForURL(base + install.studioInstallPath), page.locator(`#navigation ${link}`).click()]);
+  assert.equal(await page.locator('article h1').innerText(), docPages.find(doc => doc.slug === 'mcp').title);
   assert.ok(await page.locator('section#connect h2').isVisible());
   for (const route of ['/', '/docs/mcp', '/developers']) {
     await page.goto(base + route);
