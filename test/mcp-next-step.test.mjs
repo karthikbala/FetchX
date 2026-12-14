@@ -146,9 +146,15 @@ test('a failed page says what the agent changes, or what to ask the user', () =>
   const capped = stepsOf('direct', {args: {url: 'https://shop.example.com/a', max_credits: 5}}).failedPage(FAILURES[2]);
   assert.deepEqual([capped.action, capped.owner, capped.resume.change], ['approve_cost', 'user', {max_credits: null, fresh: true}]);
   // It says what the ways above the cap cost, so the user decides on a number.
-  assert.match(capped.tell_user, /Ways above the cap: a browser \(10 credits a page\), a browser on a costlier network \(25 credits a page\)\.$/);
+  assert.match(capped.tell_user, /Ways above the cap cost at least: a browser \(10 credits a page\), a browser on a costlier network \(25 credits a page\)\.$/);
   assert.match(capped.ask_user, /^Let FetchX spend more on this page, from 10 credits\?/);
   assert.doesNotMatch(words(capped), READ_BANNED);
+  // extract_data's pages also pay one unit of extraction, as admission counts them: a browser at 20 is above a cap of 15.
+  const fields = {name: 'the product name'};
+  const extracting = nextSteps({profile: 'direct', origin: 'https://fetchx.ai', caller, tool: 'extract_data',
+    args: {url: 'https://shop.example.com/a', fields, max_credits: 15}, prices: {...PRICES, extract: 10}}).failedPage(FAILURES[2]);
+  assert.match(extracting.tell_user, /at least: a browser \(20 credits a page\), a browser on a costlier network \(35 credits a page\)\.$/);
+  assert.match(extracting.ask_user, /from 20 credits\?/);
   const low = stepsOf('direct', {args: {url: 'https://shop.example.com/a', max_credits: 5}}).refusal({code: 'max_credits_too_low', details: {min_credits: 10}});
   assert.match(low.tell_user, /^The credit cap of 5 is below/);
   assert.deepEqual(low.resume.change, {max_credits: 10});

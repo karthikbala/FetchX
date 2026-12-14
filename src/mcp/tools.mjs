@@ -144,7 +144,12 @@ const linksText = links => (links ?? []).map(link => link?.text?.trim() ? `${lin
 // requestId, profile}, and returns {result, image?}.
 export function createTools({front, batches, ledger, estimator, waitMs = 45_000, maxChars = DEFAULT_CHARS, origin = DEFAULT_ORIGIN}) {
   const owner = caller => caller.keyId ?? caller.project;
-  const stepPrices = () => Object.fromEntries(Object.entries(ledger.publicPrices().steps).map(([name, value]) => [name, value.credits]));
+  // Each step's price, and the least extraction adds (extract_data's pages pay both: admission checks the two together).
+  const stepPrices = () => {
+    const table = ledger.publicPrices();
+    return {...Object.fromEntries(Object.entries(table.steps).map(([name, value]) => [name, value.credits])),
+      ...(Number.isSafeInteger(table.extract?.credits) ? {extract: table.extract.credits} : {})};
+  };
   // The next steps of one call (also used for its refusals: stepsFor).
   const stepsFor = (tool, args, caller) => nextSteps({profile: caller.profile, origin, caller, tool, args, prices: stepPrices()});
   const need = (caller, scope) => {

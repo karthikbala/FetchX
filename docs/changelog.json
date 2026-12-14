@@ -21,7 +21,7 @@
         },
         {
           "type": "changed",
-          "text": "The MCP approve_cost step for a page that failed under max_credits now lists what the ways above the cap cost per page, and asks to spend more from the cheapest of them."
+          "text": "The MCP approve_cost step for a page that failed under max_credits now lists what the ways above the cap cost at least per page (with one unit of extraction for extract_data), and asks to spend more from the cheapest of them. render: never failures on extract_data also count extraction in the browser cost they quote."
         }
       ]
     },

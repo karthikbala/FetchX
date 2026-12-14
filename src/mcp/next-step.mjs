@@ -92,6 +92,8 @@ export function nextSteps(ctx) {
   const tool = ctx.tool;
   const args = ctx.args ?? {};
   const prices = ctx.prices ?? {};
+  // extract_data's pages also pay for reading them into fields: at least one unit of extraction.
+  const extra = tool === 'extract_data' ? prices.extract ?? 0 : 0;
   const what = tool === 'fetch_many' ? 'this batch' : tool === 'estimate' ? 'this job' : 'this page';
 
   // A new request for the page. A call that read a stored result by fetch_id
@@ -200,14 +202,15 @@ export function nextSteps(ctx) {
     }
     const fixed = ['unreachable', 'url_not_allowed', 'too_large', 'login_failed', 'uncertain'].includes(code);
     if (args.render === 'never' && !fixed) {
-      const more = prices.browser && prices.http ? ` A page read in a browser costs from ${prices.browser} credits instead of ${prices.http}.` : '';
+      const more = prices.browser && prices.http ? ` A page read in a browser costs from ${prices.browser + extra} credits instead of ${prices.http + extra}.` : '';
       return step('retry_with_changes', 'agent', {tell_user: `This page needs a browser to show its content.${more}`,
         resume: again({render: null, fresh: true}, view.url)});
     }
     if (Number.isSafeInteger(args.max_credits) && ['blocked', 'content_missing', 'timeout', 'route_unavailable'].includes(code)) {
-      // What the ways above the cap cost, so the user decides on a number, not on "more".
-      const above = Object.entries(prices).filter(([name, credits]) => WAYS[name] && credits > args.max_credits).sort((a, b) => a[1] - b[1]);
-      const ways = above.length ? ` Ways above the cap: ${above.map(([name, credits]) => `${WAYS[name]} (${thousands(credits)} credits a page)`).join(', ')}.` : '';
+      // What the ways above the cap cost at least (with extraction for extract_data), so the user decides on a number, not on "more".
+      const above = Object.entries(prices).filter(([name]) => WAYS[name]).map(([name, credits]) => [name, credits + extra])
+        .filter(([, credits]) => credits > args.max_credits).sort((a, b) => a[1] - b[1]);
+      const ways = above.length ? ` Ways above the cap cost at least: ${above.map(([name, credits]) => `${WAYS[name]} (${thousands(credits)} credits a page)`).join(', ')}.` : '';
       return step('approve_cost', 'user', {
         tell_user: `FetchX could not get this page for at most ${thousands(args.max_credits)} credits: the ways that fit the cap did not get it. Nothing was charged.${ways}`,
         ask_user: `Let FetchX spend more on this page${above.length ? `, from ${thousands(above[0][1])} credits` : ''}? The estimate tool shows what pages on this site usually cost.`,
