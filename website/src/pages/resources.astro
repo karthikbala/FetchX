@@ -4,12 +4,48 @@ import ContentCTA from '../components/content/ContentCTA.astro';
 import { guides, marketingPages, contentAuthor, contentDate, contentDateLabel } from '../data/marketing-content';
 import '../styles/content.css';
 const meta = marketingPages.find((page) => page.path === '/resources')!;
+const updated = guides.reduce<string>((latest, guide) => {
+  const guideDate = guide.updated ?? guide.published ?? contentDate;
+  return guideDate > latest ? guideDate : latest;
+}, contentDate);
+const updatedLabel = updated === contentDate
+  ? contentDateLabel
+  : new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(updated + 'T00:00:00Z'));
+
+const diagrams: Record<string, { from: string; via: string; to: string; variant?: string }> = {
+  'what-is-a-web-unblocker': { from: 'REQUEST', via: '?', to: 'DECISION', variant: 'card-diagram-0' },
+  'web-scraping-api-vs-proxy': { from: 'PROXY', via: 'API', to: 'RESULT' },
+  'javascript-rendering': { from: 'HTML', via: 'DOM', to: 'DATA', variant: 'card-diagram-2' },
+  'web-data-for-ai': { from: 'SOURCE', via: 'AI', to: 'CONTEXT', variant: 'card-diagram-3' },
+  'chatgpt-web-scraping-csv': { from: 'PRODUCT TABLE', via: 'CSV', to: 'SPREADSHEET' },
+};
 ---
 <Layout title={meta.title} description={meta.description} active="resources" breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'Resources', path: '/resources' }]}>
   <div class="content-page container">
-    <header class="content-hub-hero"><span class="content-kicker">THE FETCHX FIELD NOTES</span><h1>Know the web.<br/><span>Build with confidence.</span></h1><p class="content-lead">Practical explanations of source access, browser behavior and the boundary between a response and useful data.</p><div class="content-hub-meta"><span>{contentAuthor}</span><span>Updated <time datetime={contentDate}>{contentDateLabel}</time></span></div></header>
+    <header class="content-hub-hero"><span class="content-kicker">THE FETCHX FIELD NOTES</span><h1>Know the web.<br/><span>Build with confidence.</span></h1><p class="content-lead">Practical explanations of source access, browser behavior and the boundary between a response and useful data.</p><div class="content-hub-meta"><span>{contentAuthor}</span><span>Updated <time datetime={updated}>{updatedLabel}</time></span></div></header>
     <section class="content-guide-grid" aria-label="Engineering guides">
-      {guides.map((guide, i) => <a class="content-guide-card" href={'/guides/' + guide.slug}><div class={'content-card-diagram card-diagram-' + i} aria-hidden="true"><span class="card-diagram-node">{['REQUEST', 'PROXY', 'HTML', 'SOURCE'][i]}</span><i></i><span class="card-diagram-core">{['?', 'API', 'DOM', 'AI'][i]}</span><i></i><span class="card-diagram-node">{['DECISION', 'RESULT', 'DATA', 'CONTEXT'][i]}</span></div><div class="content-guide-card-body"><span class="content-kicker">{guide.category} / {guide.readTime.toUpperCase()}</span><h2>{guide.name}</h2><p>{guide.description}</p><span class="content-text-link">Read the guide <span aria-hidden="true">↗</span></span></div></a>)}
+      {guides.map((guide) => {
+        const diagram = diagrams[guide.slug];
+        return (
+          <a class:list={['content-guide-card', { 'content-guide-card--tutorial': guide.slug === 'chatgpt-web-scraping-csv' }]} href={'/guides/' + guide.slug}>
+            {diagram && (
+              <div class:list={['content-card-diagram', diagram.variant]} aria-hidden="true">
+                <span class="card-diagram-node">{diagram.from}</span>
+                <i></i>
+                <span class="card-diagram-core">{diagram.via}</span>
+                <i></i>
+                <span class="card-diagram-node">{diagram.to}</span>
+              </div>
+            )}
+            <div class="content-guide-card-body">
+              <span class="content-kicker">{guide.category} / {guide.readTime.toUpperCase()}</span>
+              <h2>{guide.name}</h2>
+              <p>{guide.description}</p>
+              <span class="content-text-link">Read the guide <span aria-hidden="true">↗</span></span>
+            </div>
+          </a>
+        );
+      })}
     </section>
     <section class="content-resource-docs"><div><span class="content-kicker">ALREADY WRITING CODE?</span><h2>Go straight<br/>to the contract.</h2></div><div><a href="/docs/fetch"><strong>POST /v1/fetch</strong><span>Request options, auto mode and the response.</span><b aria-hidden="true">↗</b></a><a href="/docs/errors"><strong>Errors and next steps</strong><span>Every code, and what to do about it.</span><b aria-hidden="true">↗</b></a><a href="/docs/billing"><strong>Credits and usage</strong><span>How charging works and the usage endpoint.</span><b aria-hidden="true">↗</b></a></div></section>
     <ContentCTA/>

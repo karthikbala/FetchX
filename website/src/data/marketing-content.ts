@@ -11,7 +11,7 @@ export interface ContentDiagram {
   note: string;
   variant: 'fetch' | 'unblock' | 'browser' | 'proxy' | 'workflow';
 }
-export interface ContentCode { title: string; language: 'bash' | 'json' | 'javascript'; code: string; note: string }
+export interface ContentCode { title: string; language: 'bash' | 'json' | 'javascript' | 'text'; code: string; note: string }
 export interface ProductPage {
   slug: string; name: string; title: string; description: string; eyebrow: string;
   headline: string; intro: string; status: string; diagram: ContentDiagram;
@@ -29,10 +29,12 @@ export interface GuideSection {
   id: string; title: string; paragraphs: string[];
   bullets?: string[]; table?: { headers: string[]; rows: string[][] };
   code?: ContentCode; sources?: ContentLink[];
+  image?: { src: string; alt: string; width: number; height: number };
 }
 export interface GuidePage {
   slug: string; name: string; title: string; description: string; category: string;
   readTime: string; answer: string; sections: GuideSection[]; related: ContentLink[];
+  published?: string; updated?: string;
 }
 
 const newline = '\n';
@@ -47,6 +49,7 @@ const mdnHTTP = { label: 'MDN: HTTP overview', href: 'https://developer.mozilla.
 const mdnProxy = { label: 'MDN: proxy servers and tunneling', href: 'https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Proxy_servers_and_tunneling' };
 const mdnDOM = { label: 'MDN: the Document Object Model', href: 'https://developer.mozilla.org/en-US/docs/Web/API/Document_Object_Model' };
 const challengeDocs = { label: 'Cloudflare: available challenge types', href: 'https://developers.cloudflare.com/cloudflare-challenges/challenge-types/' };
+const commerceTutorialSource = 'https://raw.githubusercontent.com/karthikbala/FetchX/1d65a27461572d318c57d0c69c7e18df95807e74/docs/examples/commerce.md';
 
 export const productPages: ProductPage[] = [
   {
@@ -304,7 +307,13 @@ export const useCasePages: UseCasePage[] = [
       code: fetchCurl({ url: 'https://store.example/products/tote', formats: ['markdown', 'metadata'], idempotency_key: 'agent-product-001' }),
       note: 'Reserved example domain. Retrieval, embeddings and model calls run in your application.',
     },
-    docs: [{ label: 'Fetch a URL', href: '/docs/fetch' }, { label: 'FetchX for coding agents', href: '/docs/coding-agents' }, { label: 'Errors and next steps', href: '/docs/errors' }],
+    docs: [
+      { label: 'Fetch a URL', href: '/docs/fetch' },
+      { label: 'FetchX for coding agents', href: '/docs/coding-agents' },
+      { label: 'Use FetchX Studio with your AI agent', href: '/docs/mcp' },
+      { label: 'Scrape a product table to CSV with ChatGPT', href: '/guides/chatgpt-web-scraping-csv' },
+      { label: 'Errors and next steps', href: '/docs/errors' },
+    ],
     relatedGuide: 'web-data-for-ai',
   },
   {
@@ -558,6 +567,7 @@ export const guides: GuidePage[] = [
     title: 'Preparing Web Data for AI | FetchX',
     description: 'Build an application pipeline that turns inspected web responses into attributed model context, with explicit freshness, validation and source lineage.',
     category: 'AI APPLICATIONS', readTime: '6 min read',
+    updated: '2026-12-14',
     answer: 'Prepare web data for AI by separating acquisition, validation, normalization and model use. Keep source URLs and capture times with accepted content, and evaluate whether the model’s answer is supported by that content. A successful fetch alone does not establish factual completeness.',
     sections: [
       {
@@ -620,7 +630,107 @@ export const guides: GuidePage[] = [
         ],
       },
     ],
-    related: [{ label: 'Explore AI agent workflows', href: '/use-cases/ai-agents' }, { label: 'POST /v1/fetch', href: '/docs/fetch' }, { label: 'FetchX for coding agents', href: '/docs/coding-agents' }],
+    related: [
+      { label: 'Explore AI agent workflows', href: '/use-cases/ai-agents' },
+      { label: 'POST /v1/fetch', href: '/docs/fetch' },
+      { label: 'FetchX for coding agents', href: '/docs/coding-agents' },
+      { label: 'Connect an MCP client to FetchX Studio', href: '/docs/mcp' },
+    ],
+  },
+  {
+    slug: 'chatgpt-web-scraping-csv',
+    name: 'How to Scrape a Website to CSV Using ChatGPT',
+    title: 'How to Scrape a Website to CSV Using ChatGPT | FetchX Studio',
+    description: 'Use ChatGPT and FetchX Studio to extract a web page’s product table to CSV. Try the four-row sample and check the product IDs, prices and stock status.',
+    category: 'AI WORKFLOWS',
+    readTime: '4 min read',
+    published: '2026-12-14',
+    updated: '2026-12-14',
+    answer: 'Connect FetchX Studio to ChatGPT, ask it to extract one record per product, then copy the result as CSV. You’ll practice on a public table of four fictional products and check that the export keeps every price and the out-of-stock item.',
+    sections: [
+      {
+        id: 'connect-fetchx',
+        title: 'Connect FetchX Studio to ChatGPT',
+        paragraphs: [
+          'Open ChatGPT on the web in a workspace that allows custom MCP servers. Follow the Studio setup guide to add https://mcp.fetchx.ai/mcp with OAuth. When asked, sign in to FetchX and approve the connection.',
+          'Enable FetchX Studio for the chat and check that ChatGPT can see the extract_data tool. Listing tools is free. A successful extraction uses workspace credits. To check the cost first, ask ChatGPT to use FetchX’s free estimate tool on the sample URL.',
+        ],
+        sources: [{ label: 'Set up FetchX Studio in ChatGPT', href: '/docs/mcp#chatgpt' }],
+      },
+      {
+        id: 'extract-the-products',
+        title: 'Extract the four sample products',
+        paragraphs: [
+          'This example uses a public GitHub file with one table of four fictional products. The prompt identifies the exact columns to extract. You can compare the result with the Commerce table on FetchX’s sample data page.',
+        ],
+        code: {
+          title: 'Prompt for ChatGPT',
+          language: 'text',
+          code: [
+            'Use FetchX Studio’s extract_data tool on this URL.',
+            commerceTutorialSource,
+            '',
+            'Read only the sample product table. Return one record per product. Use the following field order.',
+            'product_id, name, price, currency, availability',
+            '',
+            'Copy the product IDs, names and prices as shown. Keep the price and currency in separate fields. Include products marked Out of stock.',
+            'Leave fields empty if the page does not show them. Do not follow product links or read other pages.',
+            'Set max_credits to 15 for this extraction. If the tool asks for a higher limit, stop and tell me.',
+            'Show the extracted records and tell me how many FetchX credits this run charged.',
+          ].join(newline),
+          note: 'Run this once. If ChatGPT asks you to connect FetchX, complete sign-in and continue from the same chat.',
+        },
+        sources: [
+          { label: 'View the extraction source on GitHub', href: commerceTutorialSource },
+          { label: 'View the Commerce table on FetchX', href: '/samples' },
+        ],
+      },
+      {
+        id: 'export-to-csv',
+        title: 'Copy the records as CSV',
+        paragraphs: [
+          'If ChatGPT displays the FetchX results card, select Copy as CSV. Paste the contents into a plain-text file and save it as products.csv, or import the CSV into your spreadsheet. If the card displays a CSV text box, copy its contents directly.',
+          'If ChatGPT shows the tool output without the card, ask it to format the records it already has. You can do this without another fetch.',
+        ],
+        image: {
+          src: '/samples/studio-records.png',
+          alt: 'FetchX Studio shows four products, 11 credits and the Copy as CSV button below the table.',
+          width: 1768,
+          height: 574,
+        },
+        code: {
+          title: 'CSV follow-up prompt',
+          language: 'text',
+          code: [
+            'Use the records from the FetchX result above. Return only CSV. Use the following header on the first line.',
+            'product_id,name,price,currency,availability',
+            '',
+            'Keep every row, quote fields where needed, and leave missing values blank. Do not call any tools or fetch any pages.',
+          ].join(newline),
+          note: 'Save the CSV as UTF-8 to preserve the punctuation in the sample product IDs.',
+        },
+      },
+      {
+        id: 'check-the-csv',
+        title: 'Compare your CSV with the source',
+        paragraphs: [
+          'Look for one header and four data rows, with one row per product ID. All prices should match the source in USD, and the Arc desk lamp should still be marked Out of stock. A price of 48 and a price of 48.00 represent the same amount.',
+          'If the result card reports a field missing, check the source and leave the corresponding cell blank when the value is absent. Compare any CSV generated by ChatGPT with the extracted records before importing it.',
+          'On 14 December 2026, we ran the extraction through FetchX Studio and exported its result card. All four products had all five fields. The run used 11 credits, including 1 for the fetch and 10 for extraction. Check the cost shown for your run.',
+        ],
+        table: {
+          headers: ['Product ID', 'Name', 'Price', 'Currency', 'Availability'],
+          rows: sampleSets.commerce.records.map(({ product_id, title, price, currency, availability }) =>
+            [product_id, title, price.toFixed(2), currency, availability]),
+        },
+      },
+    ],
+    related: [
+      { label: 'Download the example CSV', href: '/samples/commerce-export.csv' },
+      { label: 'Connect FetchX Studio to ChatGPT', href: '/docs/mcp#chatgpt' },
+      { label: 'Explore the FetchX sample datasets', href: '/samples' },
+      { label: 'Prepare web data for AI', href: '/guides/web-data-for-ai' },
+    ],
   },
 ];
 
@@ -635,7 +745,7 @@ export const marketingPages: MarketingPageMeta[] = [
   ...productPages.map(({ slug, title, description }) => ({ path: '/products/' + slug, title, description, kind: 'product' as const })),
   ...useCasePages.map(({ slug, title, description }) => ({ path: '/use-cases/' + slug, title, description, kind: 'use-case' as const })),
   ...guides.map(({ slug, title, description }) => ({ path: '/guides/' + slug, title, description, kind: 'guide' as const })),
-  { path: '/resources', title: 'Resources — Practical Web Data Engineering | FetchX', description: 'Practical guides to web unblocking, proxies, browser rendering and preparing source-attributed web data for AI applications.', kind: 'page' },
+  { path: '/resources', title: 'Resources — Practical Web Data Engineering | FetchX', description: 'Practical guides to web unblocking, proxies and browser rendering. Prepare web data for AI and export a product table from ChatGPT to CSV.', kind: 'page' },
   { path: '/about', title: 'About FetchX — Web Access API', description: 'FetchX is a web access API: one call, the cheapest route that works, and charges only for success.', kind: 'page' },
   { path: '/contact', title: 'Contact FetchX — Scope Your Source Access', description: 'Discuss your sources, access requirements and application workflow with FetchX. Start a scoped enquiry or email the FetchX team.', kind: 'page' },
 ];

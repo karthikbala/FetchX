@@ -1,0 +1,20 @@
+{
+  "name": "fetchx",
+  "interface": {
+    "displayName": "FetchX"
+  },
+  "plugins": [
+    {
+      "name": "fetchx-studio",
+      "source": {
+        "source": "local",
+        "path": "./plugins/fetchx-studio-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

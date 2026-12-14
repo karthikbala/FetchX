@@ -4,7 +4,18 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {docPages} from '../../src/data/api-docs.ts';
+import {sampleSets} from '../../src/data/samples.ts';
+import changelog from '../../../docs/changelog.json' with {type:'json'};
 const base=process.env.TEST_BASE_URL||'http://127.0.0.1:4328';
+const csvGuidePath='/guides/chatgpt-web-scraping-csv';
+const csvExportPath='/samples/commerce-export.csv';
+const guidePaths=[
+ '/guides/what-is-a-web-unblocker',
+ '/guides/web-scraping-api-vs-proxy',
+ '/guides/javascript-rendering',
+ '/guides/web-data-for-ai',
+ csvGuidePath,
+];
 // script-src of the CSP served with every HTML page (public/_headers).
 const deployedScriptSrc=(await fs.readFile(new URL('../../public/_headers',import.meta.url),'utf8')).match(/script-src [^;]+/)[0];
 const out=process.env.TEST_OUTPUT_DIR||'../../../outputs/launch-review';
@@ -17,11 +28,37 @@ page.on('pageerror',error=>errors.push(error.message));
 page.on('console',message=>{if(message.type()==='error')errors.push(message.text().slice(0,300));});
 page.on('request',request=>{if(!request.url().startsWith(base)&&!request.url().startsWith('data:')&&!request.url().startsWith('blob:'))requests.push(request.url());});
 const docsRoutes = docPages.map(page => page.slug ? '/docs/' + page.slug : '/docs');
-const sitemap = await (await page.request.get(base+'/sitemap.xml')).text();
-const routes = [...sitemap.matchAll(/<loc>https:\/\/fetchx\.ai([^<]*)<\/loc>/g)].map(match => match[1]);
+const sitemapResponse=await page.request.get(base+'/sitemap.xml');
+assert.equal(sitemapResponse.status(),200);
+const entries=await page.evaluate(xml=>{
+ const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
+ const doc=new DOMParser().parseFromString(xml,'application/xml');
+ return Array.from(doc.getElementsByTagNameNS(namespace,'url'),entry=>({
+  loc:entry.getElementsByTagNameNS(namespace,'loc')[0]?.textContent,
+  lastmod:entry.getElementsByTagNameNS(namespace,'lastmod')[0]?.textContent??null,
+ }));
+},await sitemapResponse.text());
+const routes=entries.map(({loc})=>{
+ const url=new URL(loc);
+ assert.equal(url.href,'https://fetchx.ai'+url.pathname,'Sitemap must contain canonical FetchX URLs');
+ return url.pathname;
+});
+const lastModified=new Map(entries.map(({lastmod},index)=>[routes[index],lastmod]));
+for(const {loc,lastmod} of entries){
+ if(lastmod===null) continue;
+ assert.match(lastmod,/^\d{4}-\d{2}-\d{2}$/,loc+' needs a calendar date');
+ assert.equal(new Date(lastmod).toISOString().slice(0,10),lastmod,loc+' needs a valid calendar date');
+}
+for(const route of ['/','/developers','/use-cases/ai-agents','/guides/web-data-for-ai','/docs/mcp','/resources',csvGuidePath]){
+ assert.ok(lastModified.get(route)>='2026-12-14',route+' must reflect the Studio SEO or tutorial release date');
+}
+assert.equal(lastModified.get('/changelog'),changelog.releases[0].date);
+assert.equal(lastModified.get('/pricing'),null,'Omit lastmod on pricing until its modification date is known');
+checks.push('Canonical sitemap with verified modification dates and undated pages');
 assert.ok(routes.length >= 29, 'Product, use-case, resource and documentation pages must be in the sitemap');
 assert.equal(new Set(routes).size, routes.length, 'Sitemap routes must be unique');
 for(const route of docsRoutes) assert.ok(routes.includes(route));
+for(const route of guidePaths) assert.ok(routes.includes(route),'Missing guide sitemap entry '+route);
 for(const route of ['/products/web-scraping-api','/products/web-unblocker','/products/javascript-rendering','/products/proxy-management','/use-cases/ai-agents','/use-cases/price-monitoring','/use-cases/real-estate','/resources','/about','/contact']) assert.ok(routes.includes(route));
 assert.ok(routes.every(route => !route.startsWith('/app') && route !== '/signup' && route !== '/login'));
 for(const route of routes){
@@ -54,7 +91,6 @@ for(const route of routes){
 assert.equal(new Set(metadata.map(m=>m.title)).size,routes.length,'Each page needs a unique title');assert.equal(new Set(metadata.map(m=>m.description)).size,routes.length,'Each page needs a unique description');
 for(const m of metadata)assert.equal(m.canonical,'https://fetchx.ai'+(m.route==='/'?'/':m.route));
 for(const href of links){const response=await page.request.get(base+href);assert.ok(response.ok(),`${href} returned ${response.status()}`);}
-for(const route of routes) assert.ok(sitemap.includes('<loc>https://fetchx.ai'+route+'</loc>'), 'Missing sitemap URL '+route);
 checks.push(routes.length+' pages, unique metadata, sitemap, canonical URLs and internal links');
 await page.goto(base+'/samples');
 for(const category of ['Commerce','Property','Logistics']){
@@ -76,6 +112,9 @@ const focus=await page.locator('.skip-link').evaluate(el=>getComputedStyle(el).o
 await page.getByRole('button',{name:'Open navigation',exact:true}).click();assert.equal(await page.locator('#navigation').isVisible(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('#navigation').isVisible(),false);
 await page.getByRole('button',{name:'Pause animation',exact:true}).first().click();assert.ok(await page.locator('html').evaluate(e=>e.classList.contains('motion-paused')));
 await page.getByRole('button',{name:'Play animation',exact:true}).first().click();assert.ok(await page.locator('html').evaluate(e=>!e.classList.contains('motion-paused')));
+await page.setViewportSize({width:390,height:844});
+assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Homepage must fit a 390 × 844 viewport');
+checks.push('Homepage fits a 390 × 844 viewport');
 await page.setViewportSize({width:1440,height:1000});
 await context.grantPermissions(['clipboard-read','clipboard-write']);
 const example=page.locator('[data-mkt-tabs]').first();
@@ -90,7 +129,17 @@ assert.equal(await example.locator('[data-mkt-tab]').nth(1).getAttribute('aria-s
 checks.push('Homepage cURL, Python and JavaScript tabs, keyboard selection and code copy');
 await page.emulateMedia({reducedMotion:'reduce'});await page.reload();assert.equal(await page.evaluate(()=>document.getAnimations().filter(a=>a.playState==='running').length),0);
 checks.push('Mobile navigation, skip link, visible focus, pause controls and reduced motion');
-await page.goto(base+'/');
+const [pricingResponse] = await Promise.all([
+ page.waitForResponse(base+'/api/pricing'),
+ page.goto(base+'/'),
+]);
+assert.ok(pricingResponse.ok(), 'Homepage pricing must load successfully');
+const { currency } = await pricingResponse.json();
+assert.ok(currency === 'usd' || currency === 'inr', 'Homepage pricing must return a supported currency');
+const pricing = page.locator('[data-local-pricing][aria-busy="false"]');
+await pricing.waitFor();
+assert.equal(await pricing.getAttribute('data-pricing-currency'), currency, 'Homepage must show the selected currency');
+assert.equal(await pricing.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent(), currency === 'inr' ? '₹175' : '$2');
 const homeSchemas = (await page.locator('script[type="application/ld+json"]').allTextContents()).map(text => JSON.parse(text));
 const homeGraph = homeSchemas.flatMap(data => data['@graph'] || []);
 const faqPage = homeGraph.find(node => node['@type'] === 'FAQPage');
@@ -106,30 +155,81 @@ assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.legalN
 assert.ok(homeGraph.some(node => node['@type'] === 'Organization' && node.email === 'hello@fetchx.ai' && Array.isArray(node.sameAs) && node.sameAs.includes('https://www.linkedin.com/company/fetchxai') && node.sameAs.includes('https://x.com/fetchxai') && node.sameAs.includes('https://github.com/karthikbala/FetchX') && node.sameAs.includes('https://pypi.org/project/fetchx-sdk/')));
 assert.equal(await page.getByRole('link', { name: 'FetchX on LinkedIn' }).getAttribute('href'), 'https://www.linkedin.com/company/fetchxai');
 assert.equal(await page.getByRole('link', { name: 'FetchX on X' }).getAttribute('href'), 'https://x.com/fetchxai');
-assert.ok((await page.locator('[data-pricing-credits="10000"] [data-pricing-amount]').textContent()).includes('$'));
-assert.equal(await page.locator('#guides a[href^="/guides/"]').count(), 4);
+for(const path of guidePaths){
+ assert.ok(await page.locator(`#guides a[href="${path}"]`).isVisible(),'Homepage is missing '+path);
+}
+
+for(const route of ['/resources','/use-cases/ai-agents','/docs/mcp']){
+ await page.goto(base+route);
+ assert.ok(await page.locator(`main a[href="${csvGuidePath}"]:visible`).count(),route+' must link to the CSV guide');
+}
+const tutorialLink=page.locator(`main a[href="${csvGuidePath}"]:visible`).first();
+await Promise.all([page.waitForURL(base+csvGuidePath,{waitUntil:'domcontentloaded'}),tutorialLink.click()]);
+assert.match(await page.title(),/CSV.*ChatGPT/i);
+assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),'https://fetchx.ai'+csvGuidePath);
+for(const id of ['connect-fetchx','extract-the-products','export-to-csv','check-the-csv']){
+ assert.ok(await page.locator(`article section#${id} h2`).isVisible(),'Missing CSV guide section #'+id);
+}
+assert.ok(await page.locator('#connect-fetchx a[href="/docs/mcp#chatgpt"]').isVisible());
+assert.ok(await page.locator(`main a[href="${csvExportPath}"]`).isVisible());
+const guideSchemas=(await page.locator('script[type="application/ld+json"]').allTextContents()).map(text=>JSON.parse(text));
+const article=guideSchemas.flatMap(data=>data['@graph']||[]).find(node=>node['@type']==='Article');
+assert.ok(article,'The CSV guide needs Article metadata');
+assert.equal(article.mainEntityOfPage,'https://fetchx.ai'+csvGuidePath);
+assert.equal(article.dateModified,lastModified.get(csvGuidePath));
+assert.equal(await page.locator('.content-byline time').getAttribute('datetime'),article.dateModified);
+const extractionPrompt=page.locator('#extract-the-products [data-content-code]').first();
+const promptText=await extractionPrompt.locator('pre code').textContent();
+assert.match(promptText,/extract_data/);
+for(const field of ['product_id','name','price','currency','availability']) assert.ok(promptText.includes(field),'Prompt must ask for '+field);
+await extractionPrompt.locator('[data-content-copy]').click();
+await extractionPrompt.getByText('Copied',{exact:true}).waitFor();
+assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),promptText);
+assert.match(await page.locator('#export-to-csv').innerText(),/Copy as CSV/);
+const expectedProducts=sampleSets.commerce.records.map(({product_id,title,price,currency,availability})=>
+ [product_id,title,price.toFixed(2),currency,availability]);
+const tutorialRows=await page.locator('#check-the-csv tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,cell=>cell.textContent.trim())));
+assert.deepEqual(tutorialRows,expectedProducts);
+const csvResponse=await page.request.get(base+csvExportPath);
+assert.equal(csvResponse.status(),200);
+assert.match(csvResponse.headers()['content-type'],/^text\/csv\b/);
+const [csvHeader,...csvRows]=(await csvResponse.text()).trim().split(/\r?\n/).map(line=>line.split(',').map(cell=>cell.replace(/^"(.*)"$/,'$1')));
+assert.deepEqual(csvHeader,['product_id','name','price','currency','availability']);
+assert.deepEqual(csvRows.map(row=>{
+ assert.equal(row.length,csvHeader.length);
+ assert.match(row[2],/^\d+(?:\.\d{1,2})?$/,'CSV prices must be numeric');
+ return row.map((value,index)=>index===2 ? Number(value).toFixed(2) : value);
+}),expectedProducts);
+checks.push('CSV guide links, Article metadata, clipboard prompt, expected records and downloadable CSV');
+
 const robots = await (await page.request.get(base+'/robots.txt')).text();
 assert.match(robots, /Disallow: \/$/m, 'Preview robots must disallow crawling');
 const llms = await (await page.request.get(base+'/llms.txt')).text();
 assert.match(llms, /# FetchX/);
+assert.ok(llms.includes('https://fetchx.ai'+csvGuidePath),'llms.txt must include the CSV guide');
 for(const path of ['/ai.txt', '/.well-known/ai.txt', '/favicon.ico', '/apple-touch-icon.png']){
  const asset = await page.request.get(base+path);
  assert.equal(asset.status(), 200, path+' must exist');
  if(path.endsWith('.txt')) assert.match(await asset.text(), /llms\.txt/);
 }
-assert.match(sitemap, /<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/);
 await page.goto(base+'/status');
 assert.equal(await page.getByRole('heading', { level: 1 }).textContent(), 'FetchX API Status');
 assert.ok((await page.locator('.st-static-lead').textContent()).includes('web scraping API'));
+const llmsFull = await (await page.request.get(base+'/llms-full.txt')).text();
 for(const doc of docPages){
  const response = await page.request.get(base+'/docs/'+(doc.slug || 'quickstart')+'.md');
  assert.equal(response.status(),200);
  const markdown = await response.text();
  assert.ok(markdown.startsWith('# '+doc.title));
  for(const section of doc.sections) assert.ok(markdown.includes('## '+section.title));
+ assert.ok(llmsFull.includes('# '+doc.title+'\n'), 'llms-full.txt must include '+doc.title);
+ if(doc.slug === 'mcp'){
+  assert.match(response.headers()['x-robots-tag'] || '', /\bnoindex\b/);
+  assert.ok(markdown.includes(`\n\n${doc.description}\n\n`), 'Studio Markdown must include the shared opening');
+  assert.ok(llms.includes(`- [${doc.title}](https://fetchx.ai/docs/mcp.md): ${doc.description}`), 'llms.txt must link to the Studio instructions');
+  assert.ok(llmsFull.includes(markdown.trimEnd()), 'llms-full.txt must include the full Studio Markdown');
+ }
 }
-const llmsFull = await (await page.request.get(base+'/llms-full.txt')).text();
-for(const doc of docPages) assert.ok(llmsFull.includes('# '+doc.title+'\n'), 'llms-full.txt must include '+doc.title);
 assert.match(llms, /llms-full\.txt/);
 const negotiated = await page.request.get(base+'/docs/fetch',{headers:{Accept:'text/markdown'}});
 assert.equal(negotiated.status(),200);

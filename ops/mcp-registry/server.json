@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "ai.fetchx/fetchx-studio",
   "title": "FetchX Studio",
-  "description": "Web scraping API and web unblocker: fetch any URL as HTML, markdown, JSON or screenshots.",
-  "version": "1.0.0",
-  "websiteUrl": "https://fetchx.ai",
+  "description": "Build web crawlers with AI agents or extract pages as Markdown and JSON with FetchX Studio.",
+  "version": "1.31.0",
+  "websiteUrl": "https://fetchx.ai/docs/mcp",
   "remotes": [
     {
       "type": "streamable-http",

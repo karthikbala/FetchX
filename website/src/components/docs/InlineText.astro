@@ -3,9 +3,14 @@ interface Props {
   text: string;
 }
 
+// Docs text: `code` and [links](/docs/page#section), the same text the Markdown pages carry.
 const { text } = Astro.props;
-const parts = text.split(/(`[^`]+`)/g);
+const parts = text.split(/(`[^`]+`|\[[^\]`]+\]\([^)\s]+\))/g);
+const link = (part: string) => /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(part);
 ---
-{parts.map(part => part.startsWith('`') && part.endsWith('`')
-  ? <code>{part.slice(1, -1)}</code>
-  : <Fragment>{part}</Fragment>)}
+{parts.map(part => {
+  if (part.startsWith('`') && part.endsWith('`')) return <code>{part.slice(1, -1)}</code>;
+  const match = link(part);
+  if (match) return <a href={match[2]}>{match[1]}</a>;
+  return <Fragment>{part}</Fragment>;
+})}
