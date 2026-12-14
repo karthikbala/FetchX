@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FetchX engine private API",
-    "version": "1.25",
-    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix. More challenges (1.22): in the browser FetchX also solves GeeTest (v4) and Lemin widgets, AWS WAF's CAPTCHA page and reCAPTCHA Enterprise widgets (2Captcha), solves a form's shown captcha before the click or Enter that sends the form (Action), and holds down HUMAN (PerimeterX)'s Press & Hold button itself (no solver, not billed as a captcha); ActionResult.captcha.type adds geetest, lemin and aws_waf, and allow_hosts lets GeeTest's and Lemin's widget hosts through as it does the other widgets'. Token logins (1.23): a tenant may save a site's OAuth refresh token instead of a password (LoginInput kind oauth: token_endpoint, client_id, refresh_token, send_to), which a person got by signing in to the site themselves. A job whose URL is on one of the login's send_to hosts swaps it at the token address for an access token (plain HTTPS, one swap at a time per login, the new refresh token the site hands back saved before the access token is used; not an attempt and never billed), and sends the access token in one header (Authorization: Bearer by default) to those hosts only: over HTTP on each hop it covers, and in a browser only on a data request's call made from its page, which then follows no redirect. A refused refresh token sets the login aside (Login status rejected, error login_failed with next.action update_login); a page that refuses the access token (HTTP 401 or a sign-in page) ends the job with login_failed and the access token is dropped. A request's own secret in a header ({{secret.name}}) goes the same way in a browser: on a data request's call made from its page, to its origins only; and over HTTP it goes again on another route after a bot wall refused the attempt that sent it. Sessions (1.25): FetchRequest.session, a name of the caller's own, keeps a tenant's requests on one exit IP: later requests of the session go out first on the exit the last answer came on, an exit that meets a wall or cannot be reached is dropped, and FetchData.session.exit says whether an answer came on the session's exit (kept) or a new one (new)."
+    "version": "1.26",
+    "description": "The contract between the FetchX platform and the FetchX engine. Private network only; every call carries the platform's service token. The engine never sees prices, credits or users: jobs carry an opaque tenant, the platform sends the cost tiers a job may use (allowed_steps) and bills from `usage`, which only a successful job has. Finished jobs are also reported as signed job.finished events (see JobFinishedEvent). POST /internal/v1/estimates says what requests would take before they are sent (planned tiers, per-host history and pace), for the platform to price. Batches are the platform's: it checks a batch's requests with POST /internal/v1/requests/check, asks POST /internal/v1/pace how fast each host may take work, and starts each item as a paced job (JobInput.paced), which the engine refuses with host_busy when the host has no free slot. info.version is the contract version; GET /internal/v1/status and /healthz report it. Saved site logins (1.13): a tenant saves a site's username and password with POST /internal/v1/logins (sealed, never returned); a job whose page asks for a sign-in on that site signs in with it in the browser, keeps the signed-in session for the tenant's later jobs, and reports how it went (Attempt.sign_in, errors login_required and login_failed). Browser actions and host allowlists (1.14): a job's actions run in order in its browser once the page has loaded, each with its result in FetchData.actions (error action_failed, free); allow_hosts limits every request and connection to the listed hosts (FetchData.blocked_requests); over HTTP, redirect manual returns a redirect itself and all_headers returns the headers as sent (FetchData.redirects, location, raw_headers). Captchas in actions and frames (1.16): an action solve_captcha solves the captcha on the page (or in its frame) that guards a form, leaving the form for the next action to send; a wall an action navigates to, or a captcha's puzzle an action opens over the page, is solved before the next action runs (ActionResult.captcha); captchas inside frames are found and solved in the frame that holds them; reCAPTCHA v2 widgets drawn without data-callback have the callback the page gave them run. Remote browser sessions (1.17): POST /internal/v1/browser-sessions starts a Camoufox the caller drives itself over Playwright's protocol, held to allow_hosts like a job's browser (every request a page, frame or worker makes is admitted by the engine; WebSockets and other connections go through the engine's relay, which opens tunnels only to hosts on the list). The caller connects with Playwright's connect() through the platform, which carries the WebSocket upgrade to GET /internal/v1/browser-sessions/{id}/ws?tenant=<tenant> with the service token (not a routed path: the server takes the upgrade). A session ends when the platform closes it (DELETE), at its TTL, when its caller is idle or gone for idle_ttl_s, at max_wire_bytes, or when its browser fails; its receipt (BrowserSession, state closed) says why, what it used and whether it is billable. The engine never records protocol payloads, page input or screenshots of a session. Timeout advice (1.18): a job that ran out of time (error timeout, also when the request's own time stopped one of its actions: ActionResult error request_timeout) says where its time went (FetchError.details.time_spent_ms) and, from the host's recent successful jobs like it, what timeout_ms to send instead (FetchError.next.suggested_timeout_ms); a successful job that came close to its timeout_ms, or ran on a host whose jobs like it usually take nearly that long, carries a timeout_tight warning (Job.warnings). Warm-ups (1.19): FetchRequest.warmup always or never decides whether a browser visits the site's home page first; auto (the default) leaves it to the engine, which learns per host whether the warm-up helps. Sign-in messages (1.20): a sign-in that did not pass reports what the site's sign-in page said when its form came back (Attempt.sign_in_message, FetchError.details.sign_in_message, Login.last_sign_in.message), the username and password taken out; Login.status is signed_out when the login was taken before but FetchX holds no session now, and Login.unclear_sign_ins counts sign-ins in a row with no clear answer. Where actions led (1.21): an action that starts a new top-frame document reports it in ActionResult.navigation, and Action.navigation_timeout_ms bounds the wait for that document and for a wall there to clear by itself; a wall that stays fails the action with blocked (ActionResult.wall) and the attempt counts as blocked, not as an action to fix. More challenges (1.22): in the browser FetchX also solves GeeTest (v4) and Lemin widgets, AWS WAF's CAPTCHA page and reCAPTCHA Enterprise widgets (2Captcha), solves a form's shown captcha before the click or Enter that sends the form (Action), and holds down HUMAN (PerimeterX)'s Press & Hold button itself (no solver, not billed as a captcha); ActionResult.captcha.type adds geetest, lemin and aws_waf, and allow_hosts lets GeeTest's and Lemin's widget hosts through as it does the other widgets'. Token logins (1.23): a tenant may save a site's OAuth refresh token instead of a password (LoginInput kind oauth: token_endpoint, client_id, refresh_token, send_to), which a person got by signing in to the site themselves. A job whose URL is on one of the login's send_to hosts swaps it at the token address for an access token (plain HTTPS, one swap at a time per login, the new refresh token the site hands back saved before the access token is used; not an attempt and never billed), and sends the access token in one header (Authorization: Bearer by default) to those hosts only: over HTTP on each hop it covers, and in a browser only on a data request's call made from its page, which then follows no redirect. A refused refresh token sets the login aside (Login status rejected, error login_failed with next.action update_login); a page that refuses the access token (HTTP 401 or a sign-in page) ends the job with login_failed and the access token is dropped. A request's own secret in a header ({{secret.name}}) goes the same way in a browser: on a data request's call made from its page, to its origins only; and over HTTP it goes again on another route after a bot wall refused the attempt that sent it. Sessions (1.25): FetchRequest.session, a name of the caller's own, keeps a tenant's requests on one exit IP: later requests of the session go out first on the exit the last answer came on, an exit that meets a wall or cannot be reached is dropped, and FetchData.session.exit says whether an answer came on the session's exit (kept) or a new one (new). Captcha tasks (1.26): POST /internal/v1/captchas solves a captcha the caller met in its own crawler, from what its page shows (a reCAPTCHA v2 or v3 or Turnstile site key and the page's URL, or a picture of text), and answers with the token or text to send the site (CaptchaTask). FetchX opens no page; the solve is a 2Captcha task within the same spending limits as captchas in FetchX's browsers, and only a ready task is billable."
   },
   "security": [
     {
@@ -3241,6 +3241,210 @@
           },
           "503": {
             "description": "The browser did not answer. Codes: command_timeout, browser_worker_unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/captchas": {
+      "post": {
+        "operationId": "createCaptchaTask",
+        "summary": "Solve a captcha the caller met in its own crawler",
+        "description": "The caller sends what its page shows: for recaptcha_v2, recaptcha_v3 and turnstile the page's URL and the widget's site key, for image a picture of text. FetchX opens no page and sends nothing to the site; the task is a 2Captcha task on FetchX's account, within the same spending limits as captchas solved in FetchX's own browsers. The engine waits up to wait_ms for it and answers 200 once it has finished (state ready with a solution, or failed with an error), else 202 (state pending: read it with GET /internal/v1/captchas/{id}). Only a ready task is billable. The same id with the same body again answers with that task as it stands and starts nothing.",
+        "parameters": [
+          {
+            "name": "tenant",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The platform project id."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptchaTaskInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task has finished: ready (solution) or failed (error).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "captcha"
+                  ],
+                  "properties": {
+                    "captcha": {
+                      "$ref": "#/components/schemas/CaptchaTask"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The task is still being solved (state pending).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "captcha"
+                  ],
+                  "properties": {
+                    "captcha": {
+                      "$ref": "#/components/schemas/CaptchaTask"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A field is wrong. Codes: invalid_request (details.field, details.reason).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid service token. Codes: unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Codes: captcha_id_conflict (the id belongs to another task or tenant, or was sent with another body).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Nothing was started and nothing is billable. Codes: captcha_unavailable (details.reason: not_configured, or type_not_offered), captcha_capacity (retry_after_seconds).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/v1/captchas/{id}": {
+      "get": {
+        "operationId": "getCaptchaTask",
+        "summary": "One captcha task: pending, ready with its solution, or failed",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tenant",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The platform project id."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The task has finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "captcha"
+                  ],
+                  "properties": {
+                    "captcha": {
+                      "$ref": "#/components/schemas/CaptchaTask"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "The task is still being solved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "captcha"
+                  ],
+                  "properties": {
+                    "captcha": {
+                      "$ref": "#/components/schemas/CaptchaTask"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad tenant. Codes: invalid_request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid service token. Codes: unauthorized.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found (or another tenant's, or older than 7 days). Codes: not_found.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8031,6 +8235,242 @@
               "null"
             ],
             "maxLength": 64
+          }
+        }
+      },
+      "CaptchaTaskInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type"
+        ],
+        "description": "Which fields a task takes depends on its type; a field of another type is refused (invalid_request).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The platform's id for the task (its fetch_settlements row)."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "recaptcha_v2",
+              "recaptcha_v3",
+              "turnstile"
+            ]
+          },
+          "wait_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120000,
+            "default": 60000,
+            "description": "How long to wait for the task before answering 202."
+          },
+          "user_agent": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "The user agent the caller's crawler sends (recaptcha_v2, recaptcha_v3, turnstile). Left out: a current desktop Chrome."
+          },
+          "website_url": {
+            "type": "string",
+            "maxLength": 2048,
+            "description": "recaptcha_v2, recaptcha_v3, turnstile: the http or https URL of the page the captcha is on (required)."
+          },
+          "site_key": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{10,200}$",
+            "description": "recaptcha_v2, recaptcha_v3, turnstile: the widget's site key (data-sitekey; required)."
+          },
+          "invisible": {
+            "type": "boolean",
+            "description": "recaptcha_v2: the widget is invisible (no checkbox)."
+          },
+          "enterprise": {
+            "type": "boolean",
+            "description": "recaptcha_v2, recaptcha_v3: reCAPTCHA Enterprise."
+          },
+          "enterprise_payload": {
+            "type": "string",
+            "maxLength": 8192,
+            "description": "recaptcha_v2 with enterprise: the widget's data-s value."
+          },
+          "action": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "recaptcha_v2 (enterprise) and recaptcha_v3: the page's action (letters, digits, _ and /). turnstile: the action passed to turnstile.render()."
+          },
+          "api_domain": {
+            "type": "string",
+            "enum": [
+              "google.com",
+              "recaptcha.net"
+            ],
+            "description": "recaptcha_v2, recaptcha_v3: where the page loads reCAPTCHA from."
+          },
+          "min_score": {
+            "type": "number",
+            "enum": [
+              0.3,
+              0.7,
+              0.9
+            ],
+            "default": 0.7,
+            "description": "recaptcha_v3: the score the token should carry."
+          },
+          "data": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "turnstile: the cData passed to turnstile.render() (Cloudflare challenge pages)."
+          },
+          "page_data": {
+            "type": "string",
+            "maxLength": 4096,
+            "description": "turnstile: the chlPageData passed to turnstile.render() (Cloudflare challenge pages)."
+          },
+          "image": {
+            "type": "string",
+            "description": "image: base64 (or a data: URL) of the picture, JPEG, PNG or GIF, at most 100,000 bytes (required)."
+          },
+          "case_sensitive": {
+            "type": "boolean",
+            "description": "image: the answer's case matters."
+          },
+          "numeric": {
+            "type": "string",
+            "enum": [
+              "any",
+              "digits",
+              "letters",
+              "digits_or_letters",
+              "digits_and_letters"
+            ],
+            "description": "image: what the answer is made of."
+          },
+          "math": {
+            "type": "boolean",
+            "description": "image: the picture is a sum to work out."
+          },
+          "phrase": {
+            "type": "boolean",
+            "description": "image: the answer is two or more words."
+          },
+          "min_length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "image: the answer's least length."
+          },
+          "max_length": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "image: the answer's most length."
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 300,
+            "description": "image: what to type, for the person reading the picture (for example: enter the red letters)."
+          }
+        }
+      },
+      "CaptchaTask": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "type",
+          "state",
+          "created_at",
+          "finished_at",
+          "solution",
+          "solution_expired",
+          "error",
+          "billable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "image",
+              "recaptcha_v2",
+              "recaptcha_v3",
+              "turnstile"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "failed"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finished_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "solution": {
+            "description": "While state is ready, for an hour: {token} for recaptcha_v2, recaptcha_v3 and turnstile (turnstile adds user_agent when the token holds only with it), {text} for image.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "token"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string"
+                  },
+                  "user_agent": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "solution_expired": {
+            "type": "boolean",
+            "description": "Ready, but its solution was dropped (an hour after it finished)."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a failed task failed: captcha_unsolvable (the workers could not read it), captcha_timeout, captcha_budget_exhausted (FetchX's captcha spending limits are reached; try later), captcha_account_held, captcha_task_rejected (2Captcha refused the task: usually a wrong site key or URL), captcha_interrupted (the engine restarted), or another captcha_* code."
+          },
+          "billable": {
+            "type": "boolean",
+            "description": "true only for a ready task."
           }
         }
       }

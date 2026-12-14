@@ -7,6 +7,25 @@
   },
   "releases": [
     {
+      "version": "1.33.0",
+      "date": "2026-12-14",
+      "title": "Captchas: solve one your own crawler met",
+      "changes": [
+        {
+          "type": "added",
+          "text": "POST /v1/captchas solves a captcha your own crawler met: send what the page shows (type recaptcha_v2, recaptcha_v3 or turnstile with website_url and site_key, or type image with the picture) and get back solution.token, or solution.text for an image, to send the site. FetchX opens no page and sends nothing to the site. It waits up to 60 seconds and answers 200 once the captcha is ready or failed, else 202 (async: true answers 202 at once). A captcha is charged its price (GET /v1/prices captcha_tasks, 10 credits) only once it is ready; one that fails costs nothing. Feature id captchas."
+        },
+        {
+          "type": "added",
+          "text": "GET /v1/captchas/{id} reads a captcha: 202 while it is being solved, 200 once it is ready or failed. Its solution is kept for an hour."
+        },
+        {
+          "type": "added",
+          "text": "captcha_tasks in GET /v1/prices, captcha_task in GET /v1/usage by_step, and concurrency.captchas in GET /v1/me (20 at once by default; captchas do not count as running requests)."
+        }
+      ]
+    },
+    {
       "version": "1.32.0",
       "date": "2026-12-14",
       "title": "Sessions: keep a chain of requests on one IP",

@@ -27,6 +27,8 @@ The contract is [`openapi.json`](openapi.json); `test/api-contract.test.mjs` hol
 | `GET /v1/browser-sessions/{id}` | `fetch:read` | One session as it stands, or its receipt once it has ended |
 | `DELETE /v1/browser-sessions/{id}` | `fetch:write` | Close it and get its receipt (the same receipt again when already closed) |
 | `POST /v1/browser-sessions/{id}/fill` | `fetch:write` | Type a session secret or the saved login's username or password into a field; the value never reaches the caller |
+| `POST /v1/captchas` | `fetch:write` | Solve a captcha the caller's own crawler met (`recaptcha_v2`, `recaptcha_v3`, `turnstile`, `image`). 200 ready or failed, 202 pending (`async`, or past the 60 s wait) |
+| `GET /v1/captchas/{id}` | `fetch:read` | One captcha: 202 pending, 200 ready (`solution`, kept an hour) or failed (`error`) |
 | `GET /v1/balance` | `usage:read` | Credits available now, reserved, trial and purchased, whether a payment hold is on, and `usd_per_credit` (the pack bought last, else the smallest pack) |
 | `GET /v1/usage` | `usage:read` | Balance and usage for a day, a month or a range, for the project or, with `key_id`, one API key and the keys it was rotated from or to (`keyLineage` in `src/fetch/key-limits.mjs`; charges carry `credit_charges.key_id`) |
 | `GET /v1/me` | any valid key | The calling project (`project_id`, the same after a key is rotated) and key (`key_id`, `key_name`, `key_prefix`, `scopes`), the key's `limits` with what it has used, the project's `concurrency` (`requests` and `browser_sessions`, each `limit` and `running`) and the server's `features` |
@@ -87,6 +89,15 @@ A browser session (`BrowserSessionFront` in `src/fetch/browser-sessions.mjs`) is
 3. **Settle.** A session is settled once, from the engine's receipt (its view with `state: closed`): when `billable` is true (it opened and did not end in `error`) it is charged its price plus residential traffic past what the step includes, never more than was held, at the `browser_session*` step; otherwise the hold is released. It is settled when the caller closes it or reads it after it ended, and every 30 seconds by `reconcile()` (next to the fetch reconciler), which also closes sessions open past their deadline (expiry plus a minute) and settles ones the engine no longer knows as lost (`browser_session_not_started`, free). The receipt is kept with the row, so it outlives the engine's 7 days, and goes with the row after 90 days.
 
 An `idempotency_key` replays the session it started (200) with the same body, secret values aside, and `409 idempotency_conflict` with another; checked under the admission lock, so two creates with one key start one session. Sessions are in `GET /v1/usage` `by_step`, not in its request counts.
+
+## Captchas
+
+A captcha task (`CaptchaFront` in `src/fetch/captchas.mjs`) is a captcha the caller met in its own crawler, solved by the engine from what the page shows (engine contract 1.26, `POST /internal/v1/captchas`; the engine's `docs/captcha.md` has the 2Captcha tasks). FetchX opens no page and sends nothing to the site.
+
+1. **Create.** The platform checks the type and its own fields (`async`, `idempotency_key`, `max_credits`; `id` and `wait_ms` are refused) and passes the rest to the engine, which names a wrong field. Under the admission lock it checks the project's captchas being solved (`captchas.maxPerProject`, 20, or `projects.<id>.maxCaptchas`: 429 with `limit: captchas`), the balance and the key's limits, holds the price (`pricing.captcha_task`, 10) and writes the `fetch_settlements` row (`kind: captcha`) and a `captcha_records` row. Captchas do not count toward the project's running requests. It then sends the task with the platform's id and `wait_ms` 60 s (0 with `async`). A refusal from the engine (or a call that never connected) drops the row and its hold; a lost answer leaves it `create_uncertain`, free unless the same `idempotency_key` sends it again.
+2. **Settle.** Once the engine's task is `ready` (`billable`) it is charged `captcha_task`; `failed` releases the hold. It is settled when the create's wait sees it finish, when a GET finds it finished, or by `reconcile()` (every 30 s, beside the fetch reconciler); a task the engine does not know, or one still pending 10 minutes after it was sent, is settled as `captcha_lost`, free. The record keeps `{state, error, finished_at}`, never the solution, which the engine keeps for an hour.
+
+The answer's `status` follows the settlement, so a failed settlement never shows a solution. `error` is `{code, message}` with what to do next (`ERRORS` in `captchas.mjs`).
 
 ## Estimates
 

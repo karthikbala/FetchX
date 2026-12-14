@@ -36,6 +36,11 @@
 // to refuse a create, or fields that override the new session (state, usage...).
 // `closeSession(id, {reason, billable, wire_bytes, error})` ends one as the
 // engine would (ttl, idle, error...). Two may be open per tenant.
+// Captcha tasks (/internal/v1/captchas) are ready at once with a fake token
+// (an image's text is FAKE1); `captchaScript(input)` may return {refuse:
+// {status, code, details}}, {state: 'failed', error}, or {hold} (a promise the
+// task stays pending on; the create answers 202 when wait_ms passes first).
+// `finishCaptcha(id, fields)` ends a held task as the engine would.
 // test/engine-contract.test.mjs validates what it answers against the contract.
 import Fastify from 'fastify';
 import {createHmac, randomUUID} from 'node:crypto';
@@ -97,7 +102,7 @@ function refusalOf(request) {
 // proven: {host: tier}, cooling: {host: {retry_after_seconds}}, pace: {host: Pace},
 // defaults: {requests, steps}}; a request's planned tiers are plannedFor's.
 export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}, pace = () => ({tier: 'open', max_running: 4, start_gap_ms: 0}),
-  sessionScript = () => ({})} = {}) {
+  sessionScript = () => ({}), captchaScript = () => ({})} = {}) {
   const jobs = new Map();
   // host -> running jobs, and when the last one started.
   const hostRunning = new Map();
@@ -621,6 +626,62 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     return {fill: {secret: body.secret, frame_url: frameUrl}};
   });
 
+  // Captcha tasks (contract 1.26).
+  const captchas = new Map();
+  const CAPTCHA_FIELDS = {image: ['image', 'case_sensitive', 'numeric', 'math', 'phrase', 'min_length', 'max_length', 'comment'],
+    recaptcha_v2: ['website_url', 'site_key', 'invisible', 'enterprise', 'action', 'enterprise_payload', 'api_domain'],
+    recaptcha_v3: ['website_url', 'site_key', 'action', 'min_score', 'enterprise', 'api_domain'],
+    turnstile: ['website_url', 'site_key', 'action', 'data', 'page_data']};
+  const captchaView = task => {
+    const {tenant: _tenant, hash: _hash, ...view} = task;
+    return view;
+  };
+  const finishCaptcha = (id, {state = 'ready', error = null, solution} = {}) => {
+    const task = captchas.get(id);
+    if (!task || task.state !== 'pending') return task ?? null;
+    Object.assign(task, {state, finished_at: new Date().toISOString(), billable: state === 'ready', error: state === 'failed' ? error ?? 'captcha_unsolvable' : null,
+      solution: state === 'ready' ? solution ?? (task.type === 'image' ? {text: 'FAKE1'} : {token: `fake-token-${'x'.repeat(40)}`}) : null});
+    return task;
+  };
+  app.post('/internal/v1/captchas', async (req, reply) => {
+    const tenant = tenantOf(req, reply);
+    if (!tenant) return reply;
+    const body = req.body ?? {};
+    if (!UUID.test(body.id ?? '')) return refuse(reply, 400, 'invalid_request', {field: 'id'});
+    if (!CAPTCHA_FIELDS[body.type]) return refuse(reply, 400, 'invalid_request', {field: 'type'});
+    const extra = Object.keys(body).find(key => !['id', 'type', 'user_agent', 'wait_ms', ...CAPTCHA_FIELDS[body.type]].includes(key));
+    if (extra) return refuse(reply, 400, 'invalid_request', {field: extra, reason: `not a field of a ${body.type} task`});
+    if (body.type === 'image' ? typeof body.image !== 'string' : typeof body.site_key !== 'string' || typeof body.website_url !== 'string') {
+      return refuse(reply, 400, 'invalid_request', {field: body.type === 'image' ? 'image' : typeof body.site_key !== 'string' ? 'site_key' : 'website_url'});
+    }
+    const {id: _id, wait_ms: waitMs = 60_000, ...rest} = body;
+    const hash = canonical(rest);
+    const existing = captchas.get(body.id);
+    if (existing) {
+      if (existing.tenant !== tenant || existing.hash !== hash) return refuse(reply, 409, 'captcha_id_conflict');
+      return reply.code(existing.state === 'pending' ? 202 : 200).send({captcha: captchaView(existing)});
+    }
+    const scripted = captchaScript(body) ?? {};
+    if (scripted.refuse) return refuse(reply, scripted.refuse.status, scripted.refuse.code, scripted.refuse.details);
+    const task = {id: body.id, tenant, hash, type: body.type, state: 'pending', created_at: new Date().toISOString(), finished_at: null,
+      solution: null, solution_expired: false, error: null, billable: false};
+    captchas.set(task.id, task);
+    if (scripted.hold) {
+      scripted.hold.then(() => finishCaptcha(task.id, scripted));
+      await within(scripted.hold, waitMs);
+    } else {
+      finishCaptcha(task.id, scripted);
+    }
+    return reply.code(task.state === 'pending' ? 202 : 200).send({captcha: captchaView(task)});
+  });
+  app.get('/internal/v1/captchas/:id', async (req, reply) => {
+    const tenant = tenantOf(req, reply);
+    if (!tenant) return reply;
+    const task = captchas.get(req.params.id);
+    if (!task || task.tenant !== tenant) return refuse(reply, 404, 'not_found');
+    return reply.code(task.state === 'pending' ? 202 : 200).send({captcha: captchaView(task)});
+  });
+
   app.post('/internal/v1/requests/check', async (req, reply) => {
     const requests = req.body?.requests;
     if (!Array.isArray(requests) || !requests.length || requests.length > 1000) return refuse(reply, 400, 'invalid_request', {field: 'requests'});
@@ -717,5 +778,5 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     return answers;
   }
 
-  return {app, fetchImpl, jobs, outbox, calls, admin, deliver, view, envelope, fake, hostRunning, logins, sessions, closeSession};
+  return {app, fetchImpl, jobs, outbox, calls, admin, deliver, view, envelope, fake, hostRunning, logins, sessions, closeSession, captchas, finishCaptcha};
 }

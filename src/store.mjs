@@ -11,6 +11,7 @@ import {migrateWorkspaces} from './billing/workspaces.mjs';
 import {initFetchFront} from './fetch/front.mjs';
 import {initBatches} from './fetch/batches.mjs';
 import {initBrowserSessions} from './fetch/browser-sessions.mjs';
+import {initCaptchas} from './fetch/captchas.mjs';
 import {initFeedback} from './fetch/feedback.mjs';
 import {initBudgets} from './budgets.mjs';
 import {initStatus} from './status.mjs';
@@ -74,6 +75,7 @@ export class Store {
     await initFetchFront(this.pool);
     await initBatches(this.pool);
     await initBrowserSessions(this.pool);
+    await initCaptchas(this.pool);
     await initFeedback(this.pool);
     await initBudgets(this.pool);
     await initStatus(this.pool);

@@ -19,6 +19,7 @@ import {BatchRunner, BatchService} from './fetch/batches.mjs';
 import {FeedbackService} from './fetch/feedback.mjs';
 import {StudioKits, StudioKnowledge} from './mcp/studio-store.mjs';
 import {BrowserSessionFront, refuseUpgrade} from './fetch/browser-sessions.mjs';
+import {CaptchaFront} from './fetch/captchas.mjs';
 import {registerApi, registerRequestIds, apiError, API_SCOPES, ANY_SCOPE, UNAVAILABLE_RETRY_SECONDS} from './api/v1.mjs';
 import {registerLifecycle} from './api/lifecycle.mjs';
 import {Estimator} from './fetch/estimate.mjs';
@@ -49,6 +50,7 @@ export function createPlatform({store, config, deps = {}}) {
   // Browser sessions callers drive with Playwright: billed once when they end; their WebSocket is carried below.
   platform.browserSessions = new BrowserSessionFront({store, config, ledger: platform.ledger, engine: platform.engine, front: platform.front});
   if (deps.sessionConnect) platform.browserSessions.connect = deps.sessionConnect;
+  platform.captchas = new CaptchaFront({store, config, ledger: platform.ledger, engine: platform.engine});
   // FetchX's MCP server and its OAuth sign-in (config.mcp; tests pass their own metadata fetcher).
   if (mcpSettings(config)?.consentOrigin && platform.controlIdentity) {
     platform.oauth = new ControlOAuth({identity: platform.controlIdentity, config, ...(deps.oauthFetchMetadata ? {fetchMetadata: deps.oauthFetchMetadata} : {})});
@@ -136,7 +138,7 @@ export function server(platform, {stripeFetch, stripeAutoProcess = true} = {}) {
   registerRequestIds(app);
   registerLifecycle(app, {board: platform.board, config});
   registerApi(app, {service: platform.front, ledger: platform.ledger, estimator: platform.estimator, board: platform.board,
-    batches: platform.batches, feedback: platform.feedback, sessions: platform.browserSessions, identity: platform.controlIdentity ?? null});
+    batches: platform.batches, feedback: platform.feedback, sessions: platform.browserSessions, captchas: platform.captchas, identity: platform.controlIdentity ?? null});
   // A browser session's WebSocket (its ws_url): the caller's API key (fetch:write)
   // is checked here, and the connection goes on to the engine without it.
   // A browser session's WebSocket: not a Fastify route, so it gets its request
@@ -206,7 +208,7 @@ async function main() {
   let reconciling = null;
   const reconcile = setInterval(async () => {
     if (reconciling) return;
-    reconciling = Promise.all([platform.front.reconcile(), platform.browserSessions.reconcile()])
+    reconciling = Promise.all([platform.front.reconcile(), platform.browserSessions.reconcile(), platform.captchas.reconcile()])
       .catch(() => process.stderr.write('reconcile_failed\n'));
     try { await reconciling; } finally { reconciling = null; }
   }, 30_000);

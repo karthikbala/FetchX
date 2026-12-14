@@ -4,7 +4,8 @@
 // `board` is the service status (src/status.mjs). Retired and unknown routes,
 // deprecation headers and maintenance are src/api/lifecycle.mjs.
 // `batches` is the BatchService (src/fetch/batches.mjs); `sessions` the
-// BrowserSessionFront (src/fetch/browser-sessions.mjs).
+// BrowserSessionFront (src/fetch/browser-sessions.mjs); `captchas` the
+// CaptchaFront (src/fetch/captchas.mjs).
 //   POST   /v1/fetch                  get a URL
 //   POST   /v1/fetch/:id/next         get the page after request :id's (a new request)
 //   GET    /v1/fetch                  list recent requests
@@ -35,6 +36,8 @@
 //   GET    /v1/browser-sessions/:id   one session, or its receipt once it has ended
 //   DELETE /v1/browser-sessions/:id   close it and get its receipt
 //   POST   /v1/browser-sessions/:id/fill  type a saved login's or a secret's value into a field
+//   POST   /v1/captchas               solve a captcha met in the caller's own crawler (token or text)
+//   GET    /v1/captchas/:id           one captcha task (poll a pending one)
 //   GET    /v1/me                     the project and key making the call (any valid key)
 //   GET    /v1/status                 service status and notices (no API key)
 //   GET    /v1/prices                 the price table and the trial (no API key)
@@ -76,6 +79,7 @@ const MESSAGES = {
   not_stored: 'The request was made with store: false (or secrets), so its content was given once and not kept.',
   secret_not_allowed_here: 'Secrets cannot be sent with this option; error.details.field names it.',
   browser_session_not_found: 'No browser session with that id in this project.',
+  captcha_not_found: 'No captcha task with that id in this project.',
   browser_session_closed: 'The browser session has ended; GET it for its receipt.',
   secret_not_found: 'The session has no secret by that name (error.details.secret).',
   secret_origin_mismatch: 'That frame is not at one of the origins the secret may be typed into.',
@@ -92,7 +96,7 @@ const STATUS = {invalid_request: 400, url_not_allowed: 400, unauthorized: 401, a
   max_credits_too_low: 402, payment_hold: 402, not_found: 404, idempotency_conflict: 409, request_too_large: 413, too_many_requests: 429,
   pending: 409, content_expired: 410, capture_not_found: 404, no_next_page: 409, route_retired: 410, route_not_found: 404, maintenance: 503,
   login_exists: 409, login_limit: 409, not_stored: 410, secret_not_allowed_here: 400,
-  browser_session_not_found: 404, browser_session_closed: 410, secret_not_found: 404, secret_origin_mismatch: 403, secret_insecure: 403,
+  browser_session_not_found: 404, captcha_not_found: 404, browser_session_closed: 410, secret_not_found: 404, secret_origin_mismatch: 403, secret_insecure: 403,
   secret_request_invalid: 400, fill_invalid: 400, fill_frame_not_found: 409, fill_failed: 409, command_timeout: 503, browser_worker_unavailable: 503};
 
 export function apiError(error) {
@@ -190,7 +194,7 @@ export function registerRequestIds(app) {
 }
 
 // app.authenticate(req, scope) sets req.project, req.keyId and req.key ({id, name, prefix, scopes}).
-export function registerApi(app, {service, ledger, estimator, board, batches, feedback, sessions, identity = null}) {
+export function registerApi(app, {service, ledger, estimator, board, batches, feedback, sessions, captchas, identity = null}) {
   const guard = scope => async req => app.authenticate(req, scope);
   app.post('/v1/fetch', {preHandler: guard(API_SCOPES.write)}, async (req, reply) => {
     const view = await service.submit(req.project, req.body, {keyId: req.keyId, requestId: req.id});
@@ -268,6 +272,16 @@ export function registerApi(app, {service, ledger, estimator, board, batches, fe
   app.delete('/v1/browser-sessions/:id', {...idParams, preHandler: guard(API_SCOPES.write)}, req => sessions.close(req.project, req.params.id));
   app.post('/v1/browser-sessions/:id/fill', {...idParams, preHandler: guard(API_SCOPES.write)},
     req => sessions.fill(req.project, req.params.id, req.body));
+  // Captcha tasks (CaptchaFront): charged only once solved. 200 once finished, 202 while solving.
+  app.post('/v1/captchas', {preHandler: guard(API_SCOPES.write)}, async (req, reply) => {
+    const {captcha} = await captchas.create(req.project, req.body, {keyId: req.keyId, requestId: req.id});
+    if (captcha.status === 'pending') reply.header('location', `/v1/captchas/${captcha.id}`);
+    return reply.code(captcha.status === 'pending' ? 202 : 200).send(captcha);
+  });
+  app.get('/v1/captchas/:id', {...idParams, preHandler: guard(API_SCOPES.read)}, async (req, reply) => {
+    const captcha = await captchas.get(req.project, req.params.id);
+    return reply.code(captcha.status === 'pending' ? 202 : 200).send(captcha);
+  });
   app.get('/v1/balance', {preHandler: guard(API_SCOPES.usage)}, req => service.balance(req.project));
   app.get('/v1/usage', {preHandler: guard(API_SCOPES.usage)}, req => usageReport({service, ledger}, req.project, req.query ?? {}));
   // Who is calling: the project (the same after a key is rotated) and this key.
@@ -276,7 +290,8 @@ export function registerApi(app, {service, ledger, estimator, board, batches, fe
     project_id: req.project, key_id: req.key?.id ?? req.keyId ?? null,
     key_name: req.key?.name ?? null, key_prefix: req.key?.prefix ?? null, scopes: req.key?.scopes ?? Object.values(API_SCOPES),
     limits: await service.keyLimits(req.key?.id ?? req.keyId ?? null),
-    concurrency: {...await service.concurrency(req.project), browser_sessions: await sessions.concurrency(req.project)},
+    concurrency: {...await service.concurrency(req.project), browser_sessions: await sessions.concurrency(req.project),
+      captchas: await captchas.concurrency(req.project)},
     features: [...FEATURES]}));
   // A console key revokes itself (one that leaked, or a tool done with its key):
   // any valid key may, whatever its scopes, and its next call is 401. A token
