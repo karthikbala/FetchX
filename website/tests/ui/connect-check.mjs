@@ -62,6 +62,7 @@ try {
   assert.equal(headers['cache-control'], 'no-store');
   assert.equal(headers['referrer-policy'], 'no-referrer');
   assert.match(headers['content-security-policy'], /script-src 'self';/);
+  assert.doesNotMatch(await document.text(), /googletagmanager\.com/, 'Connect must not include Google Tag Manager');
   await expect(page.getByRole('status')).toHaveText(/Open the approval link/);
   assert.equal(calls.length, 0);
   // The link carries the code (verification_uri_complete); it survives signing in.

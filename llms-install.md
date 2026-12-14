@@ -2,7 +2,7 @@
 
 FetchX is a **hosted remote** MCP server. Do not clone this repository to run the server, and do not `npm install` or `pip install` an MCP package for it. Point the client at the endpoint below.
 
-- **Endpoint:** `https://mcp.fetchx.ai/mcp`
+- **Full endpoint:** `https://mcp.fetchx.ai/mcp`
 - **Transport:** Streamable HTTP
 - **Auth:** OAuth 2.1 (preferred) or `Authorization: Bearer fxk_...` via `FETCHX_TOKEN`
 
@@ -17,7 +17,9 @@ These Studio tools work without an account or API key:
 - `coach`
 - `save_recipe`
 
-FetchX page tools (`fetch_page`, `extract_data`, `fetch_many`, `account`, and `estimate`, which is free) need OAuth or an API key and spend workspace credits. Failed fetches are not charged. Every answer ends with `next_step`: when its `owner` is `agent`, the agent makes the call in `resume`; when it is `user`, the agent tells the user `tell_user`, asks `ask_user` with `url`, and waits for their answer.
+The `account` and `estimate` tools need OAuth or an API key and are free. The `fetch_page`, `extract_data` and `fetch_many` tools also need authentication and can use workspace credits when they successfully read or extract pages. Failed pages are free.
+
+Every answer ends with `next_step`: when its `owner` is `agent`, the agent makes the call in `resume`; when it is `user`, the agent tells the user `tell_user`, asks `ask_user` with `url`, and waits for their answer.
 
 ## Preferred: OAuth 2.1
 
@@ -116,9 +118,24 @@ With a key:
 
 ## Verify
 
+### Check the connection without running a tool
+
 1. Reload MCP servers if the client asks.
-2. Ask: "Call `studio_start` and tell me what it returns." Expect a successful free-tool result with no sign-in.
-3. Then ask: "How many FetchX credits do I have left?" Expect `account` after OAuth or with a valid Bearer key.
+2. Check the server URL in your client's MCP settings.
+   - `https://mcp.fetchx.ai/mcp` is the full server. It exposes the four Studio tools, including `studio_start`, and all five FetchX tools.
+   - `https://mcp.fetchx.ai/mcp/read` exposes `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` only.
+3. Ask your agent:
+
+   > List the FetchX tools visible in this client without calling any of them. Is `studio_start` visible? If the list may be filtered, tell me where to check the configured server URL.
+
+Both endpoints expose `extract_data` and `estimate`. If a tool is missing from the visible list, check the URL in settings. Clients can filter the list.
+
+The [Claude Code plugin](plugins/fetchx-studio/README.md) bundles Studio skills, connects to `/mcp/read` and has a one-time local Studio kit setup. To use the full set of remote tools in Claude Code, register `/mcp` separately.
+
+### Run a functional check
+
+1. On the full server, ask: "Call `studio_start` and tell me what it returns." Expect a successful free-tool result with no sign-in.
+2. On either endpoint, ask: "How many FetchX credits do I have left?" Expect `account` after OAuth or with a valid Bearer key.
 
 ## Notes for the installer
 

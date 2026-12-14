@@ -11,6 +11,7 @@ interface Props {
 }
 
 const { page } = Astro.props;
+const navTitle = page.navTitle ?? page.title;
 const reviewedOn = page.reviewed && new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(page.reviewed.date + 'T00:00:00Z'));
 const groups = ['Getting started', 'API reference', 'Guides'];
 const pageHref = (slug: string) => slug ? `/docs/${slug}` : '/docs';
@@ -18,11 +19,16 @@ const pageIndex = docPages.findIndex(item => item.slug === page.slug);
 const previous = docPages[pageIndex - 1];
 const next = docPages[pageIndex + 1];
 const searchEntries = docPages.flatMap(item => [
-  { href: pageHref(item.slug), label: item.title, context: item.group, terms: `${item.title} ${item.description} ${item.endpoint ?? ''}` },
+  {
+    href: pageHref(item.slug),
+    label: item.navTitle ?? item.title,
+    context: item.group,
+    terms: [item.title, item.navTitle, item.seoTitle, item.description, item.seoDescription, item.endpoint].filter(Boolean).join(' '),
+  },
   ...item.sections.map(section => ({
     href: `${pageHref(item.slug)}#${section.id}`,
     label: section.title,
-    context: item.title,
+    context: item.navTitle ?? item.title,
     terms: `${item.title} ${section.title} ${section.blocks.map(block => {
       if (block.kind === 'text' || block.kind === 'note') return block.text;
       if (block.kind === 'table') return block.rows.flat().join(' ');
@@ -32,7 +38,7 @@ const searchEntries = docPages.flatMap(item => [
   })),
 ]);
 ---
-<Layout title={`${page.title} — FetchX API docs`} description={page.description} active="docs" breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'API docs', path: '/docs' }, ...(page.slug ? [{ name: page.title, path: pageHref(page.slug) }] : [])]}>
+<Layout title={page.seoTitle ?? `${page.title} — FetchX API docs`} description={page.seoDescription ?? page.description} active="docs" breadcrumbs={[{ name: 'Home', path: '/' }, { name: 'API docs', path: '/docs' }, ...(page.slug ? [{ name: navTitle, path: pageHref(page.slug) }] : [])]}>
   <link slot="head" rel="alternate" type="text/markdown" href={`/docs/${page.slug || 'quickstart'}.md`} title={`${page.title} as Markdown`}/>
   <div class="docs-shell container">
     <div class="docs-masthead">
@@ -63,7 +69,7 @@ const searchEntries = docPages.flatMap(item => [
                 <ul>{docPages.filter(item => item.group === group).map(item => <li>
                   <a href={pageHref(item.slug)} aria-current={item.slug === page.slug ? 'page' : undefined}>
                     {item.method && <span class:list={['docs-nav-method', { 'is-post': item.method === 'POST' }]}>{item.method}</span>}
-                    <span>{item.title}</span>
+                    <span>{item.navTitle ?? item.title}</span>
                     {item.slug === page.slug && <span class="docs-nav-dot" aria-hidden="true"></span>}
                   </a>
                 </li>)}</ul>
@@ -75,26 +81,45 @@ const searchEntries = docPages.flatMap(item => [
       </aside>
       <article class="docs-article" aria-labelledby="docs-page-title">
         <header class="docs-intro">
-          <p class="docs-breadcrumb">{page.group}<span>/</span><span>{page.title}</span></p>
+          <p class="docs-breadcrumb">{page.group}<span>/</span><span>{navTitle}</span></p>
           <h1 id="docs-page-title">{page.title}</h1>
           <p class="docs-description">{page.description}</p>
           {page.reviewed && <p class="docs-reviewed">Last reviewed <time datetime={page.reviewed.date}>{reviewedOn}</time>, for API {page.reviewed.apiVersion}</p>}
           <a class="docs-inline-link" href={`/docs/${page.slug || 'quickstart'}.md`}>View as Markdown <Icon name="download" size={14}/></a>
           {page.method && page.endpoint && <div class="docs-endpoint"><span class:list={['docs-method', { 'is-post': page.method === 'POST' }]}>{page.method}</span><code>{page.endpoint}</code><span class="docs-endpoint-label">Bearer token</span></div>}
         </header>
-        {page.sections.map(section => <section class="docs-section" id={section.id}>
-          <h2><a href={`#${section.id}`}>{section.title}<span class="docs-heading-anchor" aria-hidden="true">#</span></a></h2>
-          {section.blocks.map((block, index) => <Fragment>
-            {block.kind === 'text' && <p><InlineText text={block.text}/></p>}
-            {block.kind === 'note' && <aside class="docs-note"><Icon name="file" size={18}/><div><h3>{block.title}</h3><p><InlineText text={block.text}/></p></div></aside>}
-            {block.kind === 'code' && <CodeExample id={`${section.id}-${index}`} title={block.title} snippets={block.snippets}/>}
-            {block.kind === 'table' && <div class="docs-table-wrap" role="region" aria-label={`${section.title} reference table`} tabindex="0"><table><thead><tr>{block.headers.map(header => <th scope="col"><InlineText text={header}/></th>)}</tr></thead><tbody>{block.rows.map(row => <tr>{row.map(cell => <td><InlineText text={cell}/></td>)}</tr>)}</tbody></table></div>}
-            {block.kind === 'link' && <a class="docs-inline-link" href={block.href}>{block.label}<Icon name="arrow" size={15}/></a>}
-          </Fragment>)}
-        </section>)}
+        {page.sections.map(section => {
+          const studioTools = page.slug === 'mcp' && section.id === 'tools';
+          const studioConnect = page.slug === 'mcp' && section.id === 'connect';
+
+          return <section class:list={['docs-section', { 'studio-connect': studioConnect }]} id={section.id}>
+            <h2><a href={`#${section.id}`}>{section.title}<span class="docs-heading-anchor" aria-hidden="true">#</span></a></h2>
+            {section.blocks.map((block, index) => <Fragment>
+              {block.kind === 'text' && <p><InlineText text={block.text}/></p>}
+              {block.kind === 'note' && <aside class="docs-note"><Icon name="file" size={18}/><div><h3>{block.title}</h3><p><InlineText text={block.text}/></p></div></aside>}
+              {block.kind === 'code' && <CodeExample id={`${section.id}-${index}`} title={block.title} snippets={block.snippets}/>}
+              {block.kind === 'table' && <div class:list={['docs-table-wrap', { 'studio-tool-table': studioTools }]} role="region" aria-label={`${section.title} reference table`} tabindex={studioTools ? undefined : 0}>
+                <table role={studioTools ? 'table' : undefined} aria-label={studioTools ? 'FetchX Studio tools' : undefined}>
+                  <thead role={studioTools ? 'rowgroup' : undefined}>
+                    <tr role={studioTools ? 'row' : undefined}>{block.headers.map((header, column) =>
+                      <th scope="col" role={studioTools ? 'columnheader' : undefined} id={studioTools ? 'studio-tool-column-' + column : undefined}><InlineText text={header}/></th>
+                    )}</tr>
+                  </thead>
+                  <tbody role={studioTools ? 'rowgroup' : undefined}>
+                    {block.rows.map((row, rowIndex) => <tr role={studioTools ? 'row' : undefined}>{row.map((cell, column) => studioTools && column === 0
+                      ? <th scope="row" role="rowheader" id={'studio-tool-row-' + rowIndex}><InlineText text={cell}/></th>
+                      : <td role={studioTools ? 'cell' : undefined} headers={studioTools ? 'studio-tool-row-' + rowIndex + ' studio-tool-column-' + column : undefined}><InlineText text={cell}/></td>
+                    )}</tr>)}
+                  </tbody>
+                </table>
+              </div>}
+              {block.kind === 'link' && <a class="docs-inline-link" href={block.href}>{block.label}<Icon name="arrow" size={15}/></a>}
+            </Fragment>)}
+          </section>;
+        })}
         <nav class="docs-pagination" aria-label="Documentation pages">
-          {previous ? <a href={pageHref(previous.slug)}><span>Previous</span><strong><span aria-hidden="true">←</span> {previous.title}</strong></a> : <span></span>}
-          {next && <a href={pageHref(next.slug)}><span>Next</span><strong>{next.title} <span aria-hidden="true">→</span></strong></a>}
+          {previous ? <a href={pageHref(previous.slug)}><span>Previous</span><strong><span aria-hidden="true">←</span> {previous.navTitle ?? previous.title}</strong></a> : <span></span>}
+          {next && <a href={pageHref(next.slug)}><span>Next</span><strong>{next.navTitle ?? next.title} <span aria-hidden="true">→</span></strong></a>}
         </nav>
         <p class="docs-version-note">Examples use reserved example domains and placeholder keys.</p>
       </article>
@@ -106,3 +131,85 @@ const searchEntries = docPages.flatMap(item => [
   </div>
   <script>import '../../scripts/docs';</script>
 </Layout>
+
+<style>
+  .studio-connect > .docs-inline-link {
+    min-height: 36px;
+    margin-block: 0;
+    margin-inline-end: 18px;
+  }
+
+  @media (max-width: 540px) {
+    .studio-connect {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 12px;
+    }
+
+    .studio-connect > :not(.docs-inline-link) { grid-column: 1 / -1; }
+
+    .studio-connect > .docs-inline-link {
+      min-height: 44px;
+      margin: 0;
+    }
+  }
+
+  .studio-tool-table { container: studio-tools / inline-size; }
+
+  .studio-tool-table table {
+    table-layout: fixed;
+    min-width: 0;
+  }
+
+  .docs-table-wrap.studio-tool-table :is(th, td) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .studio-tool-table thead th:first-child { width: 8.25rem; }
+  .studio-tool-table thead th:nth-child(2) { width: 5.75rem; }
+  .studio-tool-table thead th:nth-child(3) { width: 23%; }
+
+  .studio-tool-table tbody th {
+    vertical-align: top;
+    padding: 13px;
+    border-top: 1px solid var(--line);
+    background: transparent;
+    font-size: inherit;
+    text-align: left;
+  }
+
+  @container studio-tools (max-width: 34rem) {
+    .studio-tool-table :is(table, thead, tbody) { display: block; }
+
+    .studio-tool-table tr {
+      display: grid;
+      grid-template-columns: minmax(0, 7.75rem) minmax(0, 5rem) minmax(0, 1fr);
+    }
+
+    .studio-tool-table tbody tr { border-top: 1px solid var(--line); }
+
+    .studio-tool-table thead th:nth-child(n) { width: auto; }
+
+    .studio-tool-table thead th:last-child {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      padding: 0;
+      white-space: nowrap;
+    }
+
+    .studio-tool-table tr > :is(th, td) {
+      padding: 9px 10px;
+      border-top: 0;
+      line-height: 1.65;
+    }
+
+    .studio-tool-table td:last-child {
+      grid-column: 1 / -1;
+      padding-top: 0;
+    }
+  }
+</style>

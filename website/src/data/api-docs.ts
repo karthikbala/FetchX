@@ -29,6 +29,9 @@ export type DocPage = {
   slug: string;
   title: string;
   description: string;
+  navTitle?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   group: 'Getting started' | 'API reference' | 'Guides';
   method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   endpoint?: string;
@@ -273,9 +276,9 @@ export const docPages: DocPage[] = [
         id: 'choose',
         title: 'Choose how to connect',
         blocks: [
-          { kind: 'text', text: 'Both ways spend the same workspace credits, and only a page FetchX gets is charged.' },
+          { kind: 'text', text: 'Both connections use workspace credits for successful hosted fetches. Studio’s local tools, `account` and `estimate` use no credits.' },
           { kind: 'table', headers: ['When', 'Use'], rows: [
-            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (what a job would cost and whether it fits, free), plus free tools that build a crawler on the user’s computer. The user signs in the first time a tool needs FetchX. Every answer ends with `next_step`: when `next_step.owner` is `agent`, make the call in `next_step.resume`; when it is `user`, tell the user `next_step.tell_user`, ask `next_step.ask_user` with its `next_step.url`, and wait for their answer. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
+            ['The agent reads pages for the user in its own chat, and supports MCP', 'FetchX Studio’s MCP server at `' + mcpUrl + '`: `fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate` (what a job would cost and whether it fits), plus local crawler-building tools for agents that can run commands. Sign in through FetchX Connect when the client prompts you. Every answer ends with `next_step`: when `next_step.owner` is `agent`, make the call in `next_step.resume`; when it is `user`, tell the user `next_step.tell_user`, ask `next_step.ask_user` with its `next_step.url`, and wait for their answer. Claude Code, Codex, Cursor, Gemini CLI, Cline, Claude and ChatGPT connect as the MCP page shows.'],
             ['The agent writes code that calls FetchX (a script, a crawler, an app)', 'The API with a key from Connect: steps 1 to 3 below. In Python, the SDK (`pip install fetchx-sdk`) waits, resends safely and caps spending for you.'],
           ] },
           { kind: 'link', label: 'Connect an MCP client', href: '/docs/mcp' },
@@ -340,37 +343,88 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
   },
   {
     slug: 'mcp',
-    title: 'MCP server (FetchX Studio)',
-    description: 'Connect Claude, ChatGPT, Claude Code, Codex or another MCP client to FetchX Studio: build web crawlers for free, and sign in to FetchX only when a site needs it to read pages, read pages into JSON and fetch many pages.',
+    title: 'Connect FetchX Studio to your AI agent',
+    description: 'Use FetchX Studio to read a page or extract records as JSON. If your agent can run commands on your computer, it can also build a reusable crawler.',
+    navTitle: 'FetchX Studio (MCP)',
+    seoTitle: 'FetchX Studio | Web Scraping MCP Server for AI Agents',
+    seoDescription: 'Set up FetchX Studio in Codex, Claude Code, ChatGPT or Cursor. Check your MCP connection and see which tools use credits.',
     group: 'Getting started',
     sections: [
       {
         id: 'overview',
         title: 'What it does',
         blocks: [
-          { kind: 'text', text: 'FetchX serves FetchX Studio as an MCP server at `' + mcpUrl + '` (streamable HTTP). Studio’s tools build web crawlers: an agent that can run commands on your computer (Claude Code, Codex, Cowork) gets the Studio kit, which builds and verifies the crawler there, from your own connection, for free. They need no sign-in.' },
-          { kind: 'text', text: 'FetchX’s tools read pages through FetchX, so they spend your workspace’s credits. The first time one is used, your agent asks you to sign in to FetchX with OAuth: you approve it once on FetchX’s Connect page, and it gets its own project in your workspace, spending your workspace’s credits within any daily or monthly limit you set there. Nothing to copy or paste.' },
-          { kind: 'text', text: 'Every tool call is a normal FetchX request: charged only when it gets the page, at the price of the step that got it, and listed in the app’s project in the console. Revoke the app’s key in the console to disconnect it.' },
-          { kind: 'text', text: 'Listed in the Official MCP Registry as `ai.fetchx/fetchx-studio`, and on Glama.' },
-          { kind: 'link', label: 'FetchX Studio on Glama', href: 'https://glama.ai/mcp/connectors/ai.fetchx/fetchx-studio' },
+          { kind: 'text', text: 'FetchX Studio is a hosted Model Context Protocol (MCP) server over Streamable HTTP. The Studio kit checks local crawler results against the source page.' },
         ],
       },
       {
         id: 'connect',
         title: 'Connect your agent',
         blocks: [
-          { kind: 'code', title: 'Claude Code', snippets: [{ label: 'Plugin', language: 'text', code: '/plugin install fetchx-studio --marketplace karthikbala/FetchX' }, { label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
-          { kind: 'text', text: 'The plugin adds Studio’s skills too: building a crawler, fixing one that broke, and reading pages once. They carry the whole method (the questions to ask, the cheapest-route ladder, recipes and sites that need FetchX), so the agent follows it without being told. It connects to `' + mcpReadUrl + '`, and the Studio kit it builds crawlers with is a one-time setup step in its README, pinned to a version and checksum.' },
-          { kind: 'link', label: 'The plugin’s source on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
-          { kind: 'text', text: 'Claude Code asks you to sign in the first time a FetchX tool needs it (run `/mcp` and choose fetchx). In Claude or ChatGPT, add a custom connector with the same URL; a FetchX tool shows a Connect button the first time it needs your account. Other clients that support MCP authorization (OAuth 2.1 with PKCE, Client ID Metadata Documents or dynamic registration) connect the same way.' },
-          { kind: 'code', title: 'Other coding agents', snippets: [
-            { label: 'Codex', language: 'bash', code: 'codex mcp add fetchx --url ' + mcpUrl + '\ncodex mcp login fetchx' },
-            { label: 'Gemini CLI', language: 'bash', code: 'gemini extensions install https://github.com/karthikbala/FetchX' },
-          ] },
-          { kind: 'text', text: 'Codex signs in with `codex mcp login fetchx` (add `--no-browser` on a machine without one). The Gemini CLI extension adds the server and a short guide to FetchX’s tools. In Cursor, install the FetchX Studio plugin from the marketplace, or add an MCP server with the URL. In Cline, add a remote `streamableHttp` server with the URL; Cline then asks you to sign in.' },
+          { kind: 'link', label: 'Codex', href: '/docs/mcp#codex' },
+          { kind: 'link', label: 'Claude Code', href: '/docs/mcp#claude-code' },
+          { kind: 'link', label: 'ChatGPT', href: '/docs/mcp#chatgpt' },
+          { kind: 'link', label: 'Cursor', href: '/docs/mcp#cursor' },
+          { kind: 'text', text: '`' + mcpUrl + '` is the full server. It offers nine tools, including `studio_start` and the other crawler-building tools.' },
+          { kind: 'text', text: '`' + mcpReadUrl + '` is the reading endpoint. It offers five tools for hosted reads, account details and estimates.' },
+          { kind: 'text', text: 'A plugin can bundle skills and configure a server for you. You can also register the remote server directly to use its tools.' },
+          { kind: 'note', title: 'Prompt to check your connection without using credits', text: '“List the FetchX tools visible in this client without calling any of them. Is `studio_start` visible? If the list may be filtered, tell me where to check the configured server URL.”' },
+          { kind: 'text', text: 'Listing tools fetches no pages. Both endpoints list `extract_data` and `estimate`. If `studio_start` is missing, check the configured server URL before changing your setup. The client may have filtered it out.' },
+        ],
+      },
+      {
+        id: 'codex',
+        title: 'Codex',
+        blocks: [
+          { kind: 'code', title: 'Add the server and sign in', snippets: [{ label: 'Shell', language: 'bash', code: 'codex mcp add fetchx --url ' + mcpUrl + '\ncodex mcp login fetchx' }] },
+          { kind: 'text', text: 'Add `--no-browser` to the login command on a machine without a browser.' },
+        ],
+      },
+      {
+        id: 'claude-code',
+        title: 'Claude Code',
+        blocks: [
+          { kind: 'text', text: 'The plugin adds skills for building and fixing crawlers and reading pages. It configures `/mcp/read` as `fetchx-studio`. For local crawler building with the plugin, follow the one-time Studio kit setup in its README.' },
+          { kind: 'code', title: 'Install the plugin or add the full server', snippets: [{ label: 'Plugin', language: 'text', code: '/plugin install fetchx-studio --marketplace karthikbala/FetchX' }, { label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl }] },
+          { kind: 'text', text: 'The shell command registers the full server as `fetchx`. To sign in, run `/mcp` and select the server you configured.' },
+          { kind: 'link', label: 'Claude Code plugin and Studio kit setup', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
+        ],
+      },
+      {
+        id: 'chatgpt',
+        title: 'ChatGPT',
+        blocks: [
+          { kind: 'text', text: 'If your workspace allows custom MCP servers, open Plugins → + → Add custom MCP server in ChatGPT on the web. Name it FetchX Studio, enter `' + mcpUrl + '` under Connection, and choose OAuth.' },
+          { kind: 'text', text: 'Review the requested access and the discovered tools. Look for `studio_start` and confirm the full URL under Connection. Use Connect to sign in when prompted.' },
+          { kind: 'link', label: 'ChatGPT availability and setup options', href: 'https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt' },
+        ],
+      },
+      {
+        id: 'cursor',
+        title: 'Cursor',
+        blocks: [
+          { kind: 'text', text: 'Install FetchX Studio from Customize → Marketplace, or add the full server to your project’s `.cursor/mcp.json`. If the file already lists servers, add the `fetchx` entry under `mcpServers`.' },
+          { kind: 'code', title: 'Project MCP settings', snippets: [{ label: 'JSON', language: 'json', code: json({ mcpServers: { fetchx: { url: mcpUrl } } }) }] },
+          { kind: 'text', text: 'Check that FetchX is enabled in Cursor’s MCP settings and look for `studio_start` in its tools. For a manual setup, confirm the URL in `.cursor/mcp.json`.' },
+        ],
+      },
+      {
+        id: 'other-clients',
+        title: 'Other clients',
+        blocks: [
+          { kind: 'text', text: 'In Claude.ai, Claude Desktop and Cowork, the FetchX Studio connector in the directory uses `' + mcpReadUrl + '`. You can add a custom connector with the full server URL for the Studio tools. Cowork can also use the local Studio kit when it can run commands.' },
+          { kind: 'code', title: 'Install the Gemini CLI extension', snippets: [{ label: 'Shell', language: 'bash', code: 'gemini extensions install https://github.com/karthikbala/FetchX' }] },
+          { kind: 'text', text: 'The Gemini CLI extension adds the server and a short guide to the tools. In Cline, add a remote `streamableHttp` server with the full server URL, then sign in when prompted.' },
           { kind: 'link', label: 'Install notes for Cline and other agents', href: 'https://github.com/karthikbala/FetchX/blob/main/llms-install.md' },
-          { kind: 'text', text: 'FetchX Studio’s listing in Claude’s connector directory connects to `' + mcpReadUrl + '`: the same server and sign-in with only FetchX’s page-reading tools (`fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`). Add `' + mcpUrl + '` instead for Studio’s crawler-building tools as well.' },
-          { kind: 'text', text: 'A client without OAuth can send an API key instead: `Authorization: Bearer fxk_...`. Give it a key with a daily credit limit, so an agent can’t spend more than you planned.' },
+        ],
+      },
+      {
+        id: 'credentials',
+        title: 'Sign-in and API keys',
+        blocks: [
+          { kind: 'text', text: 'Sign in through FetchX Connect to use the tools that access your workspace. Depending on the client, you can sign in during setup or when a tool first needs your account. OAuth 2.1 clients use PKCE and either Client ID Metadata Documents or dynamic registration.' },
+          { kind: 'text', text: 'When you approve the connection in FetchX Connect, you can set daily and monthly credit limits. The console shows requests in the connection’s project. Revoke its key there to disconnect.' },
+          { kind: 'text', text: 'A client without OAuth can use a project API key from the FetchX console or Connect. Store the key in `FETCHX_TOKEN` and send it as an Authorization bearer token. Set a daily credit limit on the key and keep it out of chat.' },
           { kind: 'code', title: 'With an API key', snippets: [{ label: 'Shell', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl + ' \\\n  --header "Authorization: Bearer $FETCHX_TOKEN"' }] },
         ],
       },
@@ -378,17 +432,19 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         id: 'tools',
         title: 'Tools',
         blocks: [
-          { kind: 'table', headers: ['Tool', 'What it does', 'Cost'], rows: [
-            ['`studio_start`', 'The Studio kit: one Python file, run with uv on your computer, that builds a crawler from the data you describe, verifies it against values you can see on a real page, and writes a crawler that runs without an LLM.', 'Free, no sign-in'],
-            ['`site_blocked`', 'For a site that needs FetchX to get the data: why, the free options left, what FetchX would cost, and what already worked there.', 'Free, no sign-in'],
-            ['`coach`', 'The next step on a site that needs FetchX, after a kit step through FetchX.', 'Free, no sign-in'],
-            ['`save_recipe`', 'Shares a recipe that worked on a site that needs FetchX (without your own values, cookies or secrets) so the next user of that site starts from it.', 'Free, no sign-in'],
-            ['`fetch_page`', 'One page as markdown, text, html, links or a screenshot. A long page comes in parts (`fetch_id` and `offset`); one still loading comes back pending with its `fetch_id`.', 'As POST /v1/fetch; reading a result again is free'],
-            ['`extract_data`', 'A page read into JSON: field names, `{name: description}`, or a JSON schema; `many` reads every record on a list page. Values the page does not show are null, never guessed.', 'The step plus extraction (10 credits per started 25,000 tokens)'],
-            ['`fetch_many`', 'Up to 100 URLs as one batch, paced per site; read the finished pages with `batch_id` and `cursor`.', 'Per page, as fetch_page'],
-            ['`account`', 'The workspace balance, the app’s credit limits and what is left, and the prices.', 'Free'],
-            ['`estimate`', 'Before a job of many pages: what it would cost per page and in all (from what pages on the same site took recently), whether it fits the balance and the app’s daily and monthly limits, and the suggested way to collect it (read now, or a crawler). Nothing is fetched.', 'Free'],
+          { kind: 'text', text: 'The four Studio tools are free and need no sign-in. Of the tools that need your FetchX account, `account` and `estimate` are free. Hosted reads and extraction use workspace credits for successful fetches.' },
+          { kind: 'table', headers: ['Tool', 'Sign-in', 'Cost', 'What it does'], rows: [
+            ['`studio_start`', 'None', 'Free', 'Returns a link and checksum for the Studio kit, a Python file you run locally with uv. The kit checks results against the page and writes a crawler that runs without an LLM.'],
+            ['`site_blocked`', 'None', 'Free', 'For a site that needs FetchX to get the data: why, the free options left, what FetchX would cost, and what already worked there.'],
+            ['`coach`', 'None', 'Free', 'The next step on a site that needs FetchX, after a kit step through FetchX.'],
+            ['`save_recipe`', 'None', 'Free', 'Shares a recipe that worked on a site that needs FetchX (without your own values, cookies or secrets) so the next user of that site starts from it.'],
+            ['`fetch_page`', 'Required', 'Fetch credits', 'One page as Markdown, text, HTML, links or a screenshot. Read a long result in parts with `fetch_id` and `offset`, or check a pending result with `fetch_id`.'],
+            ['`extract_data`', 'Required', 'Fetch + extraction credits', 'Extracts fields into JSON by name, with descriptions, or with a JSON schema. Use `many` for records on a list page. Missing values return null.'],
+            ['`fetch_many`', 'Required', 'Fetch credits per page', 'Fetches up to 100 URLs as a batch, paced per site. Read the finished pages with `batch_id` and `cursor`.'],
+            ['`account`', 'Required', 'Free', 'Shows the workspace balance, the connection’s credit limits and remaining allowance, and current prices.'],
+            ['`estimate`', 'Required', 'Free', 'Estimates the cost of a job, checks it against the balance and credit limits, and suggests a way to collect the pages. It fetches nothing.'],
           ] },
+          { kind: 'text', text: 'Extraction adds 10 credits for every 25,000 tokens of page text read, rounded up. Polling or reading existing fetch and batch results is free.' },
           { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
           { kind: 'text', text: 'Every answer of FetchX’s tools ends with `next_step`: the `action` that comes next and its `owner`. When the owner is `agent`, the agent makes the call in `resume` (a tool and its arguments, or the same call with a `change`) by itself. When it is `user`, the agent tells you `tell_user`, asks you `ask_user` and waits: `url` is the FetchX page to do it on, such as the app’s key with a new daily limit filled in for you to save, or the credits page with the smallest pack that covers the job picked. In ChatGPT and Codex, `url` opens your FetchX account page instead.' },
           { kind: 'text', text: 'In Claude and ChatGPT, `extract_data` shows its records as a card in the chat (an MCP App): the records as a table with their cost and the fields the page did not show, links that open in your browser, Copy as CSV, and a button that asks the assistant to build a crawler for the page. The card loads nothing from the network.' },
@@ -399,6 +455,8 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         title: 'Protocol details',
         blocks: [
           { kind: 'text', text: 'Protocol versions 2026-07-28 (with `server/discover`) and 2025-03-26 to 2025-11-25 (with `initialize`). Answers are JSON; there are no sessions or event streams. Connecting, listing tools and Studio’s tools need no token. A FetchX tool called without one answers `401` with `WWW-Authenticate` naming `https://mcp.fetchx.ai/.well-known/oauth-protected-resource/mcp` (`…/mcp/read` at `/mcp/read`), and the authorization server’s metadata is at `https://mcp.fetchx.ai/.well-known/oauth-authorization-server`; ChatGPT, which starts account linking from a tool result, gets an `isError` result whose `_meta[\"mcp/www_authenticate\"]` carries the same challenge. A token that is sent and not valid always gets `401`. Access tokens last an hour and work only at `/mcp` and `/mcp/read`; refresh tokens rotate on each use.' },
+          { kind: 'text', text: 'FetchX Studio is listed in the Official MCP Registry as `ai.fetchx/fetchx-studio`, and on Glama.' },
+          { kind: 'link', label: 'FetchX Studio on Glama', href: 'https://glama.ai/mcp/connectors/ai.fetchx/fetchx-studio' },
         ],
       },
     ],
