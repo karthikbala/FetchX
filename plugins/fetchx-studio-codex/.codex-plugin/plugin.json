@@ -1,0 +1,45 @@
+{
+  "name": "fetchx-studio",
+  "version": "1.0.0",
+  "description": "FetchX Studio's skills for Codex: build a web crawler from the data you describe, fix one that broke, and read pages once. The skills use FetchX's MCP server at https://mcp.fetchx.ai/mcp, which you add once with `codex mcp add fetchx --url https://mcp.fetchx.ai/mcp`.",
+  "author": {
+    "name": "FetchX",
+    "email": "hello@fetchx.ai",
+    "url": "https://fetchx.ai"
+  },
+  "homepage": "https://fetchx.ai/docs/mcp#codex",
+  "repository": "https://github.com/karthikbala/FetchX",
+  "license": "MIT",
+  "keywords": [
+    "web-scraping",
+    "crawler",
+    "scraper",
+    "data-extraction",
+    "web-data",
+    "mcp",
+    "fetchx"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "FetchX Studio",
+    "shortDescription": "Build web crawlers easily",
+    "longDescription": "FetchX Studio helps Codex build a web crawler with you. Say what data you want and from which site. Studio asks what one record is, which fields you need and two or three values you can see on a real page, then finds the most direct way to get the data from your own connection and checks the records against your values. The crawler it writes runs again with no AI. FetchX is needed only when a site needs it to get the data, and Studio asks before anything is connected.\n\nThese are the skills. The tools come from FetchX's MCP server, added once with: codex mcp add fetchx --url https://mcp.fetchx.ai/mcp",
+    "developerName": "FetchX",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "websiteURL": "https://fetchx.ai",
+    "privacyPolicyURL": "https://fetchx.ai/privacy",
+    "termsOfServiceURL": "https://fetchx.ai/terms",
+    "defaultPrompt": [
+      "Build a crawler that collects every product name, price and link from a store's category pages",
+      "Read this page into JSON with the title, price and rating of each item",
+      "My crawler stopped returning records. Help me find out why and fix it."
+    ],
+    "brandColor": "#17211C",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/icon.png"
+  }
+}

@@ -45,29 +45,30 @@ for (const group of document.querySelectorAll<HTMLElement>('[data-mkt-tabs]')) {
   });
 }
 
-const agentPrompt = document.querySelector<HTMLElement>('[data-agent-prompt]');
-const agentCopy = document.querySelector<HTMLButtonElement>('[data-agent-copy]');
-const agentCopyStatus = document.querySelector<HTMLElement>('[data-agent-copy-status]');
-
-if (agentPrompt && agentCopy && agentCopyStatus) {
-  agentCopy.hidden = false;
+// Copy buttons for prompts a visitor pastes into their agent (components/marketing/PromptCopy.astro).
+for (const group of document.querySelectorAll<HTMLElement>('[data-prompt-copy]')) {
+  const prompt = group.querySelector<HTMLElement>('[data-prompt-text]');
+  const button = group.querySelector<HTMLButtonElement>('[data-prompt-copy-button]');
+  const status = group.querySelector<HTMLElement>('[data-prompt-copy-status]');
+  if (!prompt || !button || !status) continue;
+  button.hidden = false;
   let reset: ReturnType<typeof setTimeout> | undefined;
-  agentCopy.addEventListener('click', async () => {
+  button.addEventListener('click', async () => {
     clearTimeout(reset);
     try {
-      await navigator.clipboard.writeText(agentPrompt.textContent ?? '');
-      agentCopyStatus.textContent = 'Copied to clipboard.';
-      reset = setTimeout(() => { agentCopyStatus.textContent = ''; }, 3000);
+      await navigator.clipboard.writeText(prompt.textContent ?? '');
+      status.textContent = 'Copied to clipboard.';
+      reset = setTimeout(() => { status.textContent = ''; }, 3000);
     } catch {
       const selection = window.getSelection();
       if (selection) {
         const range = document.createRange();
-        range.selectNodeContents(agentPrompt);
+        range.selectNodeContents(prompt);
         selection.removeAllRanges();
         selection.addRange(range);
-        agentCopyStatus.textContent = 'Prompt selected. Use your device’s copy command.';
+        status.textContent = 'Prompt selected. Use your device’s copy command.';
       } else {
-        agentCopyStatus.textContent = 'Select and copy the prompt manually.';
+        status.textContent = 'Select and copy the prompt manually.';
       }
     }
   });

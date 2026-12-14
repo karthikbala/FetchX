@@ -1,0 +1,57 @@
+---
+// "Install FetchX Studio" invitation: the copy and prompt come from data/studio-install.ts, which the docs and
+// the README share. The prompt only sets Studio up; it never asks for a fetch.
+import PromptCopy from './PromptCopy.astro';
+import { studioGuideMarkdownPath, studioInstallLabel, studioInstallPath, studioInstallPrompt, studioInvitation } from '../../data/studio-install';
+
+const clients = [
+  ['Codex', '/docs/mcp#codex'],
+  ['Claude Code', '/docs/mcp#claude-code'],
+  ['ChatGPT and Claude', '/docs/mcp#chat-apps'],
+  ['Cursor', '/docs/mcp#cursor'],
+  ['Gemini CLI', '/docs/mcp#gemini-cli'],
+  ['Other MCP clients', '/docs/mcp#other-clients'],
+];
+---
+<section class="mkt-container studio-install" id="studio-install" aria-labelledby="studio-install-title">
+  <div class="studio-intro">
+    <p class="mkt-eyebrow"><span class="mkt-dot"></span> FETCHX STUDIO · MCP</p>
+    <h2 id="studio-install-title">{studioInvitation.title}</h2>
+    <p>{studioInvitation.text}</p>
+  </div>
+
+  <ul class="studio-clients" role="list" aria-label="Setup steps by client">
+    {clients.map(([label, href]) => <li><a href={href}>{label}</a></li>)}
+  </ul>
+
+  <PromptCopy label="PROMPT FOR MY AGENT" prompt={studioInstallPrompt} button="Copy prompt for my agent" links={[
+    { href: studioInstallPath, label: studioInstallLabel },
+    { href: studioGuideMarkdownPath, label: 'Setup guide for agents (Markdown)', icon: 'file' },
+  ]}/>
+</section>
+
+<style>
+  .studio-install {
+    margin-top: clamp(22px, 3vw, 40px);
+    padding: clamp(20px, 3.7vw, 52px);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: radial-gradient(ellipse at top left, #c7f36b0d, transparent 60%), #0c151c;
+  }
+  .studio-intro .mkt-eyebrow { color: var(--cyan); margin-bottom: 15px; }
+  .studio-intro h2 { font-size: clamp(28px, 3.4vw, 44px); }
+  .studio-intro > p:last-child { color: var(--muted); font-size: 14px; line-height: 1.7; margin-top: 12px; max-width: 720px; }
+  .studio-clients { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin-block: 22px 16px; padding: 0; }
+  .studio-clients a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 34px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    background: #101a22;
+    color: var(--ink);
+    font-size: 12px;
+  }
+  .studio-clients a:hover, .studio-clients a:focus-visible { border-color: #536b7e; }
+</style>

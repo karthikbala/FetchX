@@ -1,0 +1,64 @@
+---
+// A prompt a visitor copies into their agent, with a copy button (shown once the script runs) and links.
+// The text stays selectable without JavaScript. src/scripts/marketing.ts wires every [data-prompt-copy].
+import Icon from '../Icon.astro';
+
+interface Props {
+  label: string;
+  prompt: string;
+  button: string;
+  links: { href: string; label: string; icon?: 'arrow' | 'file' }[];
+}
+const { label, prompt, button, links } = Astro.props;
+---
+<div class="prompt-copy" data-prompt-copy>
+  <div class="prompt-box">
+    <p class="prompt-label"><Icon name="code" size={16}/> {label}</p>
+    <div class="prompt-row">
+      <code data-prompt-text>{prompt}</code>
+      <button class="mkt-button mkt-button-primary prompt-copy-button" type="button" data-prompt-copy-button hidden>
+        <Icon name="copy" size={17}/> {button}
+      </button>
+    </div>
+  </div>
+  <div class="prompt-footer">
+    <div class="prompt-links">
+      {links.map(link => <a class="mkt-text-link" href={link.href}>
+        {link.icon === 'file' && <Icon name="file" size={15}/>}{link.label}{link.icon !== 'file' && <Icon name="arrow" size={15}/>}
+      </a>)}
+    </div>
+    <p class="prompt-status" data-prompt-copy-status role="status"></p>
+  </div>
+</div>
+
+<style>
+  .prompt-box { border: 1px solid #c7f36b40; border-radius: 5px; background: #080e14; }
+  .prompt-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 17px;
+    border-bottom: 1px solid var(--line);
+    color: var(--cyan);
+    font: 10px/1.6 var(--mono);
+    letter-spacing: .08em;
+  }
+  .prompt-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 20px;
+    padding: 17px;
+  }
+  .prompt-row code { color: var(--ink); font: 13px/1.75 var(--mono); overflow-wrap: anywhere; user-select: text; }
+  .prompt-copy-button { min-height: 44px; gap: 9px; padding: 10px 15px; white-space: nowrap; }
+  .prompt-footer, .prompt-links { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 18px; }
+  .prompt-footer { justify-content: space-between; margin-top: 8px; }
+  .prompt-links .mkt-text-link { gap: 7px; min-height: 34px; }
+  .prompt-status { color: var(--lime); font-size: 12px; }
+  @media (max-width: 690px) {
+    .prompt-row { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 14px; }
+    .prompt-label { padding-inline: 14px; }
+    .prompt-copy-button { justify-self: start; }
+  }
+</style>
