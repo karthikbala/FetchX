@@ -24,6 +24,9 @@ export const CAPTCHA_LIMITS = Object.freeze({
   // When a task still pending is settled as failed by reconcile(): the engine's
   // solves end within 3 minutes.
   deadlineMs: 600_000,
+  // A task the engine does not know is lost only once its create can no longer
+  // reach it: the create's own timeout is its wait (60 s at most) plus 30 s.
+  createGraceMs: 120_000,
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // What a failed task says, and what to do next. Every failed task is free.
@@ -130,29 +133,27 @@ export class CaptchaFront {
     });
     if (existing) {
       if (existing.input_hash !== input.hash) throw new GatewayError('idempotency_conflict', 409);
-      // Its first answer was lost: send it again (the engine answers the same
-      // id and body with that task), and the caller has it now.
-      if (existing.status === 'pending' && existing.error_code === 'create_uncertain') {
-        await this.#send(project, existing.id, input, {fresh: false});
-      }
+      // The key's task, read as it stands. One whose create's answer was lost is
+      // never sent again: get() finds it at the engine (the caller has it now),
+      // or settles it as lost, free, once its create can no longer arrive.
       return {captcha: await this.get(project, existing.id), created: false};
     }
-    const task = await this.#send(project, id, input, {fresh: true});
+    const task = await this.#send(project, id, input);
     if (task.state !== 'pending') await this.#settle(project, id, task);
     return {captcha: this.#view(task, await this.#record(project, id)), created: true};
   }
 
-  // Sends a task to the engine with the platform's id. One the engine refused,
-  // or never got, is dropped with its hold. One whose answer was lost is kept
-  // as create_uncertain: free unless its caller gets it after all (a resend
-  // with the same idempotency_key).
-  async #send(project, id, input, {fresh}) {
+  // Sends a task to the engine, once, with the platform's id. One the engine
+  // refused, or never got, is dropped with its hold. One whose answer was lost
+  // is kept as create_uncertain: free unless its caller gets it after all (a
+  // read of it, by id or by a create with the same idempotency_key).
+  async #send(project, id, input) {
     let task;
     try {
       task = await this.engine.createCaptchaTask(project, {id, ...input.task, wait_ms: input.waitMs});
     } catch (error) {
       if (error.fromEngine || error.sent === false) {
-        if (fresh) await this.#discard(id);
+        await this.#discard(id);
       } else {
         await this.store.pool.query(`UPDATE fetch_settlements SET error_code = 'create_uncertain' WHERE request = $1 AND status = 'pending'`, [id]);
       }
@@ -162,11 +163,13 @@ export class CaptchaFront {
       }
       throw error;
     }
-    if (!fresh) {
-      await this.store.pool.query(`UPDATE fetch_settlements SET error_code = NULL
-        WHERE request = $1 AND status = 'pending' AND error_code = 'create_uncertain'`, [id]);
-    }
     return task;
+  }
+
+  // The caller has an uncertain task after all: it bills like any other.
+  async #delivered(id) {
+    await this.store.pool.query(`UPDATE fetch_settlements SET error_code = NULL
+      WHERE request = $1 AND status = 'pending' AND error_code = 'create_uncertain'`, [id]);
   }
 
   async #discard(id) {
@@ -210,15 +213,16 @@ export class CaptchaFront {
   // Tasks not settled yet: each is read from the engine and settled once it
   // has finished, or once it is past its deadline. Runs beside the fetch reconciler.
   async reconcile({limit = 100} = {}) {
-    const rows = (await this.store.pool.query(`SELECT request, project, deadline < clock_timestamp() AS overdue FROM fetch_settlements
+    const rows = (await this.store.pool.query(`SELECT request, project, deadline < clock_timestamp() AS overdue,
+        created_at < clock_timestamp() - make_interval(secs => $2) AS arrived FROM fetch_settlements
       WHERE kind = 'captcha' AND status = 'pending' AND created_at < clock_timestamp() - interval '30 seconds'
-      ORDER BY created_at LIMIT $1`, [limit])).rows;
+      ORDER BY created_at LIMIT $1`, [limit, this.limits.createGraceMs / 1000])).rows;
     let settled = 0;
     for (const row of rows) {
       try {
         const task = await this.#engineView(row.project, row.request);
         if (task && task.state !== 'pending') await this.#settle(row.project, row.request, task);
-        else if (task === null || row.overdue) await this.#lost(row.project, row.request);
+        else if ((task === null && row.arrived) || row.overdue) await this.#lost(row.project, row.request);
         else continue;
         settled++;
       } catch {
@@ -230,8 +234,11 @@ export class CaptchaFront {
 
   async #record(project, id) {
     if (typeof id !== 'string' || !UUID.test(id)) return null;
-    return (await this.store.pool.query(`SELECT r.*, s.status, s.credits_max, s.credits_charged, s.error_code
-      FROM captcha_records r JOIN fetch_settlements s ON s.request = r.id WHERE r.id = $1 AND r.project = $2`, [id, project])).rows[0] ?? null;
+    // arrived: its create can no longer be on its way to the engine.
+    return (await this.store.pool.query(`SELECT r.*, s.status, s.credits_max, s.credits_charged, s.error_code,
+        s.created_at < clock_timestamp() - make_interval(secs => $3) AS arrived
+      FROM captcha_records r JOIN fetch_settlements s ON s.request = r.id WHERE r.id = $1 AND r.project = $2`,
+    [id, project, this.limits.createGraceMs / 1000])).rows[0] ?? null;
   }
 
   async #engineView(project, id) {
@@ -255,9 +262,18 @@ export class CaptchaFront {
       task = null;
     }
     if (record.status === 'pending') {
-      if (task === null) await this.#lost(project, id);
-      else if (task.state !== 'pending') await this.#settle(project, id, task);
-      else return this.#view(task, record);
+      if (task === null) {
+        // Not at the engine yet: its create may still be on the way (another
+        // request with the same key, a moment ago), so it stays pending until
+        // that can no longer be.
+        if (!record.arrived) return this.#view(null, record);
+        await this.#lost(project, id);
+      } else {
+        // Whoever reads it has it, so an uncertain create bills after all.
+        if (record.error_code === 'create_uncertain') await this.#delivered(id);
+        if (task.state === 'pending') return this.#view(task, record);
+        await this.#settle(project, id, task);
+      }
       record = await this.#record(project, id);
     }
     return this.#view(task, record);

@@ -6,6 +6,8 @@ import Ajv2020 from 'ajv/dist/2020.js';
 import spec from '../docs/openapi.json' with {type: 'json'};
 import {databaseUrl, openStore, platformFor, testConfig, PROJECT} from './helpers.mjs';
 
+const createPath = url => new URL(url).pathname === '/internal/v1/captchas';
+
 const skip = !databaseUrl;
 const ajv = new Ajv2020({allErrors: true, strict: false, validateFormats: false});
 const schemaId = 'urn:fetchx:captchas';
@@ -123,7 +125,8 @@ test('reconcile settles captchas nobody read: ready ones are charged, ones the e
   open();
   await hold;
   engine.captchas.delete(b.id);
-  await store.pool.query(`UPDATE fetch_settlements SET created_at = created_at - interval '1 minute' WHERE kind = 'captcha'`);
+  // Past the time its create could still arrive (createGraceMs, 2 minutes).
+  await store.pool.query(`UPDATE fetch_settlements SET created_at = created_at - interval '3 minutes' WHERE kind = 'captcha'`);
   assert.equal(await platform.captchas.reconcile(), 2);
   const rows = (await store.pool.query(`SELECT request, status, error_code, credits_charged FROM fetch_settlements WHERE kind = 'captcha'`)).rows;
   assert.deepEqual(Object.fromEntries(rows.map(row => [row.request, [row.status, row.error_code, row.credits_charged]])),
@@ -132,4 +135,97 @@ test('reconcile settles captchas nobody read: ready ones are charged, ones the e
   const lost = (await expect('get', `/v1/captchas/${b.id}`, 200)).body;
   assert.deepEqual([lost.status, lost.error.code, lost.credits.charged], ['failed', 'captcha_lost', 0]);
   void PROJECT;
+});
+
+test('a create whose answer was lost is never sent again: a repeat reads it, bills it once found, and calls it lost, free, only once it cannot arrive', {skip}, async t => {
+  let mode = null;
+  const creates = [];
+  const {expect, balance, engine, call, store} = await setup(t, {
+    wrapEngineFetch: fakeFetch => async (url, init) => {
+      if (init.method === 'POST' && createPath(url)) {
+        creates.push(JSON.parse(init.body).id);
+        // cut: the connection broke before the engine got it; lost: after.
+        if (mode === 'cut') throw Object.assign(new Error('reset'), {cause: {code: 'ECONNRESET'}});
+        const response = await fakeFetch(url, init);
+        if (mode === 'lost') throw Object.assign(new Error('reset'), {cause: {code: 'ECONNRESET'}});
+        return response;
+      }
+      return fakeFetch(url, init);
+    },
+  });
+  const before = await balance();
+  const uncertain = async key => (await store.pool.query(`SELECT s.request, s.status, s.error_code FROM fetch_settlements s
+    JOIN captcha_records r ON r.id = s.request WHERE r.idempotency_key = $1`, [key])).rows[0];
+
+  // Lost after the engine got it: the repeat finds it there, so the caller has it and it is charged.
+  mode = 'lost';
+  const body = {type: 'image', image: 'aW1hZ2UtbG9zdA==', idempotency_key: 'lost-after'};
+  assert.equal((await call('POST', '/v1/captchas', {body})).status, 503);
+  mode = null;
+  assert.equal((await uncertain('lost-after')).error_code, 'create_uncertain');
+  const found = (await expect('post', '/v1/captchas', 200, {body})).body;
+  assert.deepEqual([found.status, found.solution, found.credits.charged], ['ready', {text: 'FAKE1'}, 10]);
+  assert.equal(creates.length, 1, 'the repeat sent nothing to the engine');
+  assert.equal(await balance(), before - 10);
+
+  // Lost before the engine got it: the repeat finds nothing and sends nothing. It
+  // stays pending while its create could still arrive, then it is lost, free.
+  mode = 'cut';
+  const cut = {type: 'image', image: 'aW1hZ2UtY3V0', idempotency_key: 'lost-before'};
+  assert.equal((await call('POST', '/v1/captchas', {body: cut})).status, 503);
+  mode = null;
+  const waiting = (await expect('post', '/v1/captchas', 202, {body: cut})).body;
+  assert.deepEqual([waiting.status, waiting.credits.charged], ['pending', 0]);
+  assert.equal(creates.length, 2);
+  assert.equal(engine.captchas.has(waiting.id), false);
+  await store.pool.query(`UPDATE fetch_settlements SET created_at = created_at - interval '3 minutes' WHERE request = $1`, [waiting.id]);
+  const lost = (await expect('post', '/v1/captchas', 200, {body: cut})).body;
+  assert.deepEqual([lost.id, lost.status, lost.error.code, lost.credits.charged], [waiting.id, 'failed', 'captcha_lost', 0]);
+  assert.equal(creates.length, 2, 'never sent again');
+  assert.equal(await balance(), before - 10);
+});
+
+test('a read that comes before the create has reached the engine leaves it pending; the create still settles it', {skip}, async t => {
+  let release;
+  let arrived;
+  const gate = new Promise(resolve => { release = resolve; });
+  const sending = new Promise(resolve => { arrived = resolve; });
+  let creates = 0;
+  const {expect, balance, call} = await setup(t, {
+    wrapEngineFetch: fakeFetch => async (url, init) => {
+      if (init.method === 'POST' && createPath(url) && creates++ === 0) {
+        arrived();
+        await gate;
+      }
+      return fakeFetch(url, init);
+    },
+  });
+  const before = await balance();
+  const body = {type: 'image', image: 'aW1hZ2UtZWFybHk=', idempotency_key: 'early-read'};
+  const first = call('POST', '/v1/captchas', {body});
+  await sending;
+  // The same key while the first create is still on its way: the engine has no task yet.
+  const second = await call('POST', '/v1/captchas', {body});
+  assert.equal(creates, 1, 'the repeat sent nothing');
+  assert.deepEqual([second.status, second.body.status, second.body.error], [202, 'pending', null]);
+  release();
+  const answer = await first;
+  assert.deepEqual([answer.status, answer.body.status, answer.body.credits.charged], [200, 'ready', 10]);
+  const read = (await expect('get', `/v1/captchas/${second.body.id}`, 200)).body;
+  assert.deepEqual([read.status, read.solution, read.credits.charged], ['ready', {text: 'FAKE1'}, 10]);
+  assert.equal(await balance(), before - 10);
+});
+
+test('captchas being solved take no request slot from browser sessions', {skip}, async t => {
+  let open;
+  const hold = new Promise(resolve => { open = resolve; });
+  const config = testConfig();
+  config.projects[PROJECT].maxConcurrentRequests = 1;
+  const {expect, call} = await setup(t, {config, captchaScript: () => ({hold})});
+  await expect('post', '/v1/captchas', 202, {body: {type: 'image', image: 'aW1hZ2UtYQ==', async: true}});
+  await expect('post', '/v1/captchas', 202, {body: {type: 'image', image: 'aW1hZ2UtYg==', async: true}});
+  const session = await call('POST', '/v1/browser-sessions', {body: {allow_hosts: ['shop.example.com']}});
+  assert.equal(session.status, 201, JSON.stringify(session.body));
+  open();
+  await hold;
 });
