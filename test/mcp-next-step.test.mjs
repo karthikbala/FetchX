@@ -71,7 +71,9 @@ test('every refusal and failure maps to a next_step with a known action and owne
 test('the OpenAI wording never sells: no buy, pack or upgrade words, and no link to a page that starts a purchase', () => {
   const steps = stepsOf('openai');
   const all = [...REFUSALS.map(refusal => steps.refusal(refusal)), ...FAILURES.map(view => steps.failedPage(view)),
-    steps.addCredits({available: 45, needed: 1000, high: 1300}), steps.raiseLimit({limit: 'credits_per_day', credits: 100, used: 96, needed: 900, high: 1000})];
+    steps.addCredits({available: 45, needed: 1000, high: 1300}), steps.raiseLimit({limit: 'credits_per_day', credits: 100, used: 96, needed: 900, high: 1000}),
+    steps.addCredits({available: 45, needed: 1000, high: 1300, local: true}), steps.raiseLimit({limit: 'credits_per_day', credits: 100, used: 96, needed: 900, local: true}),
+    stepsOf('openai', {args: {url: 'https://shop.example.com/a', max_credits: 5}}).failedPage(FAILURES[2])];
   for (const next of all) {
     assert.doesNotMatch(words(next), OPENAI_BANNED, JSON.stringify(next));
     if (next.url) assert.doesNotMatch(next.url, OPENAI_BANNED_URL, JSON.stringify(next));
@@ -101,6 +103,22 @@ test('a capped connection gets a raise link to its own limits dialog, prefilled,
   // A whole job (estimate, a paused batch): what it may take on top of what is used.
   const job = stepsOf('claude').raiseLimit({limit: 'credits_per_month', credits: 2000, used: 1995, needed: 900, high: 1096});
   assert.match(job.url, /limit_month=3100#limits$/);
+  assert.match(job.ask_user, /, or wait for the reset\?$/);
+  // A job bigger than a whole day's limit: the reset alone can't cover it, so the other way is to spread it over days.
+  // The suggestion is what it likely takes with room for half again, not its high estimate (12,000 typical, 61,000 high).
+  const big = stepsOf('direct', {tool: 'estimate'}).raiseLimit({limit: 'credits_per_day', credits: 1000, used: 96, needed: 12_000, high: 61_000});
+  assert.match(big.url, /limit_day=19000#limits$/);
+  assert.match(big.tell_user, /this job needs about 12,000 \(up to 61,000\) more, more than a whole day's limit\./);
+  assert.equal(big.ask_user, 'Raise this connection\'s daily limit to 19,000 credits on the FetchX page linked, or spread this job over about 12 days at the current limit?');
+  // One page costlier than the whole limit: only a raise helps.
+  const page = stepsOf('direct').refusal({code: 'key_limit_reached', details: {limit: 'credits_per_day', credits: 10, used: 0, needed: 25}});
+  assert.equal(page.ask_user, 'Raise this connection\'s daily limit to 30 credits on the FetchX page linked?');
+  // Plain-HTTP pages: a crawler on the user's computer is the other way, on every listing's words.
+  const local = stepsOf('claude', {tool: 'estimate'}).raiseLimit({limit: 'credits_per_day', credits: 1000, used: 0, needed: 900, high: 1000, local: true});
+  assert.match(local.tell_user, /crawler on your computer can likely read them without FetchX credits\.$/);
+  assert.match(local.ask_user, /, or wait for the reset, or build a crawler that runs on your computer instead\?$/);
+  assert.doesNotMatch(words(local), READ_BANNED);
+  assert.doesNotMatch(words(local), CLAUDE_BANNED);
   assert.equal(roundLimit(1096), 1100);
   assert.equal(roundLimit(37), 40);
   assert.equal(roundLimit(12_345), 13_000);
@@ -127,6 +145,10 @@ test('a failed page says what the agent changes, or what to ask the user', () =>
   // A cap that ruled out the ways that would work: the user decides on spending more.
   const capped = stepsOf('direct', {args: {url: 'https://shop.example.com/a', max_credits: 5}}).failedPage(FAILURES[2]);
   assert.deepEqual([capped.action, capped.owner, capped.resume.change], ['approve_cost', 'user', {max_credits: null, fresh: true}]);
+  // It says what the ways above the cap cost, so the user decides on a number.
+  assert.match(capped.tell_user, /Ways above the cap: a browser \(10 credits a page\), a browser on a costlier network \(25 credits a page\)\.$/);
+  assert.match(capped.ask_user, /^Let FetchX spend more on this page, from 10 credits\?/);
+  assert.doesNotMatch(words(capped), READ_BANNED);
   const low = stepsOf('direct', {args: {url: 'https://shop.example.com/a', max_credits: 5}}).refusal({code: 'max_credits_too_low', details: {min_credits: 10}});
   assert.match(low.tell_user, /^The credit cap of 5 is below/);
   assert.deepEqual(low.resume.change, {max_credits: 10});
@@ -227,6 +249,12 @@ test('estimate: cost per page and for the job, fit against the balance and the k
   const many = (await plain.estimate({url: 'https://a.example.com/1', pages: 5000}, {...caller, profile: 'claude'})).result;
   assert.equal(many.suggested_path, 'crawler_local');
   assert.doesNotMatch(JSON.stringify({why: many.why, summary: many.summary, next_step: many.next_step}), READ_BANNED);
+  // Such a job over the connection's limit: the step offers the crawler on the user's computer too, as suggested_path does.
+  const plainCapped = estimateTools({report: () => reportOf([item('https://a.example.com/1', 'http', 1, 1)], 5000),
+    limits: {credits_per_day: {limit: 1000, used: 0, remaining: 1000, resets_at: '2026-12-13T00:00:00.000Z'}, credits_per_month: null}});
+  const over = (await plainCapped.estimate({url: 'https://a.example.com/1', pages: 5000}, {...caller, profile: 'claude'})).result;
+  assert.deepEqual([over.suggested_path, over.next_step.action], ['crawler_local', 'raise_key_limit']);
+  assert.match(over.next_step.ask_user, /daily limit to 5,000 credits .*, or spread this job over about 5 days at the current limit, or build a crawler that runs on your computer instead\?$/);
 
   // No step open at these settings: the estimator's figures are 0, so the answer says what stands in the way, never that it fits.
   const none = (code, message, planned = ['http', 'browser']) => estimateTools({report: () => reportOf([{...item('https://shop.example.com/p/1', null, 0, 0),

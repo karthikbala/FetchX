@@ -32,6 +32,9 @@ export const DEFAULT_ORIGIN = 'https://fetchx.ai';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PROJECT = /^cp_[a-f0-9-]{36}$/i;
 const PERIOD = Object.freeze({credits_per_day: 'daily', credits_per_month: 'monthly'});
+// The ways FetchX reads a page, in the words its answers use (also the estimate tool's route words).
+export const WAYS = Object.freeze({http: 'plain HTTP', http_residential: 'HTTP on a costlier network', browser: 'a browser',
+  browser_residential: 'a browser on a costlier network'});
 
 const thousands = value => Math.round(value).toLocaleString('en-US');
 const compact = value => Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined && v !== null && v !== ''));
@@ -104,30 +107,47 @@ export function nextSteps(ctx) {
 
   const about = (needed, high) => `about ${thousands(needed ?? 0)}${high && high > (needed ?? 0) ? ` (up to ${thousands(high)})` : ''}`;
 
-  // The connection's day or month limit is too low: the user raises it, or waits.
-  // high: what a whole job may take (estimate); without it, one page asked.
-  function raiseLimit({limit, credits, used, needed, high = null, resets_at: resetsAt}) {
+  // A job whose pages come over plain HTTP (estimate's crawler_local): a crawler on the user's own computer is the other way.
+  const LOCAL = Object.freeze({tell: ' These pages come over plain HTTP, so a crawler on your computer can likely read them without FetchX credits.',
+    ask: 'build a crawler that runs on your computer instead'});
+
+  // The connection's day or month limit is too low: the user raises it, waits for the reset, or (a job bigger than a
+  // whole day's limit) spreads it over several days at this limit.
+  // high: what a whole job may take (estimate, a paused batch); without it, one page asked.
+  function raiseLimit({limit, credits, used, needed, high = null, resets_at: resetsAt, local = false}) {
     const name = PERIOD[limit] ? limit : 'credits_per_day';
-    // A job: what it may take on top of what is used. One page: double the limit, so the next pages fit too.
-    const suggested = roundLimit(high !== null ? (used ?? 0) + high : Math.max((used ?? 0) + (needed ?? 0), (credits ?? 0) * 2));
+    const unit = name === 'credits_per_month' ? 'month' : 'day';
+    const spent = used ?? 0;
+    const need = needed ?? 0;
+    // A job: what it likely takes with room for half as much again (its high estimate can be many times that), on top of
+    // what is used. One page: double the limit, so the next pages fit too.
+    const job = high !== null ? Math.max(need, Math.min(high, Math.ceil(need * 1.5))) : null;
+    const suggested = roundLimit(job !== null ? spent + job : Math.max(spent + need, (credits ?? 0) * 2));
     const reset = utc(resetsAt);
+    // Waiting for the reset helps only when a whole period's limit covers what is needed.
+    const periods = credits > 0 && need > credits ? Math.ceil(need / credits) : null;
+    const other = periods === null ? 'wait for the reset'
+      : job !== null ? `spread ${what} over about ${periods} ${unit}s at the current limit` : null;
+    const options = [other, local ? LOCAL.ask : null].filter(Boolean).map(option => `, or ${option}`).join('');
     return step('raise_key_limit', 'user', {
-      tell_user: `This FetchX connection may spend ${thousands(credits ?? 0)} credits a ${name === 'credits_per_month' ? 'month' : 'day'} and has used `
-        + `${thousands(used ?? 0)}; ${what} needs ${about(needed, high)} more.${reset ? ` The limit resets at ${reset}.` : ''} Nothing was charged.`,
-      ask_user: `Raise this connection's ${PERIOD[name]} limit to ${thousands(suggested)} credits on the FetchX page linked, or wait for the reset?`,
+      tell_user: `This FetchX connection may spend ${thousands(credits ?? 0)} credits a ${unit} and has used `
+        + `${thousands(spent)}; ${what} needs ${about(needed, high)} more${periods !== null ? `, more than a whole ${unit}'s limit` : ''}.`
+        + `${reset ? ` The limit resets at ${reset}.` : ''} Nothing was charged.${local ? LOCAL.tell : ''}`,
+      ask_user: `Raise this connection's ${PERIOD[name]} limit to ${thousands(suggested)} credits on the FetchX page linked${options}?`,
       url: links.keys(name, suggested), resume: tool ? same(tool) : undefined, resets_at: resetsAt});
   }
 
   // The workspace's balance is below what the call or job needs.
-  function addCredits({available, needed, high = null}) {
+  function addCredits({available, needed, high = null, local = false}) {
     const short = Math.max(0, Math.ceil((high ?? needed ?? 0) - (available ?? 0)));
     const tell = `Your FetchX workspace has ${thousands(available ?? 0)} credits left; ${what} needs ${about(needed, high)}. Nothing was charged.`;
+    const instead = local ? `, or ${LOCAL.ask}` : '';
     return sells(profile)
-      ? step('add_credits', 'user', {tell_user: tell,
-        ask_user: 'Add credits to your FetchX workspace and go on? The link opens the credits page with the smallest pack that covers it picked.',
+      ? step('add_credits', 'user', {tell_user: `${tell}${local ? LOCAL.tell : ''}`,
+        ask_user: `Add credits to your FetchX workspace and go on${instead}? The link opens the credits page with the smallest pack that covers it picked.`,
         url: links.credits(profile, short || null), resume: tool ? same(tool) : undefined})
-      : step('add_credits', 'user', {tell_user: `${tell} The balance is shown in your FetchX account.`,
-        ask_user: 'Stop here, or have me try again once your FetchX balance covers it?', url: links.credits(profile), resume: tool ? same(tool) : undefined});
+      : step('add_credits', 'user', {tell_user: `${tell} The balance is shown in your FetchX account.${local ? LOCAL.tell : ''}`,
+        ask_user: `Stop here, or have me try again once your FetchX balance covers it${instead}?`, url: links.credits(profile), resume: tool ? same(tool) : undefined});
   }
 
   // A refusal before anything ran: FetchX's error code, details and wait.
@@ -185,8 +205,12 @@ export function nextSteps(ctx) {
         resume: again({render: null, fresh: true}, view.url)});
     }
     if (Number.isSafeInteger(args.max_credits) && ['blocked', 'content_missing', 'timeout', 'route_unavailable'].includes(code)) {
-      return step('approve_cost', 'user', {tell_user: `FetchX could not get this page for at most ${args.max_credits} credits: the ways that fit the cap did not get it. Nothing was charged.`,
-        ask_user: 'Let FetchX spend more on this page? The estimate tool shows what pages on this site usually cost.',
+      // What the ways above the cap cost, so the user decides on a number, not on "more".
+      const above = Object.entries(prices).filter(([name, credits]) => WAYS[name] && credits > args.max_credits).sort((a, b) => a[1] - b[1]);
+      const ways = above.length ? ` Ways above the cap: ${above.map(([name, credits]) => `${WAYS[name]} (${thousands(credits)} credits a page)`).join(', ')}.` : '';
+      return step('approve_cost', 'user', {
+        tell_user: `FetchX could not get this page for at most ${thousands(args.max_credits)} credits: the ways that fit the cap did not get it. Nothing was charged.${ways}`,
+        ask_user: `Let FetchX spend more on this page${above.length ? `, from ${thousands(above[0][1])} credits` : ''}? The estimate tool shows what pages on this site usually cost.`,
         resume: again({max_credits: null, fresh: true}, view.url)});
     }
     if (engine.action === 'render_never') return step('retry_with_changes', 'agent', {resume: again({render: 'never', fresh: true}, view.url)});

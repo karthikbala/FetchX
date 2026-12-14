@@ -208,7 +208,9 @@ export class Estimator {
     if (basis !== 'history' && priced[0]?.figures.basis === 'assumed') basis = 'assumed';
     const main = priced.filter(entry => entry.share >= 0.1);
     const typical = Math.min(hold, Math.round(priced.reduce((sum, entry) => sum + entry.share * entry.typical, 0)));
-    const high = Math.min(hold, Math.max(0, ...(main.length ? main : priced).map(entry => entry.high)));
+    // A costly step that is rarely used still raises the average, so high
+    // never drops below typical.
+    const high = Math.min(hold, Math.max(typical, ...(main.length ? main : priced).map(entry => entry.high)));
     const seconds = history
       ? {typical: round1(history.seconds.p50 + deep * DEEP.seconds), high: round1(history.seconds.p90 + deep * DEEP.seconds)}
       : {typical: round1(priced.reduce((sum, entry) => sum + entry.share * entry.seconds[0], 0)),
