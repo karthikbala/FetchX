@@ -266,7 +266,7 @@ export const docPages: DocPage[] = [
     description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
     // Read through for every minor API version: test/docs-coding-agents.test.mjs.
-    reviewed: { date: '2026-12-12', apiVersion: '1.31.0' },
+    reviewed: { date: '2026-12-14', apiVersion: '1.32.0' },
     sections: [
       {
         id: 'copy-prompt',
@@ -339,7 +339,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         title: '3. Check the result and report',
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
-          { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
+          { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. `session` keeps a chain of requests that shares cookies, such as a page and then its API, on one IP. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
           { kind: 'link', label: 'Every request option', href: '/docs/fetch' },
         ],
@@ -660,6 +660,16 @@ console.log(result.status, result.error?.next ?? result.data.markdown);` }] },
           { kind: 'text', text: 'A page whose content is drawn by JavaScript (next to no text, a page that says it needs JavaScript, or content that arrives as script data) moves straight to a browser. A 429 moves to a fresh residential IP. In a browser, Turnstile, reCAPTCHA (Enterprise too), hCaptcha, MTCaptcha, GeeTest and Lemin challenges, AWS WAF’s CAPTCHA page (and DataDome, where enabled) are solved when they stand in the way, for 10 credits more. HUMAN (PerimeterX)’s Press & Hold check is held down in the browser, as a person holds it, at no extra cost. A captcha in a form that still needs your details, such as a sign-in, is solved only when that form gets filled in: by FetchX with a saved login, or by your own `actions`, right before the click or Enter that sends the form (or earlier with `solve_captcha`), since a token alone cannot get past it. `render: always` (or `wait_for`, or a screenshot) starts at step 4; `render: never` stops at step 3.' },
           { kind: 'text', text: 'Only GET and HEAD climb. Any other method gets one attempt on the first allowed route, never in a browser, and is never resent, because it may change data on the site. That suits an API call. To submit a form the way a person does, send GET for the form’s page with `actions` instead: the browser fills it in and sends its POST itself (see Click, type and run scripts on the page).' },
           { kind: 'text', text: '`fix_headers` (on by default) replaces automation User-Agents such as curl or python-requests with a browser one and adds a missing Accept and Accept-Language. Your own cookies and Authorization header are sent as given.' },
+        ],
+      },
+      {
+        id: 'sessions',
+        title: 'Keep a chain of requests on one IP',
+        blocks: [
+          { kind: 'text', text: 'Some sites tie their cookies and tokens to the IP that got them: a page hands out a token, and the API call that uses it is refused from another address. Give each request of such a chain the same `session`, a name of your own (1 to 64 characters from A-Z, a-z, 0-9, `_ . : -`). The first request runs as any request does, and the IP its answer came from becomes the session’s. Later requests in that session go out from that IP first, a POST included (without a session, a POST gets one attempt on the first route of a fresh plan).' },
+          { kind: 'code', title: 'A page, then its API on the same IP', snippets: [{ label: 'JSON', language: 'json', code: json({ url: 'https://shop.example.com/schedule', session: 'lookup-42', formats: ['body'] }) + '\n\n' + json({ url: 'https://shop.example.com/api/schedule', method: 'POST', session: 'lookup-42', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': '…', Cookie: 'SESSION=…' }, body: '{"from":"KRPUS","to":"USLAX"}' }) }] },
+          { kind: 'text', text: '`data.session.exit` says `kept` when the answer came from the session’s IP, and `new` when it came from another one: the session’s first request, an IP that met a bot wall or could not reach the site, or a session that had ended. The new IP is the session’s from then on, and cookies from earlier answers were set for another address, so a chain that depends on them may need to start again from its first page.' },
+          { kind: 'text', text: 'FetchX keeps no cookies for a session: send the cookies (`data.cookies`) and tokens you read from earlier answers in `headers`, as for any request. A session belongs to one project, ends 10 minutes after its last request and at most 110 minutes after it started, and is free. Requests that need no shared IP need no session: auto mode already keeps browsers that got through a site’s bot protection for that site’s next pages.' },
         ],
       },
       {

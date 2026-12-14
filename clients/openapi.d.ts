@@ -814,6 +814,8 @@ export interface components {
             idempotency_key?: string;
             /** @description Your labels, to filter the list. */
             tags?: string[];
+            /** @description A name of your own that keeps your project's requests on one exit IP, for a chain of requests that shares cookies: a page, then a POST to its API with the page's cookies and token. The first request of a session runs as any request does, and the IP its answer came from becomes the session's. Later requests with the same session go out from that IP first, a POST included (otherwise a POST gets one attempt on the first route of a fresh plan). If that IP meets a bot wall or cannot reach the site, the session moves to the IP of the next answer. data.session.exit says kept when an answer came from the session's IP, and new when it came from another one, whose cookies may differ. A session ends 10 minutes after its last request, and at most 110 minutes after it started. FetchX keeps no cookies for a session: send them as for any request. Free. */
+            session?: string;
             /** @description Record the page's own network calls (its documents, XHR and fetch requests) while a browser renders it, and keep them with the result for as long as its other content (7 days). Read them with GET /v1/fetch/{id}/network, /v1/fetch/{id}/network/{index} and /v1/fetch/{id}/network.har. true records with the defaults; false or null records nothing. capture needs a browser, so with render: auto it makes the request render, and it is refused (invalid_request, details.field capture) with render: never, a method other than GET, or a route whose render is false. Free: it adds nothing to the price. When several browsers are tried, the calls are the last browser attempt's, also when the request fails. */
             capture?: boolean | null | components["schemas"]["CaptureSettings"];
             /**
@@ -1059,6 +1061,16 @@ export interface components {
             extract_report?: components["schemas"]["ExtractReport"];
             /** @description formats: screenshot, base64 JPEG. Also at /v1/fetch/{id}/screenshot. */
             screenshot?: string;
+            /** @description On successful results of a request sent with session. */
+            session?: {
+                /** @description The request's session. */
+                id: string;
+                /**
+                 * @description kept: the answer came from the IP the session already had. new: from another IP (the session's first request, an IP that met a wall or could not reach the site, or a session that had ended), which is the session's from now on; cookies from the session's earlier answers were set for another address.
+                 * @enum {string}
+                 */
+                exit: "kept" | "new";
+            };
         };
         /** @description Where this page sits in a list read page by page, and how far it was scrolled. */
         PageInfo: {
