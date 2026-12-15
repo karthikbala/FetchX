@@ -6,29 +6,30 @@ const { page } = Astro.props;
 {page.heroVisual === 'receipts' && (
   <aside class="compare-visual" aria-label="Cost comparison receipts">
     <div class="compare-receipt compare-receipt-them">
-      <span class="compare-receipt-label">ScraperAPI Startup</span>
+      <span class="compare-receipt-label">ScraperAPI Startup plan</span>
       <strong>$149</strong>
-      <p>1,000,000 credits for 20,000 rendered pages. 800,000 unused and gone at renewal.</p>
+      <p>1,000,000 credits, 800,000 of them unused and gone at renewal.</p>
     </div>
     <div class="compare-receipt compare-receipt-us">
       <span class="compare-receipt-label">FetchX</span>
       <strong>$28</strong>
-      <p>200,000 credits (150k + 50k packs). None expire.</p>
+      <p>200,000 credits (one 150k pack plus one 50k pack), none of which expire.</p>
     </div>
   </aside>
 )}
 {page.heroVisual === 'credit-meter' && (
-  <aside class="compare-visual" aria-label="Credit meter for 20,000 residential pages">
+  <aside class="compare-visual" aria-label="Credit meter for 20,000 residential pages without a browser">
+    <p class="compare-ladder-caption">One month of 20,000 residential pages without a browser</p>
     <div class="compare-meter">
       <div class="compare-meter-row">
         <span>ScrapingBee Freelance · $49</span>
         <div class="compare-meter-bar"><i style="width:80%"></i></div>
-        <small>200k of 250k used · 50k expire</small>
+        <small>200k of 250k used · unused 50k expire</small>
       </div>
       <div class="compare-meter-row compare-meter-us">
         <span>FetchX · $16</span>
         <div class="compare-meter-bar"><i style="width:40%"></i></div>
-        <small>100k credits · remainder stays</small>
+        <small>100k credits · the rest stays in your balance</small>
       </div>
     </div>
   </aside>
@@ -38,12 +39,12 @@ const { page } = Astro.props;
     <div class="compare-ladder">
       <p class="compare-ladder-caption">You only climb when the site makes you.</p>
       <div class="compare-ladder-track">
-        <span class="compare-ladder-step" style="left:4%"><b>$0.10</b><small>HTTP</small></span>
-        <span class="compare-ladder-step" style="left:22%"><b>$0.50</b><small>Residential</small></span>
-        <span class="compare-ladder-step" style="left:42%"><b>$1.00</b><small>Browser</small></span>
-        <span class="compare-ladder-step" style="left:72%"><b>$2.50</b><small>Res. browser</small></span>
+        <span class="compare-ladder-step" style="left:4%"><b>$0.10</b><small>per 1k pages · HTTP</small></span>
+        <span class="compare-ladder-step" style="left:22%"><b>$0.50</b><small>per 1k pages · Residential</small></span>
+        <span class="compare-ladder-step" style="left:42%"><b>$1.00</b><small>per 1k pages · Browser</small></span>
+        <span class="compare-ladder-step" style="left:72%"><b>$2.50</b><small>per 1k pages · Res. browser</small></span>
         <span class="compare-ladder-line" aria-hidden="true" style="left:58%"></span>
-        <span class="compare-ladder-flat" style="left:58%">$1.50 flat</span>
+        <span class="compare-ladder-flat" style="left:58%">$1.50 per 1k</span>
       </div>
     </div>
   </aside>
@@ -54,12 +55,12 @@ const { page } = Astro.props;
       <div class="compare-range-row">
         <span>Zyte browser PAYG</span>
         <div class="compare-range-bar compare-range-wide"><i></i><em>?</em></div>
-        <small>$1.01 – $16.08 / 1k · your site’s tier</small>
+        <small>$1.01 to $16.08 per 1k (PAYG) · your site’s tier</small>
       </div>
       <div class="compare-range-row compare-range-us">
         <span>FetchX</span>
         <div class="compare-range-bar compare-range-short"><i></i></div>
-        <small>$1.00 – $2.50 / 1k · known before you send</small>
+        <small>$1.00 to $2.50 per 1k · known before you send</small>
       </div>
     </div>
   </aside>
