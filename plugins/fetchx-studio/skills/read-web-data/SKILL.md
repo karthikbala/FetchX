@@ -55,4 +55,4 @@ Call `estimate` first. It's free and fetches nothing. Pass the `urls`, or one sa
 ## Rules
 
 - When credits or this connection's daily limit run out, FetchX's answer says so in `next_step`. Pass on its `tell_user` and `ask_user` with its link, and wait for the user. Nothing was charged for the page that hit the limit.
-- Pages behind the user's own login need a login the user saves in FetchX themselves, and `next_step` says where. Never take a password, cookie or token in the chat.
+- This plugin reads pages anyone can open, without signing in to the site. Never take a password, cookie or token in the chat.

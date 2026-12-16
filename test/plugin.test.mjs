@@ -6,7 +6,7 @@ import test from 'node:test';
 import {inflateRawSync} from 'node:zlib';
 import {STUDIO_TOOLS} from '../src/mcp/studio.mjs';
 import {READ_TOOL_LIST, TOOL_LIST} from '../src/mcp/tools.mjs';
-import {CLAUDE_BANNED, check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
+import {CLAUDE_BANNED, CLAUDE_POLICY, check, openaiFiles, openaiSource, zip} from '../scripts/plugin-package.mjs';
 import {build, buildPlan, clientProblems} from '../scripts/plugin-clients.mjs';
 import {REPO} from '../scripts/plugin-tree.mjs';
 import kitVersion from '../src/mcp/studio-kit/version.json' with {type: 'json'};
@@ -52,7 +52,10 @@ test('the Claude plugin reads pages through /mcp/read, runs no server text and k
     'skills/build-crawler/references/contract.md', 'skills/build-crawler/references/lessons.md', 'skills/fix-crawler/SKILL.md',
     'skills/read-web-data/SKILL.md',
     'agents/route-finder.md', '.claude-plugin/plugin.json'];
-  for (const path of texts) assert.doesNotMatch(plugin(path), CLAUDE_BANNED, path);
+  for (const path of texts) {
+    assert.doesNotMatch(plugin(path), CLAUDE_BANNED, path);
+    assert.doesNotMatch(plugin(path), CLAUDE_POLICY, path);
+  }
   // The kit: one fixed commit, the checksum of the kit this release serves, checked before it runs.
   for (const path of ['README.md', 'skills/build-crawler/SKILL.md']) {
     const text = plugin(path);
@@ -70,6 +73,8 @@ test('the Claude plugin reads pages through /mcp/read, runs no server text and k
   // A wording that slips past the list is caught by the check too.
   assert.match('switch to residential IPs', CLAUDE_BANNED);
   assert.match('the site blocks data centres', CLAUDE_BANNED);
+  assert.match('use a saved login the user creates in FetchX', CLAUDE_POLICY);
+  assert.match('FetchX reuses its open browser', CLAUDE_POLICY);
 });
 
 test('both build-crawler skills point to the crawler lessons, one file that ships in both plugins', () => {
@@ -81,7 +86,7 @@ test('both build-crawler skills point to the crawler lessons, one file that ship
   }
   // The lessons name the API's own fields, so a crawler can use them as written.
   const lessons = plugin(path);
-  for (const field of ['`expect`', '`content_missing`', 'POST /v1/batches', 'fx.run_batch', '`warmup`', 'per_site', '"kind": "oauth"', 'POST /v1/estimate']) {
+  for (const field of ['`expect`', '`content_missing`', 'POST /v1/batches', 'fx.run_batch', 'POST /v1/estimate', '`max_credits`', '`idempotency_key`']) {
     assert.ok(lessons.includes(field), field);
   }
 });

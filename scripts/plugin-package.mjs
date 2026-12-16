@@ -37,6 +37,10 @@ const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServ
 // Words Claude's directory scan reads as getting past a site's defences or selling that as a feature, and the
 // Studio tools that live only on /mcp. The Claude plugin's text uses none of them.
 export const CLAUDE_BANNED = /residential|captcha|prox(y|ies)|stealth|unblock|bypass|block|wall\b|bot.?check|anti.?bot|fingerprint|rotat|datadome|_abck|_px\b|studio_start|site_blocked|save_recipe|\bcoach\b/i;
+// What Claude's directory policy refused on 1.3.0 (2026-12-15): a page service that signs in, clicks or types;
+// third-party passwords typed into FetchX's pages (saved logins); kept browser sessions; the user's own cookies
+// or credentials passed on. The Claude plugin reads public pages only, so its text names none of these.
+export const CLAUDE_POLICY = /saved login|\/v1\/logins|token login|refresh token|include-secrets|kept (session|browser)|open browser|reuses? (its|the) (open )?browser|warmup|\bclicks?\b|\bsigns? in to (the|a) site|POST \/v1\/fetch\/\{id\}\/next|\/v1\/prices/i;
 // The kit's one-time setup: the only download the Claude plugin's text names, given in words: the address at a fixed
 // commit (KIT_URL) and the SHA-256 it must have (KIT_SHA), then a separate command that runs the checked file. The
 // Claude copy has no download command for the kit at all (Claude's scan warns on download-and-run text as
@@ -159,6 +163,8 @@ export function check() {
     const text = readFileSync(join(ROOT, path), 'utf8');
     const banned = CLAUDE_BANNED.exec(text);
     if (banned) fail(`${CLAUDE_DIR}/${path} says "${banned[0]}", which Claude's directory scan refuses`);
+    const policy = CLAUDE_POLICY.exec(text);
+    if (policy) fail(`${CLAUDE_DIR}/${path} says "${policy[0]}", which Claude's directory policy refuses`);
     if (/https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
     for (const block of text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
       if (/\b(curl|wget)\b/.test(block[1]) && /\b(uv run|python3?|sh|bash)\b/.test(block[1])) fail(`${CLAUDE_DIR}/${path} has a code block that downloads and runs code`);
