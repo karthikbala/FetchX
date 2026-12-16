@@ -641,7 +641,8 @@ export const TOOL_LIST = Object.freeze([
     }},
     outputSchema: answerSchema({batch_id: {type: 'string'}, status: {type: 'string'}, counts: {type: 'object'}, credits: {type: 'integer'},
       items: {type: 'array', items: {type: 'object'}}, cursor: {type: ['string', 'null']}, max_credits_per_page: {type: 'integer'}}),
-    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    // Read-only like fetch_page and extract_data: it reads pages and changes nothing on the sites (it spends credits, as they do).
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true},
     _meta: SIGNED_IN,
   },
   {

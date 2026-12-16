@@ -22,6 +22,10 @@
         {
           "type": "changed",
           "text": "The MCP approve_cost step for a page that failed under max_credits now lists what the ways above the cap cost at least per page (with one unit of extraction for extract_data), and asks to spend more from the cheapest of them. render: never failures on extract_data also count extraction in the browser cost they quote."
+        },
+        {
+          "type": "changed",
+          "text": "The MCP tool fetch_many is now annotated readOnlyHint: true, like fetch_page and extract_data: it reads pages and changes nothing on the sites. Clients that refuse tools marked as changing things, such as Codex with approvals set to never, now run it. It still spends credits on the pages that succeed."
         }
       ]
     },

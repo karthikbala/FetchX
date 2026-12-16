@@ -201,6 +201,13 @@ test('toolError adds next_step to a refusal when it has the call\'s steps', () =
   for (const tool of TOOL_LIST) assert.ok(tool.outputSchema.properties.next_step, tool.name);
 });
 
+test('the reading tools are all read-only, so clients that refuse tools which change things still run them', () => {
+  for (const name of ['fetch_page', 'extract_data', 'fetch_many', 'account', 'estimate']) {
+    const tool = TOOL_LIST.find(entry => entry.name === name);
+    assert.deepEqual([tool.annotations.readOnlyHint, tool.annotations.destructiveHint], [true, false], name);
+  }
+});
+
 // The estimate tool on stubs: the balance, this key's limits and the estimator's report.
 function estimateTools({report, limits = {credits_per_day: null, credits_per_month: null}}) {
   const ledger = {publicPrices: () => ({unit: 'credit', steps: Object.fromEntries(Object.entries(PRICES).map(([step, credits]) => [step, {credits}]))})};
