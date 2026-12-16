@@ -74,4 +74,4 @@ To end the sign-in on FetchX's side as well, revoke the connection's key in the 
 - `fix-crawler`: finds what changed when a crawler breaks, and repairs the smallest thing.
 - `read-web-data`: one-off reads of pages as markdown, links, a screenshot or JSON records.
 
-These are FetchX Studio's skills for ChatGPT, adapted for Codex and built from [plugins/fetchx-studio-openai](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-openai) and [plugins/fetchx-studio](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio) by `node scripts/plugin-package.mjs build`. Don't edit the copies here.
+These are the skills of the full FetchX Studio plugin, [plugins/fetchx-studio-direct](https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-direct), copied here by `node scripts/plugin-package.mjs build`. Don't edit the copies here.

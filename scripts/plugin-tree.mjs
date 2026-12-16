@@ -1,13 +1,17 @@
 // Where FetchX Studio's plugin files live, and which file of which folder each client ships.
 //
-//   plugins/fetchx-studio          Claude's plugin (Claude Code, Cowork, Claude's directory). Claude's directory
-//                                  scans this whole folder, so it holds only what Claude reads.
+//   plugins/fetchx-studio          Claude's directory plugin (claude.ai/directory): /mcp/read and the skills
+//                                  written for it. Claude's directory scans this whole folder, so it holds only
+//                                  what Claude reads.
+//   plugins/fetchx-studio-direct   The plugin people add themselves from fetchx.ai (Claude Code and Cowork, via
+//                                  this repo's marketplace): the full server at /mcp, Studio's tools and the
+//                                  full skills. The Cursor and Codex packages copy its skills.
 //   plugins/fetchx-studio-openai   OpenAI's Agent Plugins manifest and the files that replace the Claude
-//                                  plugin's file at the same path in OpenAI's ZIP.
-//   plugins/fetchx-studio-cursor   Cursor's plugin: its own manifest and server, plus copies of the Claude
+//                                  plugin's file at the same path in OpenAI's ZIP (ChatGPT's directory).
+//   plugins/fetchx-studio-cursor   Cursor's plugin: its own manifest and server, plus copies of the direct
 //                                  plugin's skills, agent, assets and license.
 //   plugins/fetchx-studio-codex    Codex's plugin, skills only: its own manifest and README, plus copies of the
-//                                  skills and assets OpenAI's ZIP ships.
+//                                  direct plugin's skills and assets.
 //
 // The Cursor and Codex folders are built by `node scripts/plugin-package.mjs build` and checked in, so a
 // client installs them straight from GitHub; the check fails when a copy differs from its source.
@@ -17,6 +21,7 @@ import {fileURLToPath} from 'node:url';
 
 export const REPO = fileURLToPath(new URL('../', import.meta.url));
 export const CLAUDE_DIR = 'fetchx-studio';
+export const DIRECT_DIR = 'fetchx-studio-direct';
 export const OPENAI_DIR = 'fetchx-studio-openai';
 export const CURSOR_DIR = 'fetchx-studio-cursor';
 export const CODEX_DIR = 'fetchx-studio-codex';

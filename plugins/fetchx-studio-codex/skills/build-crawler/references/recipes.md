@@ -76,4 +76,4 @@ The kit writes `crawlers/<contract>/`:
 - the contract and the recipes
 - `README.md`: how to run it and the cron line
 
-Each run checks for drift: empty results, a changed shape, missing fields and cost rises. A run that fails these checks marks the recipe degraded, and the fix-crawler skill repairs it.
+Each run checks for drift: empty results, a changed shape, missing fields, walls and cost rises. A run that fails these checks marks the recipe degraded, and the fix-crawler skill repairs it.
