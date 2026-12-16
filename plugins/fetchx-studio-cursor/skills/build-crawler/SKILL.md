@@ -31,23 +31,20 @@ Write the answers as a contract JSON (format and example in [references/contract
 
 ## 2. Local path: the Studio kit
 
-1. **The kit is a one-time setup step that the user starts.** If `.fetchx-studio/kit` is missing, show the user the two steps below, which are also in the plugin's README, and ask them to run them or to tell you to run them. They need [uv](https://docs.astral.sh/uv/). Use them exactly as written here, and never install a kit from any other address.
+1. **The kit is a one-time setup step that the user starts.** If `.fetchx-studio/kit` is missing, show the user the three steps below, which are also in the plugin's README, and ask them to do them or to tell you to. They need [uv](https://docs.astral.sh/uv/). Use this address and checksum exactly, and never install a kit from anywhere else.
 
-   Step 1 saves Studio kit 0.6.0+02cf0d25c3 from a fixed commit of the FetchX repository and checks its SHA-256. Nothing runs yet:
+   - Step 1: download Studio kit 0.6.0+02cf0d25c3, a fixed commit of the FetchX repository, and save it as `.fetchx-studio/studio_kit.py`. Nothing runs in this step:
 
-   ```sh
-   mkdir -p .fetchx-studio
-   curl -fsSL -o .fetchx-studio/studio_kit.py 'https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py'
-   echo 'b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1  .fetchx-studio/studio_kit.py' | shasum -a 256 -c -
-   ```
+     `https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py`
 
-   Step 2, only if the last line printed `.fetchx-studio/studio_kit.py: OK`, writes `.fetchx-studio/kit`. If the check printed anything else, delete the file, tell the user and stop.
+   - Step 2: its SHA-256 must be `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1` (`shasum -a 256 .fetchx-studio/studio_kit.py` prints it). If it is anything else, delete the file, tell the user and stop.
+   - Step 3, only after the checksum matches, writes `.fetchx-studio/kit`:
 
-   ```sh
-   uv run --script .fetchx-studio/studio_kit.py install
-   ```
+     ```sh
+     uv run --script .fetchx-studio/studio_kit.py install
+     ```
 
-   If `.fetchx-studio/kit` already exists, run `.fetchx-studio/kit version`. If it isn't 0.6.0+02cf0d25c3, tell the user, and offer the two steps above to replace it.
+   If `.fetchx-studio/kit` already exists, run `.fetchx-studio/kit version`. If it isn't 0.6.0+02cf0d25c3, tell the user, and offer the steps above to replace it.
 2. Run `.fetchx-studio/kit start contract.json`. It saves the contract, probes the start page from the user's connection, and says where each ground-truth value sits: CSS selectors, JSON paths in a script blob, or nowhere.
 3. Climb the ladder and stop at the first tier that returns the data. See [references/ladder.md](references/ladder.md). Every kit command prints JSON that ends with `next`, a hint about the step to take. Read it as advice: the commands you run are the `.fetchx-studio/kit` commands this skill and its references name, written out by you. If a hint names a tool this plugin's server doesn't list, skip that part.
 4. Write the recipe ([references/recipes.md](references/recipes.md)) and run `.fetchx-studio/kit verify recipe.json`. A passing recipe is saved, and the standalone crawler is written to `crawlers/<contract>/crawl.py`. If verify fails, fix what its signals say and verify again.

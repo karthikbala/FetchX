@@ -7,7 +7,7 @@ Each lesson says what to do, why, and how. New lessons are added as they are lea
 ## 1. Say what a good page shows: `expect`
 
 - **Do:** give every request an `expect` that only the right page passes: `{"text": "<a label the data always shows>"}`, a `selector` for the element that holds the records, or `{"min_markdown_length": N}`.
-- **Why:** a page can answer 200 and still hold the wrong thing: an empty search form, a "not found" message, or an app that hadn't loaded its data yet. Without `expect` that page counts as a success and is charged. With it, FetchX tries again (in a browser, then on a fresh connection), and a request that never shows the content fails with `content_missing` and costs nothing. A 2xx page with nothing in it is never charged, even without `expect`.
+- **Why:** a page can answer 200 and still hold the wrong thing: an empty search form, a "not found" message, or an app that hadn't loaded its data yet. Without `expect` that page counts as a success and is charged. With it, FetchX tries again, and a request that never shows the content fails with `content_missing` and costs nothing. A 2xx page with nothing in it is never charged, even without `expect`.
 - **How:**
   - Pick text from the data's own part of the page, such as a column heading or a label next to the value. The header, menu and footer show on every page, error pages included.
   - Don't use generated class names (`css-1x2y3z`, `sc-a8f9`) in `expect` or `wait_for`: they change with each release of the site.
@@ -38,16 +38,15 @@ Each lesson says what to do, why, and how. New lessons are added as they are lea
   - A few parallel workers per site (2 to 8) each keep their own browser. Dozens of parallel requests to one site open dozens of new browsers instead.
   - The Python SDK sends single fetches one at a time per site (`per_site=1`), which keeps one browser busy and warm. `FetchX(per_site=4)` gives four lanes.
   - Don't send your own `Cookie` or `Authorization` header unless the site needs it: a request that brings its own is never read in a kept browser. Neither is one that uses a saved login or `secrets`.
-  - `warmup` decides whether a new browser visits the site's home page before your page, as a visitor clicking through would. It is not reuse. `auto`, the default, lets FetchX learn per site whether the visit helps. Set `"never"` only after a few test requests show the site serves the page straight away: there the home-page visit can be half the traffic and several seconds. A reused browser skips it anyway. On some sites going straight to the page fails far more often, so leave `auto` when unsure.
+  - `warmup` decides whether a new browser opens the site's home page before your page. It is not reuse. `auto`, the default, lets FetchX decide per site. Set `"never"` only after a few test requests show your page comes back right without it: the home page can be half the traffic and several seconds. A reused browser skips it anyway. Leave `auto` when unsure.
 
 ## 5. Fast repeat lookups: call the site's own API from its open page
 
 - **Do:** when a lookup page (tracking, availability, a quote) loads an app that then calls the site's own JSON API for the record, send later lookups to that API URL instead of the page, with `Accept: application/json` and the page as `Referer`.
-- **Why:** opening the whole page for every lookup took 15 to 20 seconds, while the API call itself takes a second or two. Some sites only answer that call when it comes from their own page, with a value the page's script makes for each call, such as a short-lived token. FetchX makes those calls from the site's page, in the browser it keeps open, with a fresh value each time (where a token goes, it learns from the page's own call on the first load). A lookup then takes a few seconds instead of 15 to 20, and the answer is the JSON itself.
+- **Why:** opening the whole page for every lookup took 15 to 20 seconds, while the API call itself takes a second or two. FetchX makes the call from the site's page, in the browser it keeps open, just as the page itself would. A lookup then takes a few seconds instead of 15 to 20, and the answer is the JSON itself.
 - **How:**
   - Find the call: `capture: true` on one request, then `GET /v1/fetch/{id}/network` (search it for a value the user can see on the page), or a HAR from the user's own browser.
   - The first lookup of a session still loads the page. The speed comes from sending the next ones back to back (section 4).
-  - Leave the token out of the URL, or send whatever the page last used: FetchX puts a fresh one where the page puts it.
   - Set `expect` to a key of the JSON answer (section 1).
 
 ## 6. Data in the user's own account: saved logins
