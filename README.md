@@ -36,7 +36,7 @@ Full hosted endpoint (Streamable HTTP): **`https://mcp.fetchx.ai/mcp`**
 | Client | Quick install |
 | --- | --- |
 | **Codex** | Server and Studio skills: `codex plugin marketplace add karthikbala/FetchX`, `codex plugin add fetchx-studio@fetchx`, `codex mcp add fetchx --url https://mcp.fetchx.ai/mcp`, then `codex mcp login fetchx` to sign in. Check `codex mcp list` first and reuse a server already at that URL ([steps](https://fetchx.ai/docs/mcp#codex)). |
-| **Claude** | Claude Code: `/plugin install fetchx-studio --marketplace karthikbala/FetchX` (Studio skills, and FetchX's own tools at `/mcp/read`), or `claude mcp add --transport http fetchx https://mcp.fetchx.ai/mcp` for Studio's tools as well. Claude.ai / desktop: add a custom connector with `https://mcp.fetchx.ai/mcp`. |
+| **Claude** | Claude Code: `/plugin install fetchx-studio --marketplace karthikbala/FetchX` (Studio skills and agent, with all nine tools at `https://mcp.fetchx.ai/mcp`), or `claude mcp add --transport http fetchx https://mcp.fetchx.ai/mcp` for the tools alone. Claude.ai / desktop: add a custom connector with `https://mcp.fetchx.ai/mcp`. |
 | **ChatGPT** | If your workspace allows custom MCP servers: Plugins → + → Add custom MCP server, with `https://mcp.fetchx.ai/mcp` and OAuth. |
 | **Gemini CLI** | `gemini extensions install https://github.com/karthikbala/FetchX` (manifest: `gemini-extension.json`). |
 | **Cursor** | Add an MCP server with URL `https://mcp.fetchx.ai/mcp` (not verified by FetchX yet). The repository's Cursor plugin, `plugins/fetchx-studio-cursor/`, is not verified yet either. |
@@ -50,13 +50,13 @@ To check setup, [verify the endpoint and visible tools without calling any of th
 
 ## FetchX Studio for Claude, ChatGPT and Codex
 
-[FetchX Studio](plugins/fetchx-studio/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site needs FetchX to get the data. In Claude Code:
+[FetchX Studio](plugins/fetchx-studio-direct/README.md) is a plugin that builds web crawlers from a conversation: it asks what data you want, finds the cheapest way to get it (often free, from your own connection), checks it against values you can see on the page, and writes a crawler that runs with no AI. FetchX steps in only when a site needs FetchX to get the data. In Claude Code:
 
 ```
 /plugin install fetchx-studio --marketplace karthikbala/FetchX
 ```
 
-The Claude Code plugin bundles Studio skills and reads pages through `https://mcp.fetchx.ai/mcp/read`, which also provides `account` and `estimate`. Its README has the Studio kit's one-time setup. Register `https://mcp.fetchx.ai/mcp` directly for Studio's MCP tools as well. In Codex, [the plugin](plugins/fetchx-studio-codex/README.md) (listed in `.agents/plugins/marketplace.json`) carries the skills only, and the server is added once with `codex mcp add`, as above. ChatGPT's plugin (`plugins/fetchx-studio-openai/`) uses the full endpoint. The Codex and Cursor folders are built from the Claude and OpenAI ones: after changing a skill, run `node scripts/plugin-package.mjs build`.
+There are three versions. The one you install yourself (`plugins/fetchx-studio-direct/`, offered by this repo's marketplace) is the full Studio: the skills, the `route-finder` agent and all nine tools at `https://mcp.fetchx.ai/mcp`, with the Studio kit served by the server. The directory versions are smaller: Claude's directory plugin (`plugins/fetchx-studio/`) reads pages through `https://mcp.fetchx.ai/mcp/read` and has the kit as a one-time setup in its README, and ChatGPT's plugin (`plugins/fetchx-studio-openai/`) is the version in OpenAI's review. In Codex, [the plugin](plugins/fetchx-studio-codex/README.md) (listed in `.agents/plugins/marketplace.json`) carries the skills only, and the server is added once with `codex mcp add`, as above. The Codex and Cursor folders are built from the direct one: after changing a skill, run `node scripts/plugin-package.mjs build`.
 
 ## Two repositories
 
@@ -88,7 +88,8 @@ The platform calls the engine over a private network with a service token ([the 
 | `src/api/v1.mjs` | The public API routes and error format |
 | `src/control*.mjs` | Console accounts, projects, keys, Connect, Stripe and the admin portal (forwarded to the engine) |
 | `src/mcp/` | The MCP server at mcp.fetchx.ai (FetchX Studio): FetchX's tools, Studio's free crawler-building tools and their shared site knowledge, and the Studio kit download |
-| `plugins/fetchx-studio/` | The FetchX Studio plugin for Claude: skills, agent and manifests (ChatGPT's files that differ are in `plugins/fetchx-studio-openai/`) |
+| `plugins/fetchx-studio-direct/` | The full FetchX Studio plugin people install themselves (Claude Code, Cowork); the Cursor and Codex packages copy its skills |
+| `plugins/fetchx-studio/` | The FetchX Studio plugin for Claude's directory, on `/mcp/read` (ChatGPT's files that differ are in `plugins/fetchx-studio-openai/`) |
 | `clients/` | JavaScript and Python clients, the Python SDK (`clients/python-sdk/`), and the Connect helper for agents |
 | `website/` | fetchx.ai: marketing pages, docs and the console (Astro on Cloudflare Pages) |
 

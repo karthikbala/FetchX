@@ -406,14 +406,14 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         id: 'claude-code',
         title: 'Claude Code',
         blocks: [
-          { kind: 'text', text: 'The plugin adds skills for building and fixing crawlers and reading pages. It configures `/mcp/read` as `fetchx-studio`: FetchX’s five tools (`fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`), so `/mcp` shows five tools, not nine. For local crawler building with the plugin, follow the one-time Studio kit setup in its README.' },
+          { kind: 'text', text: 'The plugin adds skills for building and fixing crawlers and reading pages, the `route-finder` agent, and the full server as `fetchx-studio`: all nine tools, Studio’s own tools included, so `/mcp` shows nine. The Studio kit comes from the server when a crawler is first built, so it is always the latest. The FetchX Studio plugin in Claude’s directory is a smaller version that uses `' + mcpReadUrl + '` and its five tools.' },
           { kind: 'code', title: 'Install the plugin or add the full server', snippets: [
             { label: 'Plugin', language: 'text', code: claudePluginCommand },
             { label: 'Plugin (shell)', language: 'bash', code: 'claude plugin install fetchx-studio --marketplace karthikbala/FetchX' },
             { label: 'Full server (shell)', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl },
           ] },
-          { kind: 'text', text: 'The `claude mcp add` command registers the full server as `fetchx`, for Studio’s own tools as well: on its own, or beside the plugin (then FetchX’s five tools appear twice). Check first with `claude mcp list` and `claude plugin list`. To sign in, run `/mcp` and select the server you configured. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
-          { kind: 'link', label: 'Claude Code plugin and Studio kit setup', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
+          { kind: 'text', text: 'The `claude mcp add` command registers the same full server as `fetchx`, without the skills. Use one or the other: with both, every tool appears twice. Check first with `claude mcp list` and `claude plugin list`. To sign in, run `/mcp` and select the server you configured. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
+          { kind: 'link', label: 'The Claude Code plugin on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-direct' },
         ],
       },
       {

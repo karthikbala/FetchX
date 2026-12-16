@@ -1,15 +1,16 @@
-// FetchX Studio's Cursor and Codex packages: what each ships, how they are built from the Claude plugin and
-// OpenAI's variant, and the checks that keep each client's files its own.
+// FetchX Studio's Cursor and Codex packages: what each ships, how they are built from the direct plugin (the
+// one people add from fetchx.ai), and the checks that keep each client's files its own.
 //
 // Each package has its own files (its manifest, and for Cursor its MCP server file) and copies of shared files.
 // `build` writes the copies; `clientProblems` fails when a copy differs from its source, when a package holds a
 // file it shouldn't (another client's manifest or server, or a stale copy), or when a manifest or marketplace
-// entry is wrong. Endpoints: Claude's plugin reads through /mcp/read; Cursor's and OpenAI's use /mcp; Codex's
+// entry is wrong. Endpoints: Claude's directory plugin reads through /mcp/read; the direct, Cursor and OpenAI
+// plugins use /mcp; Codex's
 // package bundles no server: the user registers /mcp once with `codex mcp add`, so one component owns the
 // connection and a second install never adds a second one.
 import {existsSync, mkdirSync, readFileSync, rmSync, readdirSync, rmdirSync, writeFileSync} from 'node:fs';
 import {dirname, join, relative, sep} from 'node:path';
-import {CLAUDE_DIR, CODEX_DIR, CURSOR_DIR, MCP_URL, OPENAI_DIR, REPO, files, openaiFiles, openaiSource, pluginsDir} from './plugin-tree.mjs';
+import {CLAUDE_DIR, CODEX_DIR, CURSOR_DIR, DIRECT_DIR, MCP_URL, OPENAI_DIR, REPO, files, pluginsDir} from './plugin-tree.mjs';
 
 const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]{16})/;
 const SEMVER = /^\d+\.\d+\.\d+$/;
@@ -23,6 +24,7 @@ const CLIENT_FILES = [
 ];
 const ALLOWED = {
   [CLAUDE_DIR]: new Set(['Claude']),
+  [DIRECT_DIR]: new Set(['Claude']),
   [OPENAI_DIR]: new Set(['OpenAI', 'a bundled server']),
   [CURSOR_DIR]: new Set(['Cursor', 'a bundled server']),
   [CODEX_DIR]: new Set(['Codex']),
@@ -33,29 +35,19 @@ export const CLIENTS = [
   {
     label: 'Cursor', dir: CURSOR_DIR, marketplace: '.cursor-plugin/marketplace.json',
     own: ['.cursor-plugin/plugin.json', 'mcp.json', 'README.md'],
-    // The Claude plugin's skills, agent, assets and license: the same method, with Studio's full server.
-    shared: repo => files(join(pluginsDir(repo), CLAUDE_DIR))
+    // The direct plugin's skills, agent, assets and license: the same method and the same full server.
+    shared: repo => files(join(pluginsDir(repo), DIRECT_DIR))
       .filter(path => /^(skills|agents|assets)\//.test(path) || path === 'LICENSE')
-      .map(path => [path, `${CLAUDE_DIR}/${path}`]),
+      .map(path => [path, `${DIRECT_DIR}/${path}`]),
   },
   {
     label: 'Codex', dir: CODEX_DIR, marketplace: '.agents/plugins/marketplace.json',
     own: ['.codex-plugin/plugin.json', 'README.md'],
-    // The skills and assets OpenAI's ZIP ships (written for /mcp and Studio's tools), and the license.
-    shared: repo => [
-      ...openaiFiles(repo).filter(path => /^(skills|assets)\//.test(path)).map(path => [path, openaiSource(path, repo)]),
-      ['LICENSE', `${CLAUDE_DIR}/LICENSE`],
-    ].sort(([a], [b]) => a.localeCompare(b)),
-    // OpenAI's skill variants stay as submitted while its 1.0.0 is in review, but Codex's plugin is not under
-    // that review. These edits leave out the robots.txt and terms rule Karthik had removed from the skills
-    // (2026-12-12). Each `from` must still be in its source: once OpenAI's variants drop it, the check says to
-    // delete the edit here.
-    edits: [
-      ['skills/build-crawler/SKILL.md', 'It saves the contract, reads robots.txt, probes', 'It saves the contract, probes'],
-      ['skills/build-crawler/SKILL.md', '- If robots.txt asks crawlers to stay off a page, tell the user. Going ahead is their call.\n', ''],
-      ['skills/build-crawler/references/in-chat.md', '- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on. Going ahead is their call.\n', ''],
-      ['skills/read-web-data/SKILL.md', '- If a site asks crawlers to stay away (robots.txt), or its terms forbid collecting the data, tell the user before going on.\n', ''],
-    ],
+    // The direct plugin's skills and assets (written for /mcp and Studio's tools), and its license. No agent:
+    // Codex's package is skills only.
+    shared: repo => files(join(pluginsDir(repo), DIRECT_DIR))
+      .filter(path => /^(skills|assets)\//.test(path) || path === 'LICENSE')
+      .map(path => [path, `${DIRECT_DIR}/${path}`]),
   },
 ];
 
@@ -77,10 +69,10 @@ const readJson = (repo, path, fail) => {
   try { return JSON.parse(readFileSync(join(repo, path), 'utf8')); } catch (error) { fail(`${path} is missing or not JSON (${error.code ?? error.message})`); return null; }
 };
 
-// What `build` would change: copies to write, files to delete, and Cursor's version to follow Claude's.
+// What `build` would change: copies to write, files to delete, and Cursor's version to follow the direct plugin's.
 export function buildPlan(repo = REPO) {
   const plans = [];
-  const claudeVersion = JSON.parse(readFileSync(join(pluginsDir(repo), CLAUDE_DIR, '.claude-plugin/plugin.json'), 'utf8')).version;
+  const directVersion = JSON.parse(readFileSync(join(pluginsDir(repo), DIRECT_DIR, '.claude-plugin/plugin.json'), 'utf8')).version;
   for (const client of CLIENTS) {
     const root = join(pluginsDir(repo), client.dir);
     const shared = new Map(client.shared(repo));
@@ -97,8 +89,8 @@ export function buildPlan(repo = REPO) {
       const manifestPath = join(root, '.cursor-plugin/plugin.json');
       const text = readFileSync(manifestPath, 'utf8');
       const manifest = JSON.parse(text);
-      if (manifest.version !== claudeVersion) {
-        plans.push({action: 'write', path: `${client.dir}/.cursor-plugin/plugin.json`, data: Buffer.from(JSON.stringify({...manifest, version: claudeVersion}, null, 2) + '\n')});
+      if (manifest.version !== directVersion) {
+        plans.push({action: 'write', path: `${client.dir}/.cursor-plugin/plugin.json`, data: Buffer.from(JSON.stringify({...manifest, version: directVersion}, null, 2) + '\n')});
       }
     }
   }
@@ -141,7 +133,9 @@ export function clientProblems(repo = REPO) {
     else fail(`plugins/${plan.path} ${plan.action === 'write' ? 'is missing or differs from its source' : 'is not part of the package'}: run node scripts/plugin-package.mjs build`);
   }
 
-  for (const client of CLIENTS) {
+  // The direct plugin, then each built package: their own files, no secrets or local paths, links that resolve.
+  const direct = {label: 'direct', dir: DIRECT_DIR, own: ['.claude-plugin/plugin.json', '.mcp.json', 'README.md', 'LICENSE']};
+  for (const client of [direct, ...CLIENTS]) {
     const root = join(plugins, client.dir);
     if (!existsSync(root)) continue;
     const tree = files(root);
@@ -161,13 +155,24 @@ export function clientProblems(repo = REPO) {
     }
   }
 
-  const claude = readJson(repo, `plugins/${CLAUDE_DIR}/.claude-plugin/plugin.json`, fail);
+  // The direct plugin: the one people add themselves from fetchx.ai, with the full server and Studio's tools.
+  const directManifest = readJson(repo, `plugins/${DIRECT_DIR}/.claude-plugin/plugin.json`, fail);
+  if (directManifest) {
+    if (directManifest.name !== 'fetchx-studio') fail('direct plugin name must be fetchx-studio');
+    if (!SEMVER.test(directManifest.version ?? '')) fail('direct plugin version must be MAJOR.MINOR.PATCH');
+  }
+  const directMcp = readJson(repo, `plugins/${DIRECT_DIR}/.mcp.json`, fail);
+  if (directMcp) {
+    const servers = Object.values(directMcp.mcpServers ?? {});
+    if (servers.length !== 1 || servers[0].type !== 'http' || servers[0].url !== MCP_URL) fail(`the direct plugin's .mcp.json must declare one http server at ${MCP_URL}`);
+    if (servers.some(server => server.headers)) fail("the direct plugin's .mcp.json must not carry headers");
+  }
 
-  // Cursor: Claude's skills with Studio's full server.
+  // Cursor: the direct plugin's skills with the same full server.
   const cursor = readJson(repo, `plugins/${CURSOR_DIR}/.cursor-plugin/plugin.json`, fail);
   if (cursor) {
     if (cursor.name !== 'fetchx-studio') fail('Cursor plugin name must be fetchx-studio');
-    if (claude && cursor.version !== claude.version) fail(`Cursor plugin version ${cursor.version} must follow the Claude plugin's ${claude.version} (it ships the same skills): run node scripts/plugin-package.mjs build`);
+    if (directManifest && cursor.version !== directManifest.version) fail(`Cursor plugin version ${cursor.version} must follow the direct plugin's ${directManifest.version} (it ships the same skills): run node scripts/plugin-package.mjs build`);
     if (cursor.mcpServers !== './mcp.json') fail('Cursor plugin.json must point mcpServers at ./mcp.json');
     if (!cursor.logo || !existsSync(join(plugins, CURSOR_DIR, cursor.logo))) fail('Cursor plugin.json logo must name a file it ships');
   }
@@ -205,7 +210,9 @@ export function clientProblems(repo = REPO) {
     if (entries.length !== 1 || where !== source) fail(`${path} must offer one plugin, fetchx-studio, from ${source}`);
     return studio;
   };
-  entry('.claude-plugin/marketplace.json', `./plugins/${CLAUDE_DIR}`);
+  // Claude Code's marketplace in this repo is what fetchx.ai's install steps use, so it offers the direct plugin.
+  // Claude's directory takes plugins/fetchx-studio by its path, not from this file.
+  entry('.claude-plugin/marketplace.json', `./plugins/${DIRECT_DIR}`);
   entry('.cursor-plugin/marketplace.json', `./plugins/${CURSOR_DIR}`);
   const codexEntry = entry('.agents/plugins/marketplace.json', `./plugins/${CODEX_DIR}`);
   if (codexEntry && (codexEntry.policy?.installation !== 'AVAILABLE' || !codexEntry.policy?.authentication || !codexEntry.category)) {

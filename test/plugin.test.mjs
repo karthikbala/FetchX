@@ -132,7 +132,9 @@ test('each client package names its own endpoint, and only Codex leaves the serv
   assert.ok(!('mcpServers' in codex) && !('apps' in codex));
   assert.deepEqual(repoJson('.agents/plugins/marketplace.json').plugins.map(entry => entry.source), [{source: 'local', path: './plugins/fetchx-studio-codex'}]);
   assert.equal(repoJson('.cursor-plugin/marketplace.json').plugins[0].source, './plugins/fetchx-studio-cursor');
-  assert.equal(repoJson('.claude-plugin/marketplace.json').plugins[0].source, './plugins/fetchx-studio');
+  // fetchx.ai's Claude Code steps install from this repo's marketplace: the direct plugin, on the full server.
+  assert.equal(repoJson('.claude-plugin/marketplace.json').plugins[0].source, './plugins/fetchx-studio-direct');
+  assert.deepEqual(servers('plugins/fetchx-studio-direct/.mcp.json'), ['https://mcp.fetchx.ai/mcp']);
   // The Codex skills are written for /mcp: every tool they name is one /mcp serves.
   const served = new Set([...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
   const codexText = ['skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/fix-crawler/SKILL.md', 'skills/read-web-data/SKILL.md']
@@ -143,10 +145,31 @@ test('each client package names its own endpoint, and only Codex leaves the serv
   }
 });
 
-test('the Codex skills carry no robots.txt or terms rule, while OpenAI\'s variants stay as submitted', () => {
-  for (const path of ['skills/read-web-data/SKILL.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/fix-crawler/SKILL.md']) {
-    assert.doesNotMatch(readFileSync(new URL(`../plugins/fetchx-studio-codex/${path}`, import.meta.url), 'utf8'), /robots|terms forbid|its terms/i, path);
+test('the direct, Codex and Cursor skills carry no robots.txt or terms rule, while OpenAI\'s variants stay as submitted', () => {
+  for (const dir of ['fetchx-studio-direct', 'fetchx-studio-codex', 'fetchx-studio-cursor']) {
+    for (const path of ['skills/read-web-data/SKILL.md', 'skills/build-crawler/SKILL.md', 'skills/build-crawler/references/in-chat.md', 'skills/build-crawler/references/blocked-sites.md', 'skills/fix-crawler/SKILL.md']) {
+      assert.doesNotMatch(readFileSync(new URL(`../plugins/${dir}/${path}`, import.meta.url), 'utf8'), /robots|terms forbid|its terms/i, `${dir}/${path}`);
+    }
   }
+});
+
+test('the direct plugin is the full Studio: Studio\'s tools, the kit from the server, next_step and estimate, and route sharing stated', () => {
+  const direct = path => readFileSync(new URL(`../plugins/fetchx-studio-direct/${path}`, import.meta.url), 'utf8');
+  const skill = direct('skills/build-crawler/SKILL.md');
+  for (const tool of ['`studio_start`', '`site_blocked`', '`coach`', '`save_recipe`', '`estimate`']) assert.ok(skill.includes(tool), tool);
+  assert.ok(skill.includes('references/blocked-sites.md'));
+  // The kit comes from studio_start, so the direct plugin pins no kit of its own.
+  assert.doesNotMatch(skill, /raw\.githubusercontent\.com/);
+  for (const text of [direct('skills/read-web-data/SKILL.md'), direct('skills/build-crawler/references/in-chat.md')]) {
+    for (const field of ['`next_step`', '`owner: "agent"`', '`owner: "user"`', '`estimate`']) assert.ok(text.includes(field), field);
+  }
+  // What save_recipe sends, and that FetchX uses it for later users, is in the README.
+  const readme = direct('README.md');
+  assert.match(readme, /`save_recipe`: the working route/);
+  assert.match(readme, /uses it to get the same site for later users/);
+  const served = new Set([...STUDIO_TOOLS, ...TOOL_LIST].map(tool => tool.name));
+  for (const [, name] of readme.matchAll(/^\| `([a-z_]+)` \|/gm)) assert.ok(served.has(name), `${name} is not a tool /mcp serves`);
+  assert.equal([...readme.matchAll(/^\| `([a-z_]+)` \|/gm)].length, served.size);
 });
 
 test('the checked-in Codex and Cursor folders match a fresh build', () => {
@@ -160,7 +183,7 @@ test('the client check catches stale copies, leaked manifests, extra servers and
     assert.deepEqual(clientProblems(dir), []);
     const codex = join(dir, 'plugins/fetchx-studio-codex');
     // A skill edited in its source but not rebuilt.
-    const fixSkill = join(dir, 'plugins/fetchx-studio-openai/skills/fix-crawler/SKILL.md');
+    const fixSkill = join(dir, 'plugins/fetchx-studio-direct/skills/fix-crawler/SKILL.md');
     writeFileSync(fixSkill, readFileSync(fixSkill, 'utf8') + '\nA new line.\n');
     // Another client's files, and a server bundled into the skills-only package.
     writeFileSync(join(codex, '.mcp.json'), '{"mcpServers":{}}');
@@ -169,9 +192,8 @@ test('the client check catches stale copies, leaked manifests, extra servers and
     writeFileSync(join(codex, '.codex-plugin/plugin.json'), JSON.stringify({...manifest, mcpServers: './.mcp.json'}));
     writeFileSync(join(dir, 'plugins/fetchx-studio-cursor/mcp.json'), JSON.stringify({mcpServers: {fetchx: {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}}));
     writeFileSync(join(codex, 'README.md'), readFileSync(join(codex, 'README.md'), 'utf8') + '\nFETCHX_TOKEN=fxk_live_example\n');
-    // OpenAI's variant drops a line a Codex edit removes: the check says to delete the edit.
-    const readSkill = join(dir, 'plugins/fetchx-studio-openai/skills/read-web-data/SKILL.md');
-    writeFileSync(readSkill, readFileSync(readSkill, 'utf8').replace(/^- If a site asks crawlers to stay away.*\n/m, ''));
+    // The direct plugin bundling a second server.
+    writeFileSync(join(dir, 'plugins/fetchx-studio-direct/.mcp.json'), JSON.stringify({mcpServers: {fetchx: {type: 'http', url: 'https://mcp.fetchx.ai/mcp/read'}}}));
     const problems = clientProblems(dir).join('\n');
     for (const expected of [
       /fetchx-studio-codex\/skills\/fix-crawler\/SKILL\.md is missing or differs from its source/,
@@ -180,7 +202,7 @@ test('the client check catches stale copies, leaked manifests, extra servers and
       /Codex plugin\.json must not declare mcpServers/,
       /Cursor's mcp\.json must declare one http server at https:\/\/mcp\.fetchx\.ai\/mcp\b/,
       /fetchx-studio-codex\/README\.md looks like it holds a key/,
-      /fetchx-studio-codex\/skills\/read-web-data\/SKILL\.md: its source no longer has "- If a site asks crawlers to stay away/,
+      /the direct plugin's \.mcp\.json must declare one http server at https:\/\/mcp\.fetchx\.ai\/mcp\b/,
     ]) assert.match(problems, expected);
     // A rebuild fixes the copies (and only the copies).
     build(dir);

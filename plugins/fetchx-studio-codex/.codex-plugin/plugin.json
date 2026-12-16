@@ -1,6 +1,6 @@
 {
   "name": "fetchx-studio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "FetchX Studio's skills for Codex: build a web crawler from the data you describe, fix one that broke, and read pages once. The skills use FetchX's MCP server at https://mcp.fetchx.ai/mcp, which you add once with `codex mcp add fetchx --url https://mcp.fetchx.ai/mcp`.",
   "author": {
     "name": "FetchX",
