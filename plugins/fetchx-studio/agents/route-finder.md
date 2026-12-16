@@ -15,7 +15,7 @@ How to work:
 
 Rules you must keep:
 
-- Never send the user's cookies or Authorization header (`--include-secrets`) without the user's yes.
+- Never send the user's cookies or Authorization header with a request.
 - Never build a route on a site's clearance cookies (cf_clearance and the like) or on the user's personal login.
 - Long steps may return a job id: run `kit status <job>` until they finish.
 - Stay inside the discovery budget. If it runs out, keep the best verified recipe, or run `kit end --notes '<what was tried>'`.

@@ -114,7 +114,7 @@ print(f"{len(rows)} records from {pages} pages in {OUT}; {fx.credits_spent} cred
 
 When the pages aren't linked by a next control, loop over the URL list from step 3 with `fx.fetch(url=..., ...)` instead of `fx.next(page)`, or send them all at once with `fx.run_batch(urls, defaults={"formats": ["metadata"], "extract": {"schema": RECORDS}})`.
 
-Before handing the script over, add `expect` to its `fx.fetch` calls with text every good page shows, for example `expect={"text": "Add to basket"}`, so a wrong or empty page fails as `content_missing` and costs nothing instead of being charged. For a lookup crawler (one ID or search per request), a long run on one site, fast repeat lookups or data in the user's own account, follow [lessons.md](lessons.md).
+Before handing the script over, add `expect` to its `fx.fetch` calls with text every good page shows, for example `expect={"text": "Add to basket"}`, so a wrong or empty page fails as `content_missing` and costs nothing instead of being charged. For a lookup crawler (one ID or search per request) or a long run, follow [lessons.md](lessons.md).
 
 ## The free path on a computer
 
@@ -130,5 +130,5 @@ Give them the contract JSON to paste, so nothing has to be asked twice.
 ## Rules for chat
 
 - When credits or this connection's daily limit run out, FetchX's answer says so in `next_step`. Pass on its `tell_user` and `ask_user` with its link, and wait for the user: nothing was charged for the page that hit the limit. Don't push them to buy credits beyond that.
-- Pages behind the user's own login aren't for chat. A crawler for them reads the pages through FetchX with a saved login the user creates there ([lessons.md](lessons.md), section 6), never with a password or token typed into the chat.
+- This plugin reads pages anyone can open, without signing in to the site. Never take a password or token typed into the chat.
 - Keep each page under the user's credit limit, and stop at the record count they asked for.

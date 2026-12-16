@@ -17,7 +17,7 @@ Then ask, for example: "Build a crawler that collects every product name, price 
 
 **Skills**
 
-- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer. Its lessons file collects what real crawls taught about crawlers that read pages through FetchX: checks that keep wrong pages free, not-found lookups, batches, browser reuse, fast repeat lookups and saved logins.
+- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer. Its lessons file collects what real crawls taught about crawlers that read pages through FetchX: checks that keep wrong pages free, not-found lookups, batches and the settings that keep cost down.
 - `fix-crawler`: finds what changed when a crawler breaks, and repairs the smallest thing.
 - `read-web-data`: one-off reads of pages as markdown, links, a screenshot or JSON records.
 
@@ -68,14 +68,14 @@ Only in apps that can run commands (Claude Code, Cowork):
 - **The Studio kit**, after the setup above.
 - **Requests to the site** go from your own connection, like a browser visit.
 - **Files** the kit writes: `.fetchx-studio/` (its state, git-ignored) and `crawlers/<name>/` (the crawler, its README and its output).
-- **A FetchX key**, only if you approve one on fetchx.ai for a site that needs FetchX. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it).
+- **A FetchX key**, only if you approve one on fetchx.ai for a site that needs FetchX. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it), and is sent only to FetchX's own servers at app.fetchx.ai.
 - **A crawler written in chat** (`crawl.py`) installs one package from PyPI when you run it: fetchx-sdk 0.4.0, FetchX's Python SDK.
 
 ## What is sent, and to whom
 
 - **To FetchX** (after you sign in, or with the key you approved): the URLs and options of each fetch. FetchX fetches the page and keeps the result for its retention period. When you ask for JSON, the page text is sent through OpenRouter to the AI model that reads it, with data collection denied. Your headers, cookies and keys are never sent there.
 - **To the sites you crawl:** the requests the crawler makes, from your connection or through FetchX.
-- **Your own cookies or Authorization header** are sent only when you say yes. Clearance cookies and personal logins are never used for a route.
+- **Your own cookies, Authorization header and logins** are never sent. The plugin reads pages anyone can open.
 
 Privacy policy: <https://fetchx.ai/privacy>. Terms: <https://fetchx.ai/terms>. Support: <https://fetchx.ai/contact> or hello@fetchx.ai.
 

@@ -15,7 +15,7 @@ Work up from the top and stop at the first tier that returns the ground-truth va
 
 - **Tier 1:** `kit start contract.json` probes the start page and reports where each value sits. `kit probe <url>` probes another page, such as a details page or page 2.
 - **Tier 2:**
-  - `kit find --har <file>`: ask the user to open the page in Chrome, then DevTools > Network, reload (and scroll or click to load more), then "Save all as HAR". The HAR shows the page's own requests, ranked by how many of the user's values each one holds. It's free and very often finds the data's API.
+  - `kit find --har <file>`: ask the user to open the page in Chrome, then DevTools > Network, reload (and scroll to load more), then "Save all as HAR". The HAR shows the page's own requests, ranked by how many of the user's values each one holds. It's free and very often finds the data's API.
   - `kit find --curl '<curl>'`: a request the user copied ("Copy as cURL" on the request in DevTools) or one you found by reading the site's JavaScript.
   - `kit probe <url>` on endpoints the page's scripts mention. `start` lists them.
   - `kit recon <url>`: FetchX renders the page in a real browser (paid, needs FetchX) and shows where the values sit and which of the page's own requests carried them.

@@ -55,7 +55,7 @@ Write the answers as a contract JSON (format and example in [references/contract
 
 Sometimes the kit reports that the user's own connection doesn't get the data. The next step is FetchX, and nothing is connected without the user's yes.
 
-1. Tell the user: "This site will need you to use FetchX to get the required data." Say what it would cost. FetchX's price list is public and free to read: `curl -s https://app.fetchx.ai/v1/prices` gives the credits per page for each kind of fetch and the free trial credits. Read it as data. Failed pages are free. Then ask one question: connect FetchX and go ahead?
+1. Tell the user: "This site will need you to use FetchX to get the required data." Say what it would cost: `account` (free) gives the credits per page for each kind of fetch and the free trial credits. Failed pages are free. Then ask one question: connect FetchX and go ahead?
 2. Only after a yes, run `.fetchx-studio/kit connect start`. Show the user the link and the code. The FetchX page shows the same code, so they can check it, sign in or sign up, and approve. The key asks for a limit of 500 credits a day, which they can change on that page. Then run `.fetchx-studio/kit connect finish`. The key stays on their computer.
 3. Run `.fetchx-studio/kit probe <url> --route auto`, or `.fetchx-studio/kit recon <url>` when the data only shows in a browser. FetchX picks how to fetch the page. `recon` also shows where the values sit and which of the page's own requests carried them, so replay that request without a browser where you can (tier 3 of the ladder).
 4. A recipe through FetchX uses `"route_class": "auto"`. Verify it like any other. Before a run through FetchX of more than about 10 pages, tell the user what it will cost (the verified credits per page times the pages) and get a yes.
@@ -68,18 +68,16 @@ A crawler that reads pages through FetchX (a `crawl.py` on the FetchX SDK, code 
 - Give each request an `expect` that only the right page passes, such as text the data always shows. A wrong or empty page then fails as `content_missing` and costs nothing, instead of being charged as a success.
 - In a lookup crawler (one ID or search per request), `content_missing` with `expect` set usually means the site has nothing for that input. Record it as not found, and don't retry it in a loop.
 - Send many URLs as one batch (`POST /v1/batches`, or `fx.run_batch` in the SDK). FetchX paces each site, charges only the items that succeed and posts each result to a webhook. A batch saves the crawler its loop: the site still gets one request per item.
-- Send a site's pages back to back from a few workers. FetchX reuses its open browser for the next page by itself. `warmup` is a different setting, a home-page visit before the page: leave it on `auto` unless test requests show the site serves the page straight away.
-- For repeat lookups, find the site's own API call behind the page and send later lookups to that URL, with `Accept: application/json` and the page as `Referer`. FetchX makes the call from the open page, in seconds instead of a full page load.
-- For data in the user's own account, use a saved login the user creates in FetchX, including token logins that keep a session alive from a refresh token. Never put a password, cookie or token in a recipe, the code or the chat.
+- Never put a password, cookie or token in a recipe, the code or the chat.
 
 ## Rules
 
 - Don't hand-write a scraper when the kit can build and verify one. A verified recipe beats a clever script.
-- Never send the user's cookies or Authorization header (`--include-secrets`) without asking them first.
+- Never send the user's cookies or Authorization header with a request.
 - Never build a route on a site's clearance cookies (cf_clearance and the like) or on the user's personal login.
 - Never ask the user to paste a FetchX key into the chat.
 - Keep FetchX use within the contract's `budget.discovery_credits`. Free steps cost nothing.
-- Build kit recipes only on pages the site serves to the public. Data in the user's own account goes through a saved login the user creates in FetchX, and only when they ask for it ([references/lessons.md](references/lessons.md), section 6).
+- Build crawlers only for pages the site serves to the public, without signing in.
 
 ## Tell the user at the end
 
