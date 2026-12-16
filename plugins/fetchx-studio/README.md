@@ -47,17 +47,13 @@ Building a crawler on your computer uses the Studio kit, one Python file. The pl
 - **Source:** `src/mcp/studio-kit/studio_kit.py` at commit 0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3 of [karthikbala/FetchX](https://github.com/karthikbala/FetchX), a fixed address whose bytes can't change
 - **SHA-256:** `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1` (201,798 bytes), checked before anything runs
 
-Step 1 saves the file and checks it. Nothing runs yet:
+Step 1, get the file. Download it from this address and save it as `.fetchx-studio/studio_kit.py` in your project:
 
-```sh
-mkdir -p .fetchx-studio
-curl -fsSL -o .fetchx-studio/studio_kit.py 'https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py'
-echo 'b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1  .fetchx-studio/studio_kit.py' | shasum -a 256 -c -
-```
+`https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py`
 
-The last line must print `.fetchx-studio/studio_kit.py: OK`. If it prints anything else, delete the file and stop. On Linux without `shasum`, use `sha256sum -c -` in its place.
+Step 2, check it before anything runs. Its SHA-256 must be `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1`. `shasum -a 256 .fetchx-studio/studio_kit.py` prints it (`sha256sum` on Linux). If it shows anything else, delete the file and stop.
 
-Step 2, only after that OK, sets the kit up:
+Step 3, only after the checksum matches, set the kit up:
 
 ```sh
 uv run --script .fetchx-studio/studio_kit.py install
