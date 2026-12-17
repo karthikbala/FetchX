@@ -37,14 +37,16 @@ const { page } = Astro.props;
 {page.heroVisual === 'price-ladder' && (
   <aside class="compare-visual" aria-label="FetchX price ladder versus Bright Data flat rate">
     <div class="compare-ladder">
-      <p class="compare-ladder-caption">You only climb when the site makes you.</p>
+      <div class="compare-ladder-head">
+        <p class="compare-ladder-caption">You only climb when the site makes you.</p>
+        <p class="compare-ladder-flat"><i aria-hidden="true"></i>$1.50 per 1k</p>
+      </div>
       <div class="compare-ladder-track">
-        <span class="compare-ladder-step" style="left:4%"><b>$0.10</b><small>per 1k pages · HTTP</small></span>
-        <span class="compare-ladder-step" style="left:22%"><b>$0.50</b><small>per 1k pages · Residential</small></span>
-        <span class="compare-ladder-step" style="left:42%"><b>$1.00</b><small>per 1k pages · Browser</small></span>
-        <span class="compare-ladder-step" style="left:72%"><b>$2.50</b><small>per 1k pages · Res. browser</small></span>
-        <span class="compare-ladder-line" aria-hidden="true" style="left:58%"></span>
-        <span class="compare-ladder-flat" style="left:58%">$1.50 per 1k</span>
+        <span class="compare-ladder-line" aria-hidden="true"></span>
+        <span class="compare-ladder-step"><b>$0.10</b><small><span>per 1k pages ·</span><span>HTTP</span></small></span>
+        <span class="compare-ladder-step"><b>$0.50</b><small><span>per 1k pages ·</span><span>Residential</span></small></span>
+        <span class="compare-ladder-step"><b>$1.00</b><small><span>per 1k pages ·</span><span>Browser</span></small></span>
+        <span class="compare-ladder-step"><b>$2.50</b><small><span>per 1k pages ·</span><span>Res. browser</span></small></span>
       </div>
     </div>
   </aside>
