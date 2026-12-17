@@ -18,7 +18,7 @@ import {createHash, randomBytes} from 'node:crypto';
 import {GatewayError} from '../policy.mjs';
 import {apiError, API_SCOPES} from '../api/v1.mjs';
 import {RECORDS_URI} from './app.mjs';
-import {DEFAULT_ORIGIN, NEXT_ACTIONS, nextSteps, same, step} from './next-step.mjs';
+import {DEFAULT_ORIGIN, NEXT_ACTIONS, nextSteps, same, step, WAYS as ROUTE_WORDS} from './next-step.mjs';
 
 const FORMATS = Object.freeze({markdown: 'markdown', text: 'text', html: 'body', links: 'links', screenshot: 'screenshot'});
 const RENDER = Object.freeze(['auto', 'always', 'never']);
@@ -37,9 +37,6 @@ const MAX_PAGES = 10_000_000;
 export const READ_NOW_PAGES = 20;
 // The schema an estimate prices extraction with (one field: one unit of text).
 const ESTIMATE_SCHEMA = Object.freeze({type: 'object', properties: {value: {type: 'string', description: 'value'}}});
-// What each way FetchX gets a page is called in an answer.
-const ROUTE_WORDS = Object.freeze({http: 'plain HTTP', http_residential: 'HTTP on a costlier network', browser: 'a browser',
-  browser_residential: 'a browser on a costlier network'});
 // Notes of POST /v1/estimate an estimate passes on (balance notes are its own `fits`).
 const ESTIMATE_NOTES = new Set(['no_history', 'low_success_rate', 'cooling_down', 'likely_needs_other_options', 'max_credits_too_low', 'extract_priced_by_text']);
 const DEFAULT_CHARS = 20_000;
@@ -147,7 +144,12 @@ const linksText = links => (links ?? []).map(link => link?.text?.trim() ? `${lin
 // requestId, profile}, and returns {result, image?}.
 export function createTools({front, batches, ledger, estimator, waitMs = 45_000, maxChars = DEFAULT_CHARS, origin = DEFAULT_ORIGIN}) {
   const owner = caller => caller.keyId ?? caller.project;
-  const stepPrices = () => Object.fromEntries(Object.entries(ledger.publicPrices().steps).map(([name, value]) => [name, value.credits]));
+  // Each step's price, and the least extraction adds (extract_data's pages pay both: admission checks the two together).
+  const stepPrices = () => {
+    const table = ledger.publicPrices();
+    return {...Object.fromEntries(Object.entries(table.steps).map(([name, value]) => [name, value.credits])),
+      ...(Number.isSafeInteger(table.extract?.credits) ? {extract: table.extract.credits} : {})};
+  };
   // The next steps of one call (also used for its refusals: stepsFor).
   const stepsFor = (tool, args, caller) => nextSteps({profile: caller.profile, origin, caller, tool, args, prices: stepPrices()});
   const need = (caller, scope) => {
@@ -502,12 +504,12 @@ export function createTools({front, batches, ledger, estimator, waitMs = 45_000,
     let nextStep;
     let summary;
     if (shortOf.includes('balance')) {
-      nextStep = steps.addCredits({available: room.balance, needed: job.typical, high: job.high});
+      nextStep = steps.addCredits({available: room.balance, needed: job.typical, high: job.high, local: path === 'crawler_local'});
       summary = `${cost}; the workspace balance (${room.balance.toLocaleString('en-US')} credits) does not cover it.`;
     } else if (shortOf.length) {
       const name = shortOf[0];
       nextStep = steps.raiseLimit({limit: name, credits: room[name].limit, used: room[name].used, needed: job.typical, high: job.high,
-        resets_at: room[name].resets_at});
+        resets_at: room[name].resets_at, local: path === 'crawler_local'});
       summary = `${cost}; this connection's ${name === 'credits_per_month' ? 'monthly' : 'daily'} limit has ${room[name].left.toLocaleString('en-US')} credits left.`;
     } else {
       summary = `${cost}; it fits${tight.length ? `, though the high estimate is above what ${tight.includes('balance') ? 'the balance' : 'this connection\'s limit'} has left` : ''}.`;
@@ -639,7 +641,8 @@ export const TOOL_LIST = Object.freeze([
     }},
     outputSchema: answerSchema({batch_id: {type: 'string'}, status: {type: 'string'}, counts: {type: 'object'}, credits: {type: 'integer'},
       items: {type: 'array', items: {type: 'object'}}, cursor: {type: ['string', 'null']}, max_credits_per_page: {type: 'integer'}}),
-    annotations: {readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true},
+    // Read-only like fetch_page and extract_data: it reads pages and changes nothing on the sites (it spends credits, as they do).
+    annotations: {readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true},
     _meta: SIGNED_IN,
   },
   {

@@ -15,7 +15,10 @@ const usage = (step, {share = 1, captcha = 0, bytes = [15_000_000, 25_000_000], 
   steps: [{step, share, captcha_share: captcha, wire_bytes: {p50: bytes[0], p90: bytes[1]}, seconds: {p50: seconds[0], p90: seconds[1]},
     samples: requests}], since: '2026-11-01T00:00:00.000Z'});
 const ESTIMATES = {
-  history: {'shop.example.com': usage('browser_residential')},
+  history: {'shop.example.com': usage('browser_residential'),
+    // Mostly plain HTTP, now and then a costly browser page.
+    'mixed.example.com': {...usage('http', {share: 0.95, bytes: [100_000, 400_000], seconds: [2, 4]}),
+      steps: [...usage('http', {share: 0.95, bytes: [100_000, 400_000], seconds: [2, 4]}).steps, ...usage('browser_residential', {share: 0.05}).steps]}},
   pace: {'shop.example.com': {tier: 'guarded', max_running: 2, start_gap_ms: 4000}},
   cooling: {'cool.example.com': {retry_after_seconds: 120}},
   defaults: {requests: 50, steps: [{step: 'http', share: 1, captcha_share: 0, wire_bytes: {p50: 100_000, p90: 1_000_000},
@@ -71,6 +74,13 @@ test('estimates price each request from site history, the price table, max_credi
   assert.deepEqual(item.notes.map(note => note.code), ['likely_needs_more_credits']);
   assert.match(item.notes[0].message, /max_credits 20/);
   assert.equal(item.step, 'http');
+
+  // A costly step used now and then raises the average, so high is never below typical.
+  answer = await estimate({url: 'https://mixed.example.com/'});
+  [item] = answer.body.items;
+  assert.equal(item.step, 'http');
+  assert.equal(item.credits.typical, 5, '0.95 x 1 + 0.05 x 75');
+  assert.equal(item.credits.high, 5);
 
   // Deeper scrolling adds traffic and time on browser steps.
   answer = await estimate({url: 'https://shop.example.com/search', scroll: 14});
