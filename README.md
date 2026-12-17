@@ -8,16 +8,10 @@ Build a crawler, fix one that broke, or read a public page. You can check the co
 
 **[Install FetchX Studio](https://fetchx.ai/docs/mcp)** · [Setup guide for agents (Markdown)](https://fetchx.ai/docs/mcp.md)
 
-Copy prompt for my agent:
+Paste this into your agent:
 
 ```text
-Install FetchX Studio for the AI client I’m using. Read https://fetchx.ai/docs/mcp.md
-and follow the instructions for this client. Check existing connections and skills
-first. Reuse a matching setup and preserve unrelated settings. If this client
-supports the official Studio plugin, install its skills too. Otherwise connect
-the hosted MCP server. Let me handle any sign-in or permission prompts.
-Verify the available tools and skills without fetching a page, running downloaded
-code or using credits. Report what works and any remaining steps.
+Install FetchX Studio in this agent by following https://fetchx.ai/docs/mcp.md. Reuse any FetchX setup already here, leave sign-in to me and do not spend FetchX credits. Then tell me what works and what I still need to do.
 ```
 
 ## Call the API
