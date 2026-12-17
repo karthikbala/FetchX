@@ -12,14 +12,17 @@ export const studioInvitation = {
   text: 'Build a crawler, fix one that broke, or read a public page. You can check the connection for free. Fetching pages through FetchX requires sign-in and may use credits.',
 };
 
-// Pasted into an assistant to install Studio. It never asks for a live fetch: copying it must not authorize one.
-export const studioInstallPrompt = `Install FetchX Studio for the AI client I’m using. Read ${studioGuideMarkdownUrl}
-and follow the instructions for this client. Check existing connections and skills
-first. Reuse a matching setup and preserve unrelated settings. If this client
-supports the official Studio plugin, install its skills too. Otherwise connect
-the hosted MCP server. Let me handle any sign-in or permission prompts.
-Verify the available tools and skills without fetching a page, running downloaded
-code or using credits. Report what works and any remaining steps.`;
+// Pasted into an assistant to install Studio. One short line: the rules an agent needs (reuse what is there, keep
+// other settings, plugin or server per client, the free check) are in the guide it reads, under "For agents
+// installing this". It never asks for a live fetch: copying it must not authorize one or spend credits.
+export const studioInstallPrompt = `Install FetchX Studio in this agent by following ${studioGuideMarkdownUrl}. Reuse any FetchX setup already here, leave sign-in to me and do not spend FetchX credits. Then tell me what works and what I still need to do.`;
+
+// The copy card at the top of /docs/mcp (rendered by components/docs/DocPrompt.astro).
+export const studioPromptCard = {
+  label: 'Paste this into your agent',
+  button: 'Copy prompt',
+  caption: 'Your agent reads this guide, sets up FetchX Studio for its own client and checks it for free. To do it yourself, [pick your client](#connect).',
+};
 
 // The Codex steps, shown on /docs/mcp, in the Codex package's README and run by scripts/codex-install-smoke.mjs.
 export const codexCliTested = '0.177.3';

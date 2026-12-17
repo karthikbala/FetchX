@@ -60,14 +60,29 @@ test('the Markdown an agent reads has every step, absolute links and no copy pro
   assert.doesNotMatch(markdown, /\b(listed|available) (in|on) (the )?(Cursor|Codex|Cline) (marketplace|directory)/i);
 });
 
-test('the copy prompt only sets Studio up: no fetch, no credits, no downloaded code', () => {
+test('the copy prompt is one short line that only sets Studio up: no fetch, no credits, sign-in left to the user', () => {
   const prompt = install.studioInstallPrompt;
+  // Short enough to read at a glance and paste into any chat box: one line, no more than about 45 words.
+  assert.ok(!prompt.includes('\n'), 'one line');
+  assert.ok(prompt.split(/\s+/).length <= 45, `${prompt.split(/\s+/).length} words`);
   assert.ok(prompt.includes(install.studioGuideMarkdownUrl));
-  assert.match(prompt, /without fetching a page, running downloaded\s+code or using credits/);
-  assert.match(prompt, /Let me handle any sign-in or permission prompts/);
-  assert.match(prompt, /Check existing connections and skills\s+first/);
+  assert.match(prompt, /Reuse any FetchX setup already here/);
+  assert.match(prompt, /leave sign-in to me/);
+  assert.match(prompt, /do not spend FetchX credits/);
+  assert.match(prompt, /tell me what works and what I still need to do/);
+  // The rest of what the prompt used to say is in the guide the agent reads.
+  const forAgents = mcpPage.sections.find(section => section.id === 'connect').blocks.find(block => block.title === 'For agents installing this');
+  for (const rule of [/existing connections and skills first/, /Keep unrelated settings/, /Leave sign-in and permission prompts to the user/,
+    /connect the MCP server alone/, /without fetching a page, running downloaded code or spending credits/]) assert.match(forAgents.text, rule);
   // The first-API-request prompt is a separate thing.
   assert.ok(!prompt.includes('/docs/coding-agents'));
+});
+
+test('the MCP guide opens with the copy prompt, once', () => {
+  assert.equal(mcpPage.prompt.text, install.studioInstallPrompt);
+  assert.equal(mcpPage.prompt.button, 'Copy prompt');
+  assert.match(mcpPage.prompt.caption, /\]\(#connect\)/, 'the caption points to the steps by hand');
+  assert.ok(!JSON.stringify(mcpPage.sections).includes(install.studioInstallPrompt), 'no second copy further down the page');
 });
 
 test('the README invites to Studio above the API example with the same prompt and links', () => {

@@ -7,6 +7,7 @@ import {
 import { codingAgentGuidePath, codingAgentGuideSlug, codingAgentPrompt } from './coding-agent.ts';
 import {
   claudePluginCommand, codexCheck, codexCliTested, codexLogin, codexRemove, codexServer, codexSkills, codexUpdate, studioInstallPrompt,
+  studioPromptCard,
 } from './studio-install.ts';
 
 export type DocSnippet = {
@@ -41,6 +42,9 @@ export type DocPage = {
   // A hand-written page checked against the API: when it was last read
   // through, and for which API version (docs/openapi.json info.version).
   reviewed?: { date: string; apiVersion: string };
+  // A prompt a reader pastes into their agent, shown with a copy button under the page's description. Left out
+  // of the Markdown: an agent reading the page doesn't need the prompt that sent it there.
+  prompt?: { label: string; text: string; button: string; caption: string };
   sections: DocSection[];
 };
 
@@ -356,6 +360,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
     seoTitle: 'FetchX Studio | Web Scraping MCP Server for AI Agents',
     seoDescription: 'Set up FetchX Studio in Codex, Claude Code, ChatGPT or Cursor. Check your MCP connection and see which tools use credits.',
     group: 'Getting started',
+    prompt: { ...studioPromptCard, text: studioInstallPrompt },
     sections: [
       {
         id: 'overview',
@@ -378,7 +383,6 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
           { kind: 'text', text: '`' + mcpReadUrl + '` is the reading endpoint. It offers five tools for hosted reads, account details and estimates.' },
           { kind: 'text', text: 'A plugin can bundle skills and configure a server for you. You can also register the remote server directly to use its tools.' },
           { kind: 'text', text: 'In Codex and Claude Code, the FetchX Studio plugin adds three skills that teach the agent to build, repair and use crawlers: `build-crawler`, `fix-crawler` and `read-web-data`. The tools work without them, so check the connection and the skills separately.' },
-          { kind: 'code', title: 'Prompt for my agent', snippets: [{ label: 'Prompt', language: 'text', code: studioInstallPrompt }], omitFromMarkdown: true },
           { kind: 'note', title: 'For agents installing this', text: 'Check the client’s existing connections and skills first, and reuse one that already points at `' + mcpUrl + '` under any name. Keep unrelated settings, and ask before replacing a connection named fetchx that points somewhere else. Leave sign-in and permission prompts to the user: never ask for a password, API key, access token or OAuth callback in chat, and never paste configuration into it. If a client’s plugin can’t be installed, connect the MCP server alone. Verify as [Check that it works](#verify) says, without fetching a page, running downloaded code or spending credits, and report the connection, the skills and sign-in separately.' },
           { kind: 'note', title: 'Prompt to check your connection without using credits', text: '“List the FetchX tools visible in this client without calling any of them. Is `studio_start` visible? If the list may be filtered, tell me where to check the configured server URL.”' },
           { kind: 'text', text: 'Listing tools fetches no pages. Both endpoints list `extract_data` and `estimate`. If `studio_start` is missing, check the configured server URL before changing your setup. The client may have filtered it out.' },

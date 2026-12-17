@@ -125,6 +125,39 @@ document.querySelectorAll<HTMLElement>('[data-doc-code]').forEach(example => {
   example.classList.add('docs-enhanced');
 });
 
+// The prompt card at the top of a page (components/docs/DocPrompt.astro): one button copies the whole prompt.
+document.querySelectorAll<HTMLElement>('[data-doc-prompt]').forEach(card => {
+  const text = card.querySelector<HTMLElement>('[data-doc-prompt-text]');
+  const button = card.querySelector<HTMLButtonElement>('[data-doc-prompt-button]');
+  const label = card.querySelector<HTMLElement>('[data-doc-prompt-button-label]');
+  const status = card.querySelector<HTMLElement>('[data-doc-prompt-status]');
+  if (!text || !button || !label || !status) return;
+  const idle = label.textContent ?? 'Copy prompt';
+  let reset: ReturnType<typeof setTimeout> | undefined;
+  button.hidden = false;
+  button.addEventListener('click', async () => {
+    clearTimeout(reset);
+    try {
+      await navigator.clipboard.writeText(text.textContent?.trim() ?? '');
+      label.textContent = 'Copied';
+      button.classList.add('is-copied');
+      status.textContent = 'Copied. Paste it into your agent’s chat.';
+    } catch {
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      status.textContent = 'Prompt selected. Use your device’s copy command.';
+    }
+    reset = setTimeout(() => {
+      label.textContent = idle;
+      button.classList.remove('is-copied');
+      status.textContent = '';
+    }, 3000);
+  });
+});
+
 const tocLinks = [...document.querySelectorAll<HTMLAnchorElement>('[data-doc-toc]')];
 const sections = [...document.querySelectorAll<HTMLElement>('.docs-section[id]')];
 if ('IntersectionObserver' in window) {

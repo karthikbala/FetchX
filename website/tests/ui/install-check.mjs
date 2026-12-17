@@ -80,8 +80,23 @@ try {
     await page.locator('#codex').getByRole('button', { name: 'Copy ' + title, exact: true }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), command, title);
   }
-  await page.locator('#connect').getByRole('button', { name: 'Copy Prompt for my agent', exact: true }).click();
-  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), install.studioInstallPrompt);
+  // The prompt card opens the guide: on the first screen on desktop and on a phone, and one tap copies it.
+  const mcpDoc = docPages.find(doc => doc.slug === 'mcp');
+  for (const [width, height] of [[1440, 1000], [1024, 768], [360, 800]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto(base + '/docs/mcp');
+    const card = page.locator('article header [data-doc-prompt]');
+    assert.equal((await card.locator('[data-doc-prompt-text]').textContent()).trim(), install.studioInstallPrompt);
+    const button = card.getByRole('button', { name: mcpDoc.prompt.button, exact: true });
+    const box = await button.boundingBox();
+    assert.ok(box && box.y + box.height <= height, `copy button below the first screen at ${width}x${height}`);
+    assert.ok(await card.evaluate(item => item.getBoundingClientRect().right <= innerWidth), `prompt card wider than the screen at ${width}px`);
+    await button.click();
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), install.studioInstallPrompt);
+    assert.match(await card.locator('[data-doc-prompt-status]').innerText(), /Copied/);
+    assert.equal(await page.locator('section#connect pre').filter({ hasText: 'Install FetchX Studio in this agent' }).count(), 0, 'one copy of the prompt');
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
   assert.deepEqual(errors, []);
 
   // Without JavaScript: every section, the prompt and the commands are on the page.
