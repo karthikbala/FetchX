@@ -38,6 +38,7 @@ const FAILURES = [
   {status: 'failed', page_status: 'error', url: 'https://shop.example.com/a', error: {code: 'unreachable', next: {action: 'check_url', retry_with_new_key: true}}},
   {status: 'failed', page_status: 'error', url: 'https://shop.example.com/a', error: {code: 'too_large', next: {action: 'render_never', retry_with_new_key: false}}},
   {status: 'failed', page_status: 'error', url: 'https://shop.example.com/a', error: {code: 'uncertain', next: {action: 'recover', retry_with_new_key: false}}},
+  {status: 'failed', page_status: 'login_required', url: 'https://shop.example.com/a', error: {code: 'login_required', message: 'The site\'s sign-in asks for the login on sso.example.org, which the saved login does not cover, so the password was not sent.', next: {action: 'update_login', retry_with_new_key: false}}},
 ];
 const caller = {project: PROJECT, keyId: KEY, scopes: ['fetch:write', 'fetch:read', 'usage:read']};
 const stepsOf = (profile, more = {}) => nextSteps({profile, origin: 'https://fetchx.ai', caller, tool: 'fetch_page', args: {url: 'https://shop.example.com/a'},
@@ -110,10 +111,14 @@ test('a capped connection gets a raise link to its own limits dialog, prefilled,
 
 test('a failed page says what the agent changes, or what to ask the user', () => {
   const steps = stepsOf('claude');
-  const [login, badLogin, blocked, missing, unreachable, large, uncertain] = FAILURES.map(view => steps.failedPage(view));
+  const [login, badLogin, blocked, missing, unreachable, large, uncertain, otherHost] = FAILURES.map(view => steps.failedPage(view));
   assert.deepEqual([login.action, login.owner, login.url], ['save_login', 'user', 'https://fetchx.ai/docs/logins']);
   assert.match(login.ask_user, /shop\.example\.com.*never in this chat/);
   assert.deepEqual([badLogin.action, badLogin.owner], ['update_login', 'user']);
+  // A sign-in on a host the login does not cover: the user says whether it is the site's own, never the agent.
+  assert.deepEqual([otherHost.action, otherHost.owner, otherHost.url], ['update_login', 'user', 'https://fetchx.ai/docs/logins']);
+  assert.match(otherHost.tell_user, /asks for the login on sso\.example\.org, which the saved login does not cover/);
+  assert.match(otherHost.ask_user, /other_sites/);
   // A retry needs a new idempotency key: fresh.
   assert.deepEqual([blocked.action, blocked.retry_after_seconds, blocked.resume], ['retry_later', 900, {tool: 'fetch_page', same_arguments: true, change: {fresh: true}}]);
   assert.equal(missing.action, 'check_result');

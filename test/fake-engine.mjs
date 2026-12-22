@@ -444,9 +444,12 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     if (kind && body.kind !== undefined && body.kind !== kind) return {field: 'kind'};
     if ((kind ?? body.kind) === 'oauth') return tokenInput(body, {partial});
     if (body.kind !== undefined && body.kind !== 'password') return {field: 'kind'};
-    const unknown = Object.keys(body).find(key => !['kind', 'site', 'username', 'password', 'name'].includes(key));
+    const unknown = Object.keys(body).find(key => !['kind', 'site', 'other_sites', 'username', 'password', 'name'].includes(key));
     if (unknown) return {field: unknown};
     if ((!partial || body.site !== undefined) && !siteOf(body.site)) return {field: 'site'};
+    if (body.other_sites !== undefined && (!Array.isArray(body.other_sites) || body.other_sites.length > 5 || !body.other_sites.every(siteOf))) {
+      return {field: 'other_sites'};
+    }
     for (const field of ['username', 'password']) {
       if ((!partial || body[field] !== undefined) && (typeof body[field] !== 'string' || !body[field])) return {field};
     }
@@ -487,7 +490,7 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     const site = siteOf(req.body.site);
     const existing = sameAccount(tenant, site, req.body.username);
     if (existing) return refuse(reply, 409, 'login_exists', {id: existing.id});
-    const login = {id: randomUUID(), kind: 'password', tenant, site, name: req.body.name ?? null, username: req.body.username,
+    const login = {id: randomUUID(), kind: 'password', tenant, site, other_sites: (req.body.other_sites ?? []).map(siteOf), name: req.body.name ?? null, username: req.body.username,
       password: req.body.password, status: 'new', signed_in: false, unclear_sign_ins: 0, last_sign_in: null, created_at: now, updated_at: now};
     logins.set(login.id, login);
     return reply.code(201).send({login: loginView(login)});
@@ -513,7 +516,7 @@ export function fakeEngine({script = () => ({}), token, eventKey, estimates = {}
     const existing = sameAccount(login.tenant, site, req.body.username ?? login.username, login.id);
     if (existing) return refuse(reply, 409, 'login_exists', {id: existing.id});
     const reset = ['site', 'username', 'password'].some(key => req.body[key] !== undefined);
-    Object.assign(login, {site, username: req.body.username ?? login.username, password: req.body.password ?? login.password,
+    Object.assign(login, {site, other_sites: req.body.other_sites?.map(siteOf) ?? login.other_sites, username: req.body.username ?? login.username, password: req.body.password ?? login.password,
       name: req.body.name === undefined ? login.name : req.body.name, updated_at: updatedAt,
       ...(reset ? {status: 'new', signed_in: false} : {})});
     return {login: loginView(login)};

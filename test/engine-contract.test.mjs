@@ -129,7 +129,7 @@ test('engine client requests and fake engine answers and events match the contra
   await call('POST', '/v1/logins', {body: {site: 'http://login.shop.example.com', username: 'buyer@shop.example.com', password: 'synthetic-pass-1'}});
   await call('GET', '/v1/logins');
   await call('GET', `/v1/logins/${login.body.id}`);
-  await call('PATCH', `/v1/logins/${login.body.id}`, {body: {name: 'Shop'}});
+  await call('PATCH', `/v1/logins/${login.body.id}`, {body: {name: 'Shop', other_sites: ['sso.example.org']}});
   await call('PATCH', `/v1/logins/${login.body.id}`, {body: {site: 'http://login.shop.example.com'}});
   await call('POST', '/v1/fetch', {body: {url: 'https://shop.example.com/orders', login: login.body.id}});
   // A token login: its refresh token goes in and never comes back.
