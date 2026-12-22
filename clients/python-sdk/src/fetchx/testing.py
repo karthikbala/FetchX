@@ -45,7 +45,8 @@ FORMATS = frozenset({"body", "markdown", "text", "links", "metadata", "skeleton"
 FEEDBACK_FIELDS = frozenset({"fetch_id", "url", "method", "kind", "message", "evidence"})
 FEEDBACK_KINDS = frozenset({"blocked_via_fetchx_ok_from_home", "wrong_content", "extract_wrong", "other"})
 FEEDBACK_EVIDENCE = frozenset({"status_code", "final_url", "content_type", "body_excerpt", "client"})
-LOGIN_FIELDS = frozenset({"site", "username", "password", "name"})
+LOGIN_FIELDS = frozenset({"site", "other_sites", "username", "password", "name"})
+SITE = re.compile(r"^(https://)?[a-z0-9.-]+\.[a-z]{2,}(/.*)?$")
 SESSION_FIELDS = frozenset({"allow_hosts", "ttl_s", "idle_ttl_s", "route", "secrets", "login", "viewport", "max_credits", "idempotency_key"})
 SESSION_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,160}$")
 FAILURE_CODES = frozenset({"blocked", "rate_limited", "content_missing", "login_required", "site_error", "unreachable",
@@ -1029,11 +1030,12 @@ class FakeFetchX:
                 "key_prefix": key[:12] if key.startswith("fxk_") else None,
                 "scopes": ["fetch:write", "fetch:read", "usage:read"],
                 "limits": {"credits_per_day": None, "credits_per_month": None, "expires_at": None},
-                "concurrency": {"requests": {"limit": 10, "running": 0}, "browser_sessions": {"limit": 2, "running": 0}},
+                "concurrency": {"requests": {"limit": 10, "running": 0}, "browser_sessions": {"limit": 2, "running": 0},
+                                "captchas": {"limit": 20, "running": 0}},
                 "features": ["actions", "allow_hosts", "batches", "capture", "capture_actions", "estimate", "extract",
                              "feedback", "fixtures", "key_limits", "limits", "logins", "next_page", "redirect_manual",
                              "request_ids", "solve_captcha", "usage_by_key", "usd", "browser_sessions", "workspaces", "warmup",
-                             "key_revoke"]}
+                             "key_revoke", "login_other_sites"]}
 
     def _post_feedback(self, body: Any) -> httpx.Response:
         if not isinstance(body, dict):
@@ -1196,8 +1198,12 @@ class FakeFetchX:
             if key not in LOGIN_FIELDS:
                 return _invalid(key)
         site = body.get("site")
-        if (not partial or "site" in body) and (not isinstance(site, str) or not re.match(r"^(https://)?[a-z0-9.-]+\.[a-z]{2,}(/.*)?$", site.lower())):
+        if (not partial or "site" in body) and (not isinstance(site, str) or not SITE.match(site.lower())):
             return _invalid("site")
+        others = body.get("other_sites", [])
+        if (not isinstance(others, list) or len(others) > 5
+                or not all(isinstance(other, str) and SITE.match(other.lower()) for other in others)):
+            return _invalid("other_sites")
         for key in ("username", "password"):
             if (not partial or key in body) and (not isinstance(body.get(key), str) or not body.get(key)):
                 return _invalid(key)
@@ -1217,7 +1223,8 @@ class FakeFetchX:
                 return _error(409, "login_exists", "This project already has a login for that username on that site",
                               details={"id": login["id"]})
         now = _iso(self._tick())
-        login = {"id": str(uuid.uuid4()), "site": site, "name": body.get("name"), "username": body["username"],
+        login = {"id": str(uuid.uuid4()), "kind": "password", "site": site, "other_sites": [self._host(other) for other in body.get("other_sites", [])],
+                 "name": body.get("name"), "username": body["username"],
                  "password": body["password"], "status": "new", "signed_in": False, "unclear_sign_ins": 0, "last_sign_in": None,
                  "created_at": now, "updated_at": now}
         self.logins[login["id"]] = login
@@ -1234,6 +1241,8 @@ class FakeFetchX:
                 login[key] = body[key]
         if "site" in body:
             login["site"] = self._host(body["site"])
+        if "other_sites" in body:
+            login["other_sites"] = [self._host(other) for other in body["other_sites"]]
         login["updated_at"] = _iso(self._tick())
         return _json(200, self._login_view(login))
 
@@ -1263,7 +1272,8 @@ class FakeFetchX:
                           "browser_residential": step(25, True, True, ["residential"], 5)},
                 "browser_sessions": {"datacenter": step(10, False, True, ["datacenter"], None),
                                      "residential": step(25, True, True, ["residential"], 5)},
-                "captcha": {"credits": 10}, "traffic": {"credits_per_mb": 5},
+                "captcha": {"credits": 10}, "captcha_tasks": {"credits": 10}, "cache": {"credits": 1},
+                "traffic": {"credits_per_mb": 5},
                 "extract": {"credits": 10, "unit_tokens": 25000, "max_tokens": 150000, "max_credits": 60},
                 "packs": [{"credits": c, "usd": usd, "inr": inr, "usd_per_credit": usd / c}
                           for c, usd, inr in ((10_000, 2, 175), (50_000, 8, 750), (150_000, 20, 1800), (1_000_000, 100, 9000))],

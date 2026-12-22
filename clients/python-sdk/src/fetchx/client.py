@@ -332,7 +332,8 @@ class FetchX(_Core):
 
     def save_login(self, body: Optional[Mapping[str, Any]] = None, **fields: Any) -> Login:
         """``POST /v1/logins``: save a site login (``site``, ``username``, ``password``, ``name``). When a page on
-        that site asks for a sign-in, FetchX signs in with it and keeps the session for later requests. The
+        that site asks for a sign-in, FetchX signs in with it and keeps the session for later requests. When
+        the sign-in goes on to another domain for the password, name that host in ``other_sites``. The
         password is stored encrypted and never returned. Read it from your own secret store, not from code."""
         return self._call(*self._plan_save_login(body, fields))
 
@@ -345,8 +346,8 @@ class FetchX(_Core):
         return self._call(*self._plan_get_login(login_id))
 
     def update_login(self, login_id: Any, body: Optional[Mapping[str, Any]] = None, **fields: Any) -> Login:
-        """``PATCH /v1/logins/{id}``: change ``site``, ``username``, ``password`` or ``name``. A new site, username
-        or password starts over: the session is dropped and the status is ``new`` again."""
+        """``PATCH /v1/logins/{id}``: change ``site``, ``other_sites``, ``username``, ``password`` or ``name``. A new
+        site, username or password starts over: the session is dropped and the status is ``new`` again."""
         return self._call(*self._plan_update_login(login_id, body, fields))
 
     def delete_login(self, login_id: Any) -> None:

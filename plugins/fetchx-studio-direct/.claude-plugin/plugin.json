@@ -1,7 +1,7 @@
 {
   "name": "fetchx-studio",
   "displayName": "FetchX Studio",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Build web crawlers the easy way, with all of FetchX Studio. It asks what data you want, finds the cheapest way to get it from the site (often free, from your own connection), checks the records against values you can see on the page, and writes a crawler that runs again with no AI. When a site needs FetchX to get the data, Studio's tools say why, what's left to try and what it would cost.",
   "author": {
     "name": "FetchX",

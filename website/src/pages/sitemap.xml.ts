@@ -7,7 +7,7 @@ import { changelog } from '../lib/changelog';
 const lastModifiedByPath: Readonly<Partial<Record<string, string>>> = {
   '/': '2026-12-14',
   '/developers': '2026-12-14',
-  '/docs/mcp': '2026-12-14',
+  '/docs/mcp': '2026-12-22',
   '/use-cases/ai-agents': '2026-12-14',
   '/guides/web-data-for-ai': '2026-12-14',
   '/resources': '2026-12-14',

@@ -1039,6 +1039,12 @@ class Login(Model):
         return self.raw.get("site") or ""
 
     @property
+    def other_sites(self) -> List[str]:
+        """More hosts FetchX types it on, for a sign-in that goes on to another domain (API 1.34 and later;
+        empty before)."""
+        return list(self.raw.get("other_sites") or [])
+
+    @property
     def name(self) -> Optional[str]:
         return self.raw.get("name")
 

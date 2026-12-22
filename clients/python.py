@@ -218,7 +218,7 @@ class FetchXClient:
         return self._send('GET', '/v1/feedback/' + quote(id, safe=''))
 
     def save_login(self, **body):
-        """Save a site login: site=, username=, password=, name=. FetchX signs in with it when a page on that site asks.
+        """Save a site login: site=, username=, password=, name=, other_sites=. FetchX signs in with it when a page on that site asks.
         The password is stored encrypted and never returned."""
         return self._send('POST', '/v1/logins', body=body)
 
@@ -230,7 +230,7 @@ class FetchXClient:
         return self._send('GET', '/v1/logins/' + quote(id, safe=''))
 
     def update_login(self, id, **changes):
-        """Change site=, username=, password= or name=. A new site, username or password starts over."""
+        """Change site=, other_sites=, username=, password= or name=. A new site, username or password starts over."""
         return self._send('PATCH', '/v1/logins/' + quote(id, safe=''), body=changes)
 
     def delete_login(self, id):

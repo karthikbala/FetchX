@@ -211,6 +211,9 @@ def scenario(fake):
     assert [item.id for item in client.list_logins()] == [login.id]
     assert client.get_login(login).name == "Shop"
     assert client.update_login(login, name="Shop (ops)").name == "Shop (ops)"
+    assert login.other_sites == []
+    wider = client.update_login(login, other_sites=["https://sso.example.org/realms/shop"])
+    assert (wider.site, wider.other_sites, wider.status) == ("login.shop.example.com", ["sso.example.org"], "new"), wider.raw
     assert client.fetch(url=f"{SHOP}/p/1", login=login.id, idempotency_key="with-login").status == "succeeded"
     session = client.create_browser_session(allow_hosts=["shop.example.com", "login.shop.example.com"], ttl_s=120,
                                             secrets={"pin": {"value": "synthetic-pin-1", "origins": ["https://login.shop.example.com"]}},
