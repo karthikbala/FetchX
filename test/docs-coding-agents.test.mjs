@@ -57,6 +57,9 @@ const request = schemas.FetchRequest;
 const result = schemas.FetchResult;
 const isRequestField = name => Object.hasOwn(request.properties, name);
 const resultPath = path => at(result, path);
+// A saved login's fields (other_sites), as PATCH /v1/logins/{id} takes them.
+const loginChange = contract.paths['/v1/logins/{id}'].patch.requestBody.content['application/json'].schema;
+const isLoginField = name => at(loginChange, name) !== null;
 const operation = (method, path) => contract.paths[path]?.[method.toLowerCase()];
 const isMcpTool = name => new RegExp(`name: *'${name}'`).test(mcpSources);
 // next_step, which ends every MCP answer, its fields (next_step.owner) and their values (agent, user).
@@ -123,7 +126,7 @@ test('every API name the coding agents guide uses still exists', () => {
         continue;
       }
       if (!/^[a-z][a-z_]*(?:\.[a-z_]+)*$/.test(token)) continue; // commands, URLs, env names, code
-      if (isRequestField(token) || resultPath(token) || isMcpTool(token) || enumValues.has(token)) continue;
+      if (isRequestField(token) || isLoginField(token) || resultPath(token) || isMcpTool(token) || enumValues.has(token)) continue;
       if (isNextStep(token) || nextStepValues.has(token)) continue;
       unknown.push(token);
     }
