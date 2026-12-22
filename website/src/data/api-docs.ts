@@ -7,6 +7,7 @@ import {
 import { codingAgentGuidePath, codingAgentGuideSlug, codingAgentPrompt } from './coding-agent.ts';
 import {
   claudePluginCommand, codexCheck, codexCliTested, codexLogin, codexRemove, codexServer, codexSkills, codexUpdate, studioInstallPrompt,
+  studioPromptCard,
 } from './studio-install.ts';
 
 export type DocSnippet = {
@@ -41,6 +42,9 @@ export type DocPage = {
   // A hand-written page checked against the API: when it was last read
   // through, and for which API version (docs/openapi.json info.version).
   reviewed?: { date: string; apiVersion: string };
+  // A prompt a reader pastes into their agent, shown with a copy button under the page's description. Left out
+  // of the Markdown: an agent reading the page doesn't need the prompt that sent it there.
+  prompt?: { label: string; text: string; button: string; caption: string };
   sections: DocSection[];
 };
 
@@ -190,8 +194,8 @@ const fetchErrorRows = [
   ['`blocked`', 'The site refused every route FetchX was allowed to try: a 403, a challenge page, or a captcha that could not be solved.', '`retry_later` (900 s, or the site’s own wait). With `route` set: `use_auto`.', 'Yes, after the wait. With `use_auto`: no, remove `route` first.'],
   ['`rate_limited`', 'The site returned 429, even after fresh residential IPs.', '`retry_after`, with the site’s own wait (60 s when it gives none)', 'Yes, after the wait'],
   ['`content_missing`', 'The page loaded on every route tried, but without what `expect` asked for, or without a required `extract` field. `data` shows what came back; `data.extract_report` names the fields. Also when every page that came back was empty (no body at all): `attempts[].missing` is `["body"]` and the action is `retry_later`.', '`check_expect` (300 s); empty pages: `retry_later` (300 s)', 'Yes, after the wait, if `expect` and `required` are right for this page. Otherwise fix them first.'],
-  ['`login_required`', 'The site asked for a sign-in (a sign-in form, or a 401), and the project has no saved login for it. When it asked late, with too little of the request’s time left to sign in, nothing was typed and the action is `retry_later` (5 s).', '`provide_credentials`: save a login with `POST /v1/logins`, or send the site’s cookie or Authorization header. Asked late: `retry_later`.', 'No: add a login or credentials first. Asked late: yes, with a higher `timeout_ms` (150000 or more).'],
-  ['`login_failed`', 'FetchX sent the saved login and the site did not accept it: its sign-in form came back (`attempts[].sign_in` `rejected`) or it asked for a one-time code (`code_required`). Or the sign-in got no clear answer (`failed`), the site had not answered it by the end of the request’s time (`unanswered`), or the form’s button never enabled so the password was never sent (`not_sent`).', '`update_login` (rejected or code required: FetchX will not type it again until you update it), or `retry_later`', 'With `update_login`: no, check the login by signing in yourself, then `PATCH /v1/logins/{id}`. With `retry_later`: yes, after the wait.'],
+  ['`login_required`', 'The site asked for a sign-in (a sign-in form, or a 401), and the project has no saved login for it, or the saved login does not cover the host that asked (`error.message` names it). When it asked late, with too little of the request’s time left to sign in, nothing was typed and the action is `retry_later` (5 s).', '`provide_credentials`: save a login with `POST /v1/logins`, or send the site’s cookie or Authorization header. Host not covered: `update_login`, add it to the login’s `other_sites`. Asked late: `retry_later`.', 'No: add a login, credentials or the host first. Asked late: yes, with a higher `timeout_ms` (150000 or more).'],
+  ['`login_failed`', 'FetchX sent the saved login and the site did not accept it: its sign-in form came back (`attempts[].sign_in` `rejected`) or it asked for a one-time code (`code_required`). Or the sign-in got no clear answer (`failed`), the site had not answered it by the end of the request’s time (`unanswered`), or the password was never sent (`not_sent`): the form’s button never enabled, or no password form followed the username.', '`update_login` (rejected or code required: FetchX will not type it again until you update it), `check_origins` (the sign-in went on to a host `allow_hosts` leaves out), or `retry_later`', 'With `check_origins`: no, add the host to `allow_hosts` first. With `update_login`: no, check the login by signing in yourself, then `PATCH /v1/logins/{id}`. With `retry_later`: yes, after the wait.'],
   ['`site_error`', 'The site returned a 5xx error.', '`retry_later` (300 s)', 'Yes, after the wait'],
   ['`unreachable`', 'DNS, connection or TLS failed on every route.', '`check_url` (300 s)', 'Yes, once the URL is right, after the wait'],
   ['`url_not_allowed`', 'The site resolves, or redirects, to a private or reserved address.', '`check_url`', 'No: FetchX only fetches public sites'],
@@ -268,7 +272,7 @@ export const docPages: DocPage[] = [
     description: 'Connect a coding agent to FetchX, through its MCP server or a key from Connect, make one fetch and check the result.',
     group: 'Getting started',
     // Read through for every minor API version: test/docs-coding-agents.test.mjs.
-    reviewed: { date: '2026-12-14', apiVersion: '1.33.0' },
+    reviewed: { date: '2026-12-22', apiVersion: '1.34.0' },
     sections: [
       {
         id: 'copy-prompt',
@@ -341,6 +345,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         title: '3. Check the result and report',
         blocks: [
           { kind: 'text', text: '`status: succeeded` means the site gave its real answer; check `data.markdown` or `data.body` against what the user asked for. Pass `expect` (a selector or text the page must show) and FetchX checks it for you and never charges for a page without it. `status: failed` comes with `error.next.action`: follow it rather than guessing, and retry with a new key only when `error.next.retry_with_new_key` is true. A lost response is resent with the same key and body, which returns the first result and is never charged twice. Report the outcome before doing more work.' },
+          { kind: 'text', text: 'When `login_required` comes with `update_login`, the site’s sign-in asked for the password on a host the saved login does not cover, and `error.message` names it. Ask the user whether they know that host as part of the site’s own sign-in. Only when they say yes, add it to the login’s `other_sites` with `PATCH /v1/logins/{id}` (and to `allow_hosts` if you send it). Don’t save a second login or change the password for it. Never ask for a password in chat.' },
           { kind: 'text', text: 'Useful next: `only_main_content` keeps the page’s header, footer and menus out of `data.markdown`; `extract` with a JSON Schema returns fields in `data.extract` instead of a page; `max_credits` caps what one request may cost; `POST /v1/batches` takes many URLs at each site’s pace instead of a loop. `session` keeps a chain of requests that shares cookies, such as a page and then its API, on one IP. A crawler that runs its own HTTP client and meets a reCAPTCHA, Turnstile or text captcha can have FetchX solve just that with `POST /v1/captchas`, charged only when solved. A key made for one task can revoke itself with `DELETE /v1/me` when the work is done.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors' },
           { kind: 'link', label: 'Every request option', href: '/docs/fetch' },
@@ -356,6 +361,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
     seoTitle: 'FetchX Studio | Web Scraping MCP Server for AI Agents',
     seoDescription: 'Set up FetchX Studio in Codex, Claude Code, ChatGPT or Cursor. Check your MCP connection and see which tools use credits.',
     group: 'Getting started',
+    prompt: { ...studioPromptCard, text: studioInstallPrompt },
     sections: [
       {
         id: 'overview',
@@ -378,7 +384,6 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
           { kind: 'text', text: '`' + mcpReadUrl + '` is the reading endpoint. It offers five tools for hosted reads, account details and estimates.' },
           { kind: 'text', text: 'A plugin can bundle skills and configure a server for you. You can also register the remote server directly to use its tools.' },
           { kind: 'text', text: 'In Codex and Claude Code, the FetchX Studio plugin adds three skills that teach the agent to build, repair and use crawlers: `build-crawler`, `fix-crawler` and `read-web-data`. The tools work without them, so check the connection and the skills separately.' },
-          { kind: 'code', title: 'Prompt for my agent', snippets: [{ label: 'Prompt', language: 'text', code: studioInstallPrompt }], omitFromMarkdown: true },
           { kind: 'note', title: 'For agents installing this', text: 'Check the client’s existing connections and skills first, and reuse one that already points at `' + mcpUrl + '` under any name. Keep unrelated settings, and ask before replacing a connection named fetchx that points somewhere else. Leave sign-in and permission prompts to the user: never ask for a password, API key, access token or OAuth callback in chat, and never paste configuration into it. If a client’s plugin can’t be installed, connect the MCP server alone. Verify as [Check that it works](#verify) says, without fetching a page, running downloaded code or spending credits, and report the connection, the skills and sign-in separately.' },
           { kind: 'note', title: 'Prompt to check your connection without using credits', text: '“List the FetchX tools visible in this client without calling any of them. Is `studio_start` visible? If the list may be filtered, tell me where to check the configured server URL.”' },
           { kind: 'text', text: 'Listing tools fetches no pages. Both endpoints list `extract_data` and `estimate`. If `studio_start` is missing, check the configured server URL before changing your setup. The client may have filtered it out.' },
@@ -406,14 +411,14 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
         id: 'claude-code',
         title: 'Claude Code',
         blocks: [
-          { kind: 'text', text: 'The plugin adds skills for building and fixing crawlers and reading pages. It configures `/mcp/read` as `fetchx-studio`: FetchX’s five tools (`fetch_page`, `extract_data`, `fetch_many`, `account` and `estimate`), so `/mcp` shows five tools, not nine. For local crawler building with the plugin, follow the one-time Studio kit setup in its README.' },
+          { kind: 'text', text: 'The plugin adds skills for building and fixing crawlers and reading pages, the `route-finder` agent, and the full server as `fetchx-studio`: all nine tools, Studio’s own tools included, so `/mcp` shows nine. The Studio kit comes from the server when a crawler is first built, so it is always the latest. The FetchX Studio plugin in Claude’s directory is a smaller version that uses `' + mcpReadUrl + '` and its five tools.' },
           { kind: 'code', title: 'Install the plugin or add the full server', snippets: [
             { label: 'Plugin', language: 'text', code: claudePluginCommand },
             { label: 'Plugin (shell)', language: 'bash', code: 'claude plugin install fetchx-studio --marketplace karthikbala/FetchX' },
             { label: 'Full server (shell)', language: 'bash', code: 'claude mcp add --transport http fetchx ' + mcpUrl },
           ] },
-          { kind: 'text', text: 'The `claude mcp add` command registers the full server as `fetchx`, for Studio’s own tools as well: on its own, or beside the plugin (then FetchX’s five tools appear twice). Check first with `claude mcp list` and `claude plugin list`. To sign in, run `/mcp` and select the server you configured. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
-          { kind: 'link', label: 'Claude Code plugin and Studio kit setup', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio' },
+          { kind: 'text', text: 'The `claude mcp add` command registers the same full server as `fetchx`, without the skills. Use one or the other: with both, every tool appears twice. Check first with `claude mcp list` and `claude plugin list`. To sign in, run `/mcp` and select the server you configured. `claude plugin details fetchx-studio` shows the plugin’s three skills, its agent and its server.' },
+          { kind: 'link', label: 'The Claude Code plugin on GitHub', href: 'https://github.com/karthikbala/FetchX/tree/main/plugins/fetchx-studio-direct' },
         ],
       },
       {
@@ -501,7 +506,7 @@ print(result.status, result.next_action if result.failed else result.markdown[:5
           ] },
           { kind: 'text', text: 'Extraction adds 10 credits for every 25,000 tokens of page text read, rounded up. Polling or reading existing fetch and batch results is free.' },
           { kind: 'text', text: 'A call resent within 10 minutes with the same arguments returns the first result and is charged once: the repeat says `credits: 0` and `reused: true`, and `fresh: true` asks for a new copy. Failed pages are free and come back with FetchX’s advice in `next`.' },
-          { kind: 'text', text: 'Every answer of FetchX’s tools ends with `next_step`: the `action` that comes next and its `owner`. When the owner is `agent`, the agent makes the call in `resume` (a tool and its arguments, or the same call with a `change`) by itself. When it is `user`, the agent tells you `tell_user`, asks you `ask_user` and waits: `url` is the FetchX page to do it on, such as the app’s key with a new daily limit filled in for you to save, or the credits page with the smallest pack that covers the job picked. In ChatGPT and Codex, `url` opens your FetchX account page instead.' },
+          { kind: 'text', text: 'Every answer of FetchX’s tools ends with `next_step`: the `action` that comes next and its `owner`. When the owner is `agent`, the agent makes the call in `resume` (a tool and its arguments, or the same call with a `change`) by itself. When it is `user`, the agent tells you `tell_user`, asks you `ask_user` and waits: `url` is the FetchX page to do it on, such as the app’s key with a new daily limit filled in for you to save, or the credits page with the smallest pack that covers the job picked. A sign-in that asks for the password on a host your saved login does not cover is always yours: the agent names the host and asks whether you know it. In ChatGPT and Codex, `url` opens your FetchX account page instead.' },
           { kind: 'text', text: 'For a job over a connection’s credit limit, the question offers the ways on that can work. You can raise the limit, wait for the reset, or, when the job needs more than a whole day’s limit, spread it over several days at the current limit. When its pages come over plain HTTP, a crawler on your computer is offered too. When a page fails under a `max_credits` cap, the question says what the ways above the cap cost at least per page. If you choose to spread a job, the agent reads what the limit leaves each day (`estimate` shows it in `room`) and carries on after the reset.' },
           { kind: 'text', text: 'In Claude and ChatGPT, `extract_data` shows its records as a card in the chat (an MCP App): the records as a table with their cost and the fields the page did not show, links that open in your browser, Copy as CSV, and a button that asks the assistant to build a crawler for the page. The card loads nothing from the network.' },
         ],
@@ -854,6 +859,7 @@ for item in fx.batch_results(batch.id):
         title: 'How FetchX signs in',
         blocks: [
           { kind: 'text', text: 'Save a login with the `site` whose sign-in form gets it (a host such as `login.example.com`), the `username` and the `password`, and an optional `name`. When a page a request reads asks for a sign-in on that site (its host or a subdomain, over https), FetchX fills in the sign-in form in a browser, solves a captcha in the form if one shows, sends it, and keeps the signed-in session for the project’s later requests. Requests use that session first and sign in again only when the site asks, even when it asks late, after `wait_for` or your actions.' },
+          { kind: 'text', text: 'Some sites ask for the username on their own page and then send you to another domain for the password, such as the company that signs their users in. Name that host in `other_sites` (up to 5 hosts, each with its subdomains). FetchX types a login on its `site` and `other_sites` only, so a page cannot lead it to type your password anywhere else. When a sign-in asks for the login on a host it does not cover, the request fails with `login_required` and `error.message` names the host: add it with `PATCH /v1/logins/{id}` only if you know it as part of the site’s own sign-in.' },
           { kind: 'text', text: 'The password is stored encrypted. It is never returned or logged, never typed on another host, and taken out of stored pages and network captures. A site that asks for a one-time code after the password cannot be signed in to. Logins are free, up to 50 per project.' },
           { kind: 'code', title: 'Save a login', snippets: [
             { label: 'Python', language: 'python', code: `import os
@@ -874,7 +880,7 @@ print(login.id, login.status)` },
         blocks: [
           { kind: 'text', text: 'A request needs nothing extra: when the project has exactly one login for the request’s registrable domain, it is used (a login for `login.example.com` serves requests to `app.example.com`). Set `login` to a login’s id to pick one, for example when the sign-in is on another domain such as a single sign-on provider, or to `false` to never sign in. A request that sends its own Cookie or Authorization header uses no saved login. Give a request that may have to sign in room: a `timeout_ms` of 150000 or more leaves time for the form and a captcha in it.' },
           { kind: 'code', title: 'Read a page behind a sign-in', snippets: [{ label: 'JSON', language: 'json', code: json({ url: 'https://app.example.com/orders', login: '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b', formats: ['markdown'], timeout_ms: 150000 }) }] },
-          { kind: 'text', text: 'Each browser attempt that met a sign-in reports `attempts[].sign_in`: `passed`, `rejected` (the sign-in form came back), `code_required` (the site asked for a one-time code), `failed` (no clear answer), `unanswered` (FetchX sent the form, but the site had not answered by the end of the request’s time, which says nothing about the login), `not_sent` (FetchX filled in the form, but its button never enabled, so the password never reached the site) or `no_login`. A sign-in that did not pass also reports what the site’s sign-in page said when its form came back (`attempts[].sign_in_message`, also in `error.details.sign_in_message`), such as “Invalid username or password” or a refused captcha, with the username and password taken out. Once FetchX has sent a login on a page, the request makes no further attempts.' },
+          { kind: 'text', text: 'Each browser attempt that met a sign-in reports `attempts[].sign_in`: `passed`, `rejected` (the sign-in form came back), `code_required` (the site asked for a one-time code), `failed` (no clear answer), `unanswered` (FetchX sent the form, but the site had not answered by the end of the request’s time, which says nothing about the login), `not_sent` (the password never reached the site: the form’s button never enabled, or no password form followed the username) or `no_login` (the page asked on a host no usable login covers). A sign-in that did not pass also reports what the site’s sign-in page said when its form came back (`attempts[].sign_in_message`, also in `error.details.sign_in_message`), such as “Invalid username or password” or a refused captcha, with the username and password taken out. Once FetchX has sent a login on a page, the request makes no further attempts.' },
         ],
       },
       {
@@ -883,9 +889,11 @@ print(login.id, login.status)` },
         blocks: [
           { kind: 'table', headers: ['Error', 'What happened', 'next.action'], rows: [
             ['`login_required`', 'The site asked for a sign-in and the project has no saved login for it.', '`provide_credentials`: save a login, or send the site’s cookie'],
+            ['`login_required`', 'The sign-in asked for the login on a host the saved login does not cover, often another domain after the username. The password was not sent; `error.message` names the host.', '`update_login`: add the host to the login’s `other_sites`, and to `allow_hosts` if you send it'],
             ['`login_required`', 'The site asked late, with less than 45 seconds of the request’s time left. Nothing was typed; the saved session was dropped, so the next request signs in from the start.', '`retry_later` (5 s), with a higher `timeout_ms`'],
             ['`login_failed`', 'The site rejected the login, or asked for a one-time code. FetchX will not type it again until you change it with `PATCH /v1/logins/{id}`.', '`update_login`'],
-            ['`login_failed`', 'The sign-in got no clear answer, the site had not answered it in time (`unanswered`), or its button never enabled (`not_sent`). `unanswered` and `not_sent` leave the login’s standing unchanged. After a few unclear sign-ins in a row the login is set aside until you update it.', '`retry_later`'],
+            ['`login_failed`', 'The sign-in got no clear answer, the site had not answered it in time (`unanswered`), or the password was never sent (`not_sent`): the form’s button never enabled, or no password form followed the username. `unanswered` and `not_sent` leave the login’s standing unchanged. After a few unclear sign-ins in a row the login is set aside until you update it.', '`retry_later`'],
+            ['`login_failed`', 'After the username, the sign-in went on to a host that `allow_hosts` leaves out (`not_sent`). `error.message` names the host.', '`check_origins`: add the host to `allow_hosts`'],
           ] },
           { kind: 'text', text: 'Neither error is charged, and `page_status` is `login_required` for both. A login’s `status` (`new`, `signed_in`, `signed_out`, `rejected` or `code_required`), `unclear_sign_ins` and `last_sign_in` (with the page’s `message`, kept after you delete the request) say how it last went. `signed_out` means the site took the login before but FetchX holds no session now: the next request that needs one signs in by itself. With `allow_hosts`, a form whose button waits for a script or a call on another host shows that host in `data.blocked_requests`; captcha widgets load whatever the list says.' },
           { kind: 'link', label: 'Errors and next steps', href: '/docs/errors#fetch-errors' },

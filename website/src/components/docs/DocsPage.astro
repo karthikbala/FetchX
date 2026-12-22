@@ -2,6 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 import Icon from '../Icon.astro';
 import CodeExample from './CodeExample.astro';
+import DocPrompt from './DocPrompt.astro';
 import InlineText from './InlineText.astro';
 import { docPages, type DocPage } from '../../data/api-docs';
 import '../../styles/docs.css';
@@ -84,6 +85,7 @@ const searchEntries = docPages.flatMap(item => [
           <p class="docs-breadcrumb">{page.group}<span>/</span><span>{navTitle}</span></p>
           <h1 id="docs-page-title">{page.title}</h1>
           <p class="docs-description">{page.description}</p>
+          {page.prompt && <DocPrompt prompt={page.prompt}/>}
           {page.reviewed && <p class="docs-reviewed">Last reviewed <time datetime={page.reviewed.date}>{reviewedOn}</time>, for API {page.reviewed.apiVersion}</p>}
           <a class="docs-inline-link" href={`/docs/${page.slug || 'quickstart'}.md`}>View as Markdown <Icon name="download" size={14}/></a>
           {page.method && page.endpoint && <div class="docs-endpoint"><span class:list={['docs-method', { 'is-post': page.method === 'POST' }]}>{page.method}</span><code>{page.endpoint}</code><span class="docs-endpoint-label">Bearer token</span></div>}

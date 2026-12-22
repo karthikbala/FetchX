@@ -135,7 +135,7 @@ result = fx.fetch(url="https://app.example.com/orders", formats=["markdown"], ti
 print(login.status, result.page_status, result.error_code)
 ```
 
-`list_logins()`, `get_login(id)`, `update_login(id, password=...)` and `delete_login(id)` return `Login`s (`id`, `site`, `name`, masked `username`, `status`: `new`, `signed_in`, `signed_out`, `rejected` or `code_required`, plus `unclear_sign_ins` and `last_sign_in`). A request uses the project's only login for its registrable domain by itself; `login=<id>` picks one and `login=False` never signs in. A failed sign-in is `login_failed` with `next_action` `update_login` (FetchX will not type a rejected login again until you update it) or `retry_later`. See [saved logins](https://fetchx.ai/docs/logins).
+`list_logins()`, `get_login(id)`, `update_login(id, password=...)` and `delete_login(id)` return `Login`s (`id`, `site`, `other_sites`, `name`, masked `username`, `status`: `new`, `signed_in`, `signed_out`, `rejected` or `code_required`, plus `unclear_sign_ins` and `last_sign_in`). When a site asks for the username on its own page and for the password on another domain, add that host with `other_sites=["sso.example.net"]`: FetchX types a login on its `site` and `other_sites` only. A request uses the project's only login for its registrable domain by itself; `login=<id>` picks one and `login=False` never signs in. A failed sign-in is `login_failed` with `next_action` `update_login` (FetchX will not type a rejected login again until you update it) or `retry_later`. See [saved logins](https://fetchx.ai/docs/logins).
 
 ## Browser sessions
 

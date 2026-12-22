@@ -490,7 +490,7 @@ export interface paths {
         head?: never;
         /**
          * Change a saved login
-         * @description Changes a password login’s site, username, password or name. A new site, username or password starts over: the saved session is dropped and the status is new, so FetchX signs in with it again (also after the site rejected it). Sign in yourself first to check a password the site rejected: repeated wrong passwords can lock an account. A token login’s new refresh_token (after you sign in to the site again), client or token address starts it over the same way; its send_to, header, scheme, site and name keep the access token FetchX holds.
+         * @description Changes a password login’s site, other_sites, username, password or name. A new site, username or password starts over: the saved session is dropped and the status is new, so FetchX signs in with it again (also after the site rejected it). Sign in yourself first to check a password the site rejected: repeated wrong passwords can lock an account. A token login’s new refresh_token (after you sign in to the site again), client or token address starts it over the same way; its send_to, header, scheme, site and name keep the access token FetchX holds.
          */
         patch: operations["updateLogin"];
         trace?: never;
@@ -1197,7 +1197,7 @@ export interface components {
              */
             content?: "settled" | "still_loading";
             /**
-             * @description A sign-in on the page with a saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (FetchX filled in the form but could not send it: its button never enabled, so the password never reached the site and the login's standing is unchanged), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: a slow site or a slow route to it; this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers).
+             * @description A sign-in on the page with a saved login: passed (signed in), rejected (the sign-in form came back), code_required (it asked for a one-time code), failed (no clear answer after the form was sent), not_sent (the password never reached the site, so the login's standing is unchanged: the form's button never enabled, or a sign-in that asks for the username first showed no form for the password after it; error.message then names the host it stopped at), unanswered (FetchX sent the form, but the site had not answered by the end of the request's time: a slow site or a slow route to it; this says nothing about the login and does not count against it), no_login (the page asked for a sign-in on a host no usable saved login covers, or, in a sign-in that began on one it covers, asked for the password on such a host: error.message names it, and next.action is update_login).
              * @enum {string}
              */
             sign_in?: "passed" | "rejected" | "code_required" | "failed" | "not_sent" | "unanswered" | "no_login";
@@ -2287,8 +2287,10 @@ export interface components {
             id: string;
             /** @constant */
             kind: "password";
-            /** @description The host FetchX may sign in on, such as login.example.com: the login is typed only into sign-in forms on this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (a login for login.example.com serves requests to app.example.com); name it with the request’s `login` when the sign-in is on another domain (an SSO provider). */
+            /** @description The host FetchX may sign in on, such as login.example.com: the login is typed only into sign-in forms on this host and its subdomains (and on other_sites), over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (a login for login.example.com serves requests to app.example.com); name it with the request’s `login` when the sign-in is on another domain (an SSO provider). */
             site: string;
+            /** @description More hosts the login covers, each with its subdomains, for a sign-in that goes on to another domain: one that asks for the username on the site’s own page and for the password at the company that signs its users in. Empty when the login covers its site only. They do not change which requests the login applies to. */
+            other_sites: string[];
             /** @description Your own label. */
             name: string | null;
             /** @description The username, masked (ab*****@example.com). */
@@ -2401,8 +2403,10 @@ export interface components {
              * @constant
              */
             kind?: "password";
-            /** @description The host FetchX may sign in on, such as login.example.com: the login is typed only into sign-in forms on this host and its subdomains, over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (a login for login.example.com serves requests to app.example.com); name it with the request’s `login` when the sign-in is on another domain (an SSO provider). */
+            /** @description The host FetchX may sign in on, such as login.example.com: the login is typed only into sign-in forms on this host and its subdomains (and on other_sites), over https. A URL is taken as its host. It applies by itself to requests on the same registrable domain (a login for login.example.com serves requests to app.example.com); name it with the request’s `login` when the sign-in is on another domain (an SSO provider). */
             site: string;
+            /** @description More hosts FetchX may type this login on, each with its subdomains, for a sign-in that goes on to another domain (the username on the site’s own page, the password at the company that signs its users in). Host names or https URLs, taken as their hosts. FetchX types the login on no other host: a sign-in that asks for it elsewhere fails with login_required, and error.message names the host. Add only hosts you know are the site’s own sign-in. */
+            other_sites?: string[];
             username: string;
             /** @description Stored encrypted; never returned or logged, and taken out of stored pages and network captures. */
             password: string;
@@ -2438,11 +2442,13 @@ export interface components {
         };
         /** @description Changes to a login, of its own kind (a login keeps its kind). */
         LoginUpdate: components["schemas"]["PasswordLoginUpdate"] | components["schemas"]["TokenLoginUpdate"];
-        /** @description A password login’s changes. A new site, username or password starts over: the saved session is dropped and the status is new again. A new name changes nothing else. */
+        /** @description A password login’s changes. A new site, username or password starts over: the saved session is dropped and the status is new again. New other_sites or a new name keep both. */
         PasswordLoginUpdate: {
             /** @constant */
             kind?: "password";
             site?: string;
+            /** @description The whole new list (see PasswordLoginInput); [] takes them all off. Changing it keeps the login’s status and session. */
+            other_sites?: string[];
             username?: string;
             password?: string;
             name?: string | null;

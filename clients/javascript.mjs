@@ -214,7 +214,7 @@ export class FetchXClient {
   // GET /v1/feedback/{id}: where a report stands and FetchX staff's reply.
   getFeedback(id) { return this.#send('GET', `/v1/feedback/${encodeURIComponent(id)}`); }
 
-  // POST /v1/logins: save a site login ({site, username, password, name?}); FetchX
+  // POST /v1/logins: save a site login ({site, other_sites?, username, password, name?}); FetchX
   // signs in with it when a page on that site asks. The password never comes back.
   saveLogin(input) { return this.#send('POST', '/v1/logins', {body: input}); }
 
@@ -224,7 +224,7 @@ export class FetchXClient {
   // GET /v1/logins/{id}
   getLogin(id) { return this.#send('GET', `/v1/logins/${encodeURIComponent(id)}`); }
 
-  // PATCH /v1/logins/{id}: {site?, username?, password?, name?}. A new password starts over.
+  // PATCH /v1/logins/{id}: {site?, other_sites?, username?, password?, name?}. A new password starts over.
   updateLogin(id, changes) { return this.#send('PATCH', `/v1/logins/${encodeURIComponent(id)}`, {body: changes}); }
 
   // DELETE /v1/logins/{id}: the login and its signed-in session.

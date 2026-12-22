@@ -17,7 +17,7 @@ Then ask, for example: "Build a crawler that collects every product name, price 
 
 **Skills**
 
-- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer. Its lessons file collects what real crawls taught about crawlers that read pages through FetchX: checks that keep wrong pages free, not-found lookups, batches, browser reuse, fast repeat lookups and saved logins.
+- `build-crawler`: the whole method. It covers the Data Contract interview, the cheapest-route ladder (page HTML, the site's own JSON request, a browser only as a last resort), recipes, verification against ground-truth values, sites that need FetchX, and the chat path for apps with no computer. Its lessons file collects what real crawls taught about crawlers that read pages through FetchX: checks that keep wrong pages free, not-found lookups, batches and the settings that keep cost down.
 - `fix-crawler`: finds what changed when a crawler breaks, and repairs the smallest thing.
 - `read-web-data`: one-off reads of pages as markdown, links, a screenshot or JSON records.
 
@@ -47,17 +47,13 @@ Building a crawler on your computer uses the Studio kit, one Python file. The pl
 - **Source:** `src/mcp/studio-kit/studio_kit.py` at commit 0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3 of [karthikbala/FetchX](https://github.com/karthikbala/FetchX), a fixed address whose bytes can't change
 - **SHA-256:** `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1` (201,798 bytes), checked before anything runs
 
-Step 1 saves the file and checks it. Nothing runs yet:
+Step 1, get the file. Download it from this address and save it as `.fetchx-studio/studio_kit.py` in your project:
 
-```sh
-mkdir -p .fetchx-studio
-curl -fsSL -o .fetchx-studio/studio_kit.py 'https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py'
-echo 'b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1  .fetchx-studio/studio_kit.py' | shasum -a 256 -c -
-```
+`https://raw.githubusercontent.com/karthikbala/FetchX/0d07936ef0a3c113d40a8dfcd695ab02b2c3eec3/src/mcp/studio-kit/studio_kit.py`
 
-The last line must print `.fetchx-studio/studio_kit.py: OK`. If it prints anything else, delete the file and stop. On Linux without `shasum`, use `sha256sum -c -` in its place.
+Step 2, check it before anything runs. Its SHA-256 must be `b19134fadf19612793799f3d6cefac72d7af48aff1556dffe4d264075978c1b1`. `shasum -a 256 .fetchx-studio/studio_kit.py` prints it (`sha256sum` on Linux). If it shows anything else, delete the file and stop.
 
-Step 2, only after that OK, sets the kit up:
+Step 3, only after the checksum matches, set the kit up:
 
 ```sh
 uv run --script .fetchx-studio/studio_kit.py install
@@ -72,14 +68,14 @@ Only in apps that can run commands (Claude Code, Cowork):
 - **The Studio kit**, after the setup above.
 - **Requests to the site** go from your own connection, like a browser visit.
 - **Files** the kit writes: `.fetchx-studio/` (its state, git-ignored) and `crawlers/<name>/` (the crawler, its README and its output).
-- **A FetchX key**, only if you approve one on fetchx.ai for a site that needs FetchX. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it).
+- **A FetchX key**, only if you approve one on fetchx.ai for a site that needs FetchX. It is saved owner-only in `~/.config/fetchx/credentials` with the limit you approved (500 credits a day unless you change it), and is sent only to FetchX's own servers at app.fetchx.ai.
 - **A crawler written in chat** (`crawl.py`) installs one package from PyPI when you run it: fetchx-sdk 0.4.0, FetchX's Python SDK.
 
 ## What is sent, and to whom
 
 - **To FetchX** (after you sign in, or with the key you approved): the URLs and options of each fetch. FetchX fetches the page and keeps the result for its retention period. When you ask for JSON, the page text is sent through OpenRouter to the AI model that reads it, with data collection denied. Your headers, cookies and keys are never sent there.
 - **To the sites you crawl:** the requests the crawler makes, from your connection or through FetchX.
-- **Your own cookies or Authorization header** are sent only when you say yes. Clearance cookies and personal logins are never used for a route.
+- **Your own cookies, Authorization header and logins** are never sent. The plugin reads pages anyone can open.
 
 Privacy policy: <https://fetchx.ai/privacy>. Terms: <https://fetchx.ai/terms>. Support: <https://fetchx.ai/contact> or hello@fetchx.ai.
 

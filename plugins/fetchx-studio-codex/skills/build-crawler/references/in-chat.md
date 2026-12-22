@@ -2,6 +2,14 @@
 
 Use this path in claude.ai, ChatGPT or a phone app, where you can't run commands on the user's computer. FetchX fetches the pages, so the first page asks the user to sign in to FetchX. Their app shows a sign-in button. New accounts get free trial credits, a failed page costs nothing, and `account` shows the balance and prices at any time, free.
 
+## FetchX's answers say what's next
+
+Every FetchX answer ends with `next_step`. Follow it rather than working out the next move yourself.
+
+- **`owner: "agent"`**: do it now. `resume` is the call to make: its `tool` with its `arguments`, or, when it says `same_arguments: true`, your last call again with its `change` applied. If it gives `retry_after_seconds`, wait that long first.
+- **`owner: "user"`**: tell the user `tell_user`, ask them `ask_user` with its `url`, and wait for their answer before calling FetchX again for that job. When they say they've done it, make the `resume` call.
+- **`action: "done"`**: go on with the next step of this file.
+
 ## Before the first fetch
 
 Run the Data Contract interview from SKILL.md and show the contract to the user. Then tell them once, in two sentences:
@@ -19,7 +27,7 @@ Go on when they say yes.
 - Set `max_credits` (60 is plenty for most pages) so one page can't cost more than that.
 - A `pending` answer means the page is still loading. Call again with its `fetch_id`, which is free.
 
-If the page fails, its `error.code` and `next` say why and what to try. If FetchX can't get a page after its own retries, tell the user FetchX couldn't get that page and stop. Don't keep retrying.
+If the page fails, follow its `next_step`. When that is `report_failure`, FetchX couldn't get the page after its own retries: tell the user its `tell_user` and stop. Don't keep retrying.
 
 ## 2. Check against the ground truth
 
@@ -37,7 +45,7 @@ Compare each value the user read off the page with the matching record, field by
 
 ## 4. Collect
 
-Work out the cost first: the sample's `credits` times the number of pages. Say it to the user and get a yes before anything over 10 pages.
+Before anything over 10 pages, call `estimate` (free; it fetches nothing) with the sample page as `url`, the number of `pages`, and `extract: true` when you'll read them with `extract_data`. Show the user its `summary` and get a yes. If its `next_step` is the user's to do, such as adding credits or raising this connection's daily limit, ask them that first. If its `suggested_path` is `crawler_local`, also say that the free build on a computer (end of this file) would cost nothing per run.
 
 - **Up to about 20 pages:** call `extract_data` on each page, with the same fields as the sample. Each page is charged on its own, and failed pages are free.
 - **More pages:** call `fetch_many` with the URL list (up to 100 per batch) and `format: "markdown"`. Read pages as they finish with `batch_id` and the `cursor` each answer gives, and pull the records out of each page's markdown yourself, using the same field rules.
@@ -46,7 +54,7 @@ Work out the cost first: the sample's `credits` times the number of pages. Say i
 ## 5. Deliver
 
 1. **The records.** Show them as a table. Where the app can make files, also give a CSV (or JSON) file.
-2. **A crawler script** that collects the same records again with no chat and no LLM in the loop. Write `crawl.py` from the template below, with the contract's fields as the schema. Say that the script uses the FetchX Python SDK, costs about what this run cost per page, and reads the key from `FETCHX_TOKEN` or from the key that `python -m fetchx connect` saves after the user approves it on fetchx.ai. Never ask the user to paste a key into the chat.
+2. **A crawler script** that collects the same records again with no chat and no LLM in the loop. Write `crawl.py` from the template below, with the contract's fields as the schema. Say that the script uses the FetchX Python SDK (fetchx-sdk 0.4.0 from PyPI), costs about what this run cost per page, and reads the key from `FETCHX_TOKEN` or from the key that `python -m fetchx connect` saves after the user approves it on fetchx.ai. Never ask the user to paste a key into the chat.
 3. **What it cost**: the credits spent in this chat, and the cost per page.
 
 ### crawl.py template
@@ -54,11 +62,11 @@ Work out the cost first: the sample's `credits` times the number of pages. Say i
 ```python
 # /// script
 # requires-python = ">=3.9"
-# dependencies = ["fetchx-sdk"]
+# dependencies = ["fetchx-sdk==0.4.0"]
 # ///
 """<Contract name> crawler made with FetchX Studio.
 
-Run:  uv run crawl.py   (or: pip install fetchx-sdk && python crawl.py)
+Run:  uv run crawl.py   (or: pip install fetchx-sdk==0.4.0 && python crawl.py)
 Key:  python -m fetchx connect --credits-per-day 500   (once; approve it on fetchx.ai)
 """
 import csv
@@ -110,7 +118,7 @@ Before handing the script over, add `expect` to its `fx.fetch` calls with text e
 
 ## The free path on a computer
 
-If the user has Claude Code, Codex or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only for sites that need it. Tell them how to start:
+If the user has Claude Code, Codex or Cowork, the same crawler can be built for free from their own connection. The Studio kit often finds the site's own JSON API or the data in the page's HTML, and then each run costs nothing. FetchX is used only if the site blocks them. Tell them how to start:
 
 - **Claude Code:** run `/plugin install fetchx-studio --marketplace karthikbala/FetchX`, then ask for the same crawler.
 - **Codex or another agent:** add the MCP server `https://mcp.fetchx.ai/mcp` and ask for the same crawler.
@@ -119,6 +127,6 @@ Give them the contract JSON to paste, so nothing has to be asked twice.
 
 ## Rules for chat
 
-- Don't send the user to pricing or checkout pages, and don't push them to buy credits. If credits run out, say so plainly and stop: nothing was charged for the page that hit the limit.
+- When credits or this connection's daily limit run out, FetchX's answer says so in `next_step`. Pass on its `tell_user` and `ask_user` with its link, and wait for the user: nothing was charged for the page that hit the limit. Don't push them to buy credits beyond that.
 - Pages behind the user's own login aren't for chat. A crawler for them reads the pages through FetchX with a saved login the user creates there ([lessons.md](lessons.md), section 6), never with a password or token typed into the chat.
 - Keep each page under the user's credit limit, and stop at the record count they asked for.

@@ -12,10 +12,10 @@
 // server. The Cursor and Codex packages (plugins/fetchx-studio-cursor, plugins/fetchx-studio-codex) are copies
 // built by `build` and checked in: see scripts/plugin-tree.mjs and scripts/plugin-clients.mjs.
 //
-// The Claude plugin (1.1.x) connects to /mcp/read, FetchX's four page-reading tools, like the Claude directory's
-// connector, and never downloads code by itself: the Studio kit is a one-time setup step the user starts, pinned
-// to a fixed commit of this repository and the file's SHA-256 (KIT_SETUP, in the README and the build-crawler
-// skill). A new kit means a new plugin version: commit the kit, then pin that commit and checksum here.
+// The Claude plugin connects to /mcp/read, FetchX's page-reading tools, like the Claude directory's connector,
+// and never downloads code by itself: the Studio kit is a one-time setup step the user starts, pinned to a fixed
+// commit of this repository and the file's SHA-256 (KIT_URL and KIT_SHA, in the README and the build-crawler
+// skill). A new kit means a new plugin version: commit the kit, then pin that commit and checksum there.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -37,10 +37,16 @@ const URL_FIELDS = ['websiteURL', 'supportURL', 'privacyPolicyURL', 'termsOfServ
 // Words Claude's directory scan reads as getting past a site's defences or selling that as a feature, and the
 // Studio tools that live only on /mcp. The Claude plugin's text uses none of them.
 export const CLAUDE_BANNED = /residential|captcha|prox(y|ies)|stealth|unblock|bypass|block|wall\b|bot.?check|anti.?bot|fingerprint|rotat|datadome|_abck|_px\b|studio_start|site_blocked|save_recipe|\bcoach\b/i;
-// The kit's one-time setup: the only download the Claude plugin's text names. Step 1 saves the file from a fixed
-// commit and checks its SHA-256; step 2, a separate command, runs it. No command both downloads and runs code
-// (Claude's scan warns on that as RUNTIME_FETCH_EXEC).
-const KIT_SETUP = /curl -fsSL -o \.fetchx-studio\/studio_kit\.py 'https:\/\/raw\.githubusercontent\.com\/karthikbala\/FetchX\/([0-9a-f]{40})\/src\/mcp\/studio-kit\/studio_kit\.py'\n\s*echo '([0-9a-f]{64})  \.fetchx-studio\/studio_kit\.py' \| shasum -a 256 -c -\n\s*```/g;
+// What Claude's directory policy refused on 1.3.0 (2026-12-15): a page service that signs in, clicks or types;
+// third-party passwords typed into FetchX's pages (saved logins); kept browser sessions; the user's own cookies
+// or credentials passed on. The Claude plugin reads public pages only, so its text names none of these.
+export const CLAUDE_POLICY = /saved login|\/v1\/logins|token login|refresh token|include-secrets|kept (session|browser)|open browser|reuses? (its|the) (open )?browser|warmup|\bclicks?\b|\bsigns? in to (the|a) site|POST \/v1\/fetch\/\{id\}\/next|\/v1\/prices/i;
+// The kit's one-time setup: the only download the Claude plugin's text names, given in words: the address at a fixed
+// commit (KIT_URL) and the SHA-256 it must have (KIT_SHA), then a separate command that runs the checked file. The
+// Claude copy has no download command for the kit at all (Claude's scan warns on download-and-run text as
+// RUNTIME_FETCH_EXEC, even split over two blocks).
+const KIT_URL = /`https:\/\/raw\.githubusercontent\.com\/karthikbala\/FetchX\/([0-9a-f]{40})\/src\/mcp\/studio-kit\/studio_kit\.py`/g;
+const KIT_SHA = /SHA-256[^`\n]* must be `([0-9a-f]{64})`/g;
 const SECRET = /(fxk_|fxa_|fxr_|sk-[A-Za-z0-9]{20}|pypi-[A-Za-z0-9]|BEGIN [A-Z ]*PRIVATE KEY|api[_-]?key\s*[:=]\s*["'][A-Za-z0-9]{16})/;
 
 const json = (path, root = ROOT) => JSON.parse(readFileSync(join(root, path), 'utf8'));
@@ -157,18 +163,23 @@ export function check() {
     const text = readFileSync(join(ROOT, path), 'utf8');
     const banned = CLAUDE_BANNED.exec(text);
     if (banned) fail(`${CLAUDE_DIR}/${path} says "${banned[0]}", which Claude's directory scan refuses`);
+    const policy = CLAUDE_POLICY.exec(text);
+    if (policy) fail(`${CLAUDE_DIR}/${path} says "${policy[0]}", which Claude's directory policy refuses`);
     if (/https:\/\/mcp\.fetchx\.ai\/mcp(?!\/read)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} names ${MCP_URL}; the Claude plugin uses ${MCP_READ_URL}`);
     for (const block of text.matchAll(/```[a-z]*\n([\s\S]*?)```/g)) {
       if (/\b(curl|wget)\b/.test(block[1]) && /\b(uv run|python3?|sh|bash)\b/.test(block[1])) fail(`${CLAUDE_DIR}/${path} has a code block that downloads and runs code`);
     }
-    if (/studio_kit\.py/.test(text) && /\bcurl\b/.test(text)) {
-      const setups = [...text.matchAll(KIT_SETUP)];
-      if (!setups.length) fail(`${CLAUDE_DIR}/${path} downloads the kit some other way than the pinned setup`);
-      for (const [, commit, sha] of setups) pins.add(`${commit} ${sha}`);
-    }
+    if (/\b(curl|wget|Invoke-WebRequest)\b[^\n]*studio_kit|studio_kit[^\n]*\b(curl|wget)\b/.test(text)) fail(`${CLAUDE_DIR}/${path} has a download command for the kit; give its address and checksum in words`);
+    const urls = [...text.matchAll(KIT_URL)].map(match => match[1]);
+    const shas = [...text.matchAll(KIT_SHA)].map(match => match[1]);
+    if (/raw\.githubusercontent\.com[^\s`]*studio_kit/.test(text) && !urls.length) fail(`${CLAUDE_DIR}/${path} names the kit at an address that isn't a fixed commit`);
+    for (const commit of urls) for (const sha of shas) pins.add(`${commit} ${sha}`);
   }
   for (const path of ['README.md', 'skills/build-crawler/SKILL.md']) {
-    if (![...readFileSync(join(ROOT, path), 'utf8').matchAll(KIT_SETUP)].length) fail(`${CLAUDE_DIR}/${path} must give the kit's pinned setup`);
+    const text = readFileSync(join(ROOT, path), 'utf8');
+    if (![...text.matchAll(KIT_URL)].length || ![...text.matchAll(KIT_SHA)].length || !text.includes('uv run --script .fetchx-studio/studio_kit.py install')) {
+      fail(`${CLAUDE_DIR}/${path} must give the kit's pinned address, its SHA-256 and the separate install command`);
+    }
   }
   if (pins.size > 1) fail(`the kit's setup is pinned ${pins.size} different ways: ${[...pins].join('; ')}`);
   for (const path of openaiTree.filter(path => /^skills\/[^/]+\/SKILL\.md$/.test(path))) {

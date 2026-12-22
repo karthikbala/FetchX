@@ -195,6 +195,12 @@ export function nextSteps(ctx) {
         ask_user: `Check the saved login for ${host} in FetchX (sign in on the site yourself first), then tell me to try again?`, url: links.logins(),
         resume: again({fresh: true}, view.url)});
     }
+    // A saved login whose sign-in went on to a host it does not cover (its other_sites): only the user can say that host is the site's own.
+    if (code === 'login_required' && engine.action === 'update_login') {
+      return step('update_login', 'user', {tell_user: `${error.message ?? `The sign-in on ${host} asks for the password on a host the saved login does not cover.`} Nothing was charged.`,
+        ask_user: `Is that host part of the sign-in you know for ${host}? If so, add it to the saved login's other_sites in FetchX, then tell me to try again.`,
+        url: links.logins(), resume: again({fresh: true}, view.url)});
+    }
     if (code === 'login_required' || (view.page_status === 'login_required' && code !== 'login_failed')) {
       return step('save_login', 'user', {tell_user: `This page on ${host} asks for a sign-in. Nothing was charged.`,
         ask_user: `Save a login for ${host} in FetchX (never in this chat), so FetchX signs in by itself? Then I'll try again.`,

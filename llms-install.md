@@ -134,7 +134,7 @@ None of these steps fetches a page or spends credits.
 
 Both endpoints expose `extract_data` and `estimate`. If a tool is missing from the visible list, check the URL in settings. Clients can filter the list.
 
-The [Claude Code plugin](plugins/fetchx-studio/README.md) bundles Studio skills, connects to `/mcp/read` and has a one-time local Studio kit setup. To use the full set of remote tools in Claude Code, register `/mcp` separately.
+The [Claude Code plugin](plugins/fetchx-studio-direct/README.md) from this repository's marketplace bundles Studio's skills and agent and connects to `/mcp`, all nine tools. The FetchX Studio plugin in Claude's directory is a smaller version on `/mcp/read`.
 
 ### Run a functional check
 

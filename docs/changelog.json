@@ -7,8 +7,8 @@
   },
   "releases": [
     {
-      "version": "1.33.1",
-      "date": "2026-12-14",
+      "version": "1.34.1",
+      "date": "2026-12-22",
       "title": "Estimates: high is never below typical; clearer limit and cost questions in MCP answers",
       "changes": [
         {
@@ -26,6 +26,25 @@
         {
           "type": "changed",
           "text": "The MCP tool fetch_many is now annotated readOnlyHint: true, like fetch_page and extract_data: it reads pages and changes nothing on the sites. Clients that refuse tools marked as changing things, such as Codex with approvals set to never, now run it. It still spends credits on the pages that succeed."
+        }
+      ]
+    },
+    {
+      "version": "1.34.0",
+      "date": "2026-12-22",
+      "title": "Saved logins: sign-ins that go on to another domain",
+      "changes": [
+        {
+          "type": "added",
+          "text": "other_sites on a saved password login (POST and PATCH /v1/logins, and in its answers): up to 5 more hosts FetchX may type the login on, each with its subdomains, for a site that asks for the username on its own page and the password at the company that signs its users in. FetchX still types a login on no other host. Changing other_sites keeps the login’s status and session. Feature id login_other_sites in GET /v1/me."
+        },
+        {
+          "type": "changed",
+          "text": "A sign-in that asks for the login on a host the saved login does not cover still fails with login_required, but error.message now names the host, and error.next.action is update_login (add the host to other_sites if it is the site’s own sign-in) instead of provide_credentials."
+        },
+        {
+          "type": "changed",
+          "text": "A sign-in that takes the username and then shows no form for the password names the host it stopped at in error.message. When allow_hosts leaves that host out, error.next.action is check_origins (add it to allow_hosts) instead of retry_later. attempts[].sign_in stays not_sent, and the login’s standing does not change."
         }
       ]
     },

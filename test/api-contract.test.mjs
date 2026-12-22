@@ -213,6 +213,10 @@ test('real responses from the gateway match the contract', {skip: !databaseUrl},
   await expect('post', '/v1/logins', 401, {token: 'wrong', body: {site: 'login.shop.example.com', username: 'u', password: 'p'}});
   assert.deepEqual((await expect('get', '/v1/logins', 200)).items.map(item => item.id), [login.id]);
   await expect('get', `/v1/logins/${login.id}`, 200, undefined, oneLogin);
+  assert.deepEqual(login.other_sites, []);
+  const wider = await expect('patch', `/v1/logins/${login.id}`, 200, {body: {other_sites: ['https://sso.example.org/realms/shop']}}, oneLogin);
+  assert.deepEqual([wider.site, wider.other_sites], ['login.shop.example.com', ['sso.example.org']]);
+  await expect('patch', `/v1/logins/${login.id}`, 400, {body: {other_sites: ['http://sso.example.org']}}, oneLogin);
   await expect('patch', `/v1/logins/${login.id}`, 200, {body: {password: 'synthetic-pass-2'}}, oneLogin);
   await expect('patch', `/v1/logins/${login.id}`, 400, {body: {}}, oneLogin);
   // A token login: the refresh token goes in and never comes back; a login keeps its kind.
