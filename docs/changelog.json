@@ -7,6 +7,29 @@
   },
   "releases": [
     {
+      "version": "1.34.1",
+      "date": "2026-12-22",
+      "title": "Estimates: high is never below typical; clearer limit and cost questions in MCP answers",
+      "changes": [
+        {
+          "type": "fixed",
+          "text": "POST /v1/estimate gave a high figure below typical for a host whose pages mostly take a cheap step and now and then a costly one (under one in ten). credits.high is now at least credits.typical, per item and in the totals."
+        },
+        {
+          "type": "changed",
+          "text": "MCP raise_key_limit steps for a job (estimate, a paused batch) suggest the limit the job likely takes with room for half as much again, no longer its high figure, which can be many times larger. When the job needs more than a whole day's (or month's) limit, ask_user offers to spread it over about that many days at the current limit instead of waiting for the reset, and a single page that costs more than the whole limit is offered only a raise. When estimate's suggested_path is crawler_local, raise_key_limit and add_credits also offer a crawler on the user's computer, which reads plain-HTTP pages without FetchX credits."
+        },
+        {
+          "type": "changed",
+          "text": "The MCP approve_cost step for a page that failed under max_credits now lists what the ways above the cap cost at least per page (with one unit of extraction for extract_data), and asks to spend more from the cheapest of them. render: never failures on extract_data also count extraction in the browser cost they quote."
+        },
+        {
+          "type": "changed",
+          "text": "The MCP tool fetch_many is now annotated readOnlyHint: true, like fetch_page and extract_data: it reads pages and changes nothing on the sites. Clients that refuse tools marked as changing things, such as Codex with approvals set to never, now run it. It still spends credits on the pages that succeed."
+        }
+      ]
+    },
+    {
       "version": "1.34.0",
       "date": "2026-12-22",
       "title": "Saved logins: sign-ins that go on to another domain",
