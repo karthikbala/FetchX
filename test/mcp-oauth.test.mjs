@@ -207,6 +207,10 @@ test('OAuth: sign in through the approval page, use /mcp, refresh, revoke', {ski
   assert.equal(project.name, 'Claude Code');
   assert.equal(account.connection.name, 'Claude Code');
   assert.equal(account.balance.credits, 100);
+  // The MCP call log names the app the user signed in with, and the key the sign-in made.
+  const logged = (await store.pool.query(`SELECT tool, outcome, client, key_id, project FROM mcp_calls WHERE tool = 'account' ORDER BY id DESC LIMIT 1`)).rows[0];
+  assert.deepEqual([logged.tool, logged.outcome, logged.client, logged.project], ['account', 'ok', 'Claude Code', project.id]);
+  assert.ok(logged.key_id);
   assert.equal((await app.inject({method: 'GET', url: '/v1/me', headers: {authorization: `Bearer ${tokens.body.access_token}`}})).statusCode, 401);
 
   // Refresh: both tokens rotate; the old access token stops working.
